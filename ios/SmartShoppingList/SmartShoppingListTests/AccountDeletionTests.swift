@@ -7,6 +7,39 @@ import Testing
 @MainActor
 struct AccountDeletionTests {
     @Test
+    func `An offline deletion shows one unconfirmed result and keeps a distinct cancellation error`() async throws {
+        let fixture = DeletionFixture()
+        let credentials = MemorySharedCredentialStore()
+        let api = DeletionAPI(credentials: credentials)
+        await api.loseRequestBeforeAcceptance()
+        let model = fixture.model(api: api, credentials: credentials)
+        await model.prepare(session: fixture.session)
+        try fixture.authorize(model)
+
+        await model.confirm(session: fixture.session)
+
+        let unconfirmed: LocalizedStringResource =
+            "The deletion result is not confirmed. Check this request before using your account again."
+        #expect(model.statusMessage == unconfirmed)
+        #expect(model.notice == nil)
+        #expect(model.accessibilityMessage == String(localized: unconfirmed))
+
+        await api.failStatus()
+        await model.checkStatus()
+        #expect(model.statusMessage == unconfirmed)
+        #expect(model.notice == nil)
+
+        await api.failCancellation()
+        await model.cancel()
+        #expect(model.statusMessage == unconfirmed)
+        let cancellationError: LocalizedStringResource =
+            "Cancellation could not be confirmed. Check the saved deletion request before continuing."
+        #expect(model.notice == cancellationError)
+        #expect(model.blocksAccountUse)
+        #expect(await api.deletionRequests == 1)
+    }
+
+    @Test
     func `Lost deletion acknowledgement is recovered after relaunch without submitting again`() async throws {
         let fixture = DeletionFixture()
         let credentials = MemorySharedCredentialStore()
