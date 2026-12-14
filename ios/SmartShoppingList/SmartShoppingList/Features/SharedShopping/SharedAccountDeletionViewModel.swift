@@ -126,6 +126,14 @@ final class SharedAccountDeletionViewModel {
         }
     }
 
+    private static var unconfirmedResult: LocalizedStringResource {
+        "The deletion result is not confirmed. Check this request before using your account again."
+    }
+
+    private var unconfirmedResultNotice: LocalizedStringResource? {
+        statusMessage == Self.unconfirmedResult ? nil : Self.unconfirmedResult
+    }
+
     var statusMessage: LocalizedStringResource {
         switch pending?.lastStatus?.status {
         case .completed:
@@ -138,7 +146,7 @@ final class SharedAccountDeletionViewModel {
             return "Deletion cancelled. Your account and data are kept."
         case .prepared, nil:
             return pending?.submitted == true
-                ? "The deletion result is not confirmed. Check this request before using your account again."
+                ? Self.unconfirmedResult
                 : "Review what will be deleted, verify your identity with Apple, then confirm deletion."
         }
     }
@@ -195,7 +203,7 @@ final class SharedAccountDeletionViewModel {
             notice = preparationRecovery?.message
         } catch {
             notice = acceptedUserID != nil
-                ? statusMessage
+                ? nil
                 : "Deletion could not be prepared. Check your connection and retry. Nothing has been confirmed."
         }
     }
@@ -271,7 +279,7 @@ final class SharedAccountDeletionViewModel {
             )
             try await record(result)
         } catch {
-            notice = "The deletion result is not confirmed. Check this request before using your account again."
+            notice = unconfirmedResultNotice
         }
     }
 
@@ -283,7 +291,7 @@ final class SharedAccountDeletionViewModel {
             try await record(api.deletionStatus(pending.receipt))
             try await clearCancelledPreparation()
         } catch {
-            notice = "The deletion result is not confirmed. Check this request before using your account again."
+            notice = unconfirmedResultNotice
         }
     }
 
