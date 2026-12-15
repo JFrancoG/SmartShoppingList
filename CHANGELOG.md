@@ -47,6 +47,8 @@
 
 ### Documentation
 
+- 2026-12-15 | 📝 docs(release): plan free launch and store listing
+
 - 2026-12-15 | 📝 docs(privacy): prepare rights and provider reviews
 
 - 2026-11-16 | 📝 docs(ios): record internal build 9 preparation
