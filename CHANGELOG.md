@@ -165,6 +165,8 @@
 
 ### Tests
 
+- 2026-12-15 | ✅ test(server): rehearse encrypted recovery
+
 - 2026-09-22 | ✅ test(purchase): cover changes after selection
 
 ### Maintenance
