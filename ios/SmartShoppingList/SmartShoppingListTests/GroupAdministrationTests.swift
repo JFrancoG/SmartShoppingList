@@ -396,7 +396,7 @@ private actor GroupAdministrationAPI: SharedShoppingAPI {
             activeStoreCount: count,
             limits: SharedStoreLimits(
                 storesPerGroup: SharedResourceLimit(maximum: 3, enforced: true),
-                pendingItemsPerStore: SharedResourceLimit(maximum: 20, enforced: true)
+                pendingItemsPerStore: SharedResourceLimit(maximum: 50, enforced: true)
             ),
             canCreateStore: count < 3
         )

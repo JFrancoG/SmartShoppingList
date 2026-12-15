@@ -12,7 +12,7 @@ struct SharedPremiumBenefitsSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: footerSpacing) {
                 Text("Store and product limits apply to groups you administer. Only active stores and products pending purchase count.")
-                Text("Free plan: 1 group · 3 active stores · 20 pending products per store.")
+                Text("Free plan: 1 group · 3 active stores · 50 pending products per store.")
             }
         }
         .fixedSize(horizontal: false, vertical: true)

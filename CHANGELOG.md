@@ -10,6 +10,8 @@
 
 ### Added
 
+- 2026-12-15 | ✨ feat(quotas): raise free pending items per store to 50
+
 - 2026-11-09 | ✨ feat(account)!: add persistent account deletion
 
 - 2026-11-07 | ✨ feat(ios): isolate distributed data and stabilize refreshes
@@ -46,6 +48,10 @@
 - 2026-09-19 | ✨ feat(ios): add editable shopping drafts
 
 ### Documentation
+
+- 2026-12-15 | 📝 docs(release): plan free launch and store listing
+
+- 2026-12-15 | 📝 docs(privacy): prepare rights and provider reviews
 
 - 2026-11-16 | 📝 docs(ios): record internal build 9 preparation
 
@@ -95,6 +101,10 @@
 - 2026-09-19 | 📝 docs: organize MVP tracking
 
 ### Fixed
+
+- 2026-12-15 | 🐛 fix(server): isolate deployment entitlements
+
+- 2026-12-15 | 🐛 fix(server): minimise request diagnostics
 
 - 2026-12-14 | 🐛 fix(ios): show unconfirmed deletion status once
 
@@ -160,6 +170,8 @@
 - 2026-09-22 | 🐛 fix(ios): harden draft interpretation and dictation
 
 ### Tests
+
+- 2026-12-15 | ✅ test(server): rehearse encrypted recovery
 
 - 2026-09-22 | ✅ test(purchase): cover changes after selection
 

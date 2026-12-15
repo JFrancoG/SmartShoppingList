@@ -76,14 +76,14 @@ La app advierte del cierre y de la pérdida de acceso antes de enviar. `groupClo
   "limits": {
     "groupsPerAccount": { "maximum": 1, "enforced": true },
     "storesPerGroup": { "maximum": 3, "enforced": true },
-    "pendingItemsPerStore": { "maximum": 20, "enforced": true }
+    "pendingItemsPerStore": { "maximum": 50, "enforced": true }
   }
 }
 ```
 
 El ejemplo representa al administrador de un grupo con otros miembros y sin propuesta. Los booleanos dependen del solicitante y estado actuales: gestionar invitaciones requiere administrar; proponer requiere otro miembro y ausencia de propuesta utilizable; aceptar/rechazar requiere ser destinatario; retirar requiere ser administrador proponente. `canLeave` es verdadero para un miembro ordinario o para el último miembro, sujeto en este último caso a `requiresClosureConfirmation: true`. El administrador con otros miembros recibe `canLeave: false`.
 
-`capacityOwnerUserId` coincide con el administrador vigente y representa la titularidad de los límites compartidos de tiendas y pendientes. `limits.groupsPerAccount` expresa el límite personal del solicitante, también disponible en `accountCapabilities`; producción conserva máximo uno. En los contratos 0.2.0/0.3.0, `maximum: null` con `enforced: false` indicaba una cuota no activada, sin prometer uso ilimitado. Desde 0.4.0 tiendas/pendientes son 3/20 para gratuito y 10/100 para premium de prueba, aplicados; producción permanece gratuita hasta verificar compras. El cupo personal premium es cinco grupos. Los límites de transporte, nombre, lote y paginación existentes siguen aplicándose. La política se recalcula tras aceptar un traspaso y para cada acción del servidor; una respuesta anterior de capacidades no concede autorización permanente.
+`capacityOwnerUserId` coincide con el administrador vigente y representa la titularidad de los límites compartidos de tiendas y pendientes. `limits.groupsPerAccount` expresa el límite personal del solicitante, también disponible en `accountCapabilities`; producción conserva máximo uno. En los contratos 0.2.0/0.3.0, `maximum: null` con `enforced: false` indicaba una cuota no activada, sin prometer uso ilimitado. Desde 0.4.0 tiendas/pendientes son 3/50 para gratuito y 10/100 para premium de prueba, aplicados; producción permanece gratuita hasta verificar compras. El cupo personal premium es cinco grupos. Los límites de transporte, nombre, lote y paginación existentes siguen aplicándose. La política se recalcula tras aceptar un traspaso y para cada acción del servidor; una respuesta anterior de capacidades no concede autorización permanente.
 
 ## Errores de negocio
 

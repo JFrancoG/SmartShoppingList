@@ -1,16 +1,15 @@
 # Política de privacidad de Smart List
 
-> **Borrador de preparación — 9 de noviembre de 2026. No publicar todavía.**
-> Este documento describe el tratamiento observado en el código e identifica las condiciones pendientes para la versión comercial. Las decisiones de grupos, conservación y recuperación de Premium se aprobaron el 9 de noviembre de 2026; su implementación y validación siguen pendientes. El correo `soporte@jesusfranco.dev` está previsto, pero todavía no funciona. Los bloques **PENDIENTE** son notas de preparación que deben resolverse antes de publicar; no deben ocultarse dejando afirmaciones sin verificar.
+> **Borrador para revisión · 15 de diciembre de 2026 · Sin publicar**
+> Las indicaciones **PENDIENTE** son internas. La eliminación de cuenta y la recuperación de Premium se han ensayado en TestFlight y Sandbox. La publicación requiere comprobar los plazos, los proveedores y la configuración comercial.
 
 ## 1. Quién es responsable
 
-El responsable del tratamiento de los datos de Smart List es **Jesús Franco García**.
+El responsable del tratamiento de los datos de Smart List es **Jesús Franco**.
 
-- Contacto previsto para soporte y privacidad: **soporte@jesusfranco.dev**.
+- Contacto de soporte y privacidad: **soporte@jesusfranco.dev**.
 - Web prevista: **https://jesusfranco.dev**.
-- **PENDIENTE:** completar el domicilio de contacto y la identificación del titular que deban figurar en la información legal. El titular ha indicado que dispone de su domicilio particular; no ha autorizado su publicación. Debe decidirse y comprobarse qué dirección válida se publicará. No incorporar datos por suposición ni publicar documentación de identidad, ni presuponer una forma jurídica o alta profesional.
-- **PENDIENTE:** activar y comprobar el correo antes de presentarlo como un canal disponible. Hasta entonces, esta política no está lista para su uso público.
+- **PENDIENTE:** validar la identidad legal y el domicilio o establecimiento admisible en el aviso legal según la fase de lanzamiento. Revisar el NIF y los medios de contacto exigibles conforme al artículo 10 LSSI. Aplicar minimización. La respuesta general del Ministerio no autoriza una dirección alternativa. No publicar datos privados sin aprobación.
 
 Esta política se refiere a la app Smart List y a su servicio de listas compartidas. La futura web pública y el contacto por correo tienen tratamientos propios que se describen por separado en este documento cuando sean aplicables.
 
@@ -50,11 +49,13 @@ Para recuperar una suscripción tras una eliminación se comprueba también que 
 
 ### Datos técnicos y consultas de soporte
 
-La app y el servidor generan diagnósticos técnicos para detectar errores y mantener el servicio, como el tipo de petición, su resultado y los códigos de error. Los diagnósticos HTTP propios utilizan plantillas sin credenciales, texto de listas ni identificadores de recursos. El detalle de un error del modelo puede contener texto y se marca como privado en el registro del sistema. Esto no permite afirmar que el proveedor de alojamiento no trate metadatos de conexión, como la dirección IP.
+Los diagnósticos HTTP de la app iOS usan plantillas de rutas. El detalle de un error del modelo puede contener texto y se marca como privado en el registro del sistema.
 
-Cuando esté disponible el correo de soporte, recibiremos la dirección desde la que escribas, el contenido de tu consulta y los archivos que decidas adjuntar. No será necesario enviar contraseñas, códigos de acceso, información bancaria ni documentación de identidad para una consulta ordinaria.
+Para operar y proteger el servicio y detectar errores, Railway registra la dirección IP de origen, información del cliente y su versión cuando está disponible, fecha y hora, identificador de petición, método, dominio, ruta, estado, duración y volumen de tráfico. Según Railway, su registro HTTP excluye los parámetros de consulta, el cuerpo de la petición y los valores de las cookies. Algunas rutas permiten conocer el tipo de operación o relacionar solicitudes con el mismo grupo o tienda. En la versión observada en Sandbox, el servidor también escribe rutas con identificadores en los registros de la aplicación.
 
-**PENDIENTE:** inventariar los registros realmente generados por el alojamiento y los diagnósticos que puedan recibirse mediante las herramientas de distribución de Apple. Confirmar sus campos, accesos, finalidades y plazos antes de cerrar esta sección.
+Si escribes a **soporte@jesusfranco.dev**, recibimos tu dirección, el asunto, el contenido de tu mensaje y los adjuntos. Usamos esos datos para gestionar y responder a tu consulta. Envía solo la información necesaria. Evita incluir listas completas, enlaces de invitación, contraseñas, códigos de acceso, datos bancarios o documentos de identidad.
+
+**PENDIENTE:** comprobar la corrección local de Vapor después de desplegarla en el entorno de pruebas y actualizar la descripción según el resultado. Completar la [revisión de registros](railway-cloudflare.md), minimizar los datos y comprobar errores, compilaciones, accesos, exportaciones y diagnósticos de Apple antes de publicar.
 
 ## 3. Dictado, Apple Intelligence y funciones del sistema
 
@@ -71,7 +72,7 @@ Smart List no toma fotografías, graba vídeo ni analiza imágenes. Tampoco soli
 | Finalidad | Base propuesta para la versión comercial |
 |---|---|
 | Crear y autenticar tu cuenta, gestionar pertenencias e invitaciones y prestar la lista compartida que solicitas. | Ejecución del servicio contratado, también cuando utilizas su modalidad gratuita. |
-| Verificar compras, mantener el acceso Premium y recuperar un derecho vigente en una cuenta nueva después de eliminar la anterior. | Ejecución de la suscripción. La recuperación nueva requiere implementación y validación antes de publicarse. |
+| Verificar compras, mantener Premium y recuperar el tiempo de acceso vigente en una cuenta nueva tras eliminar la anterior. | Ejecución de la suscripción. |
 | Atender preguntas sobre el servicio o solicitudes previas a su uso. | Ejecución del servicio o atención de medidas previas solicitadas por ti, según el caso. |
 | Prevenir accesos no autorizados, evitar operaciones duplicadas e investigar fallos. | Interés legítimo en proteger las cuentas y mantener la integridad del servicio, con datos limitados a esa finalidad. |
 | Atender derechos de protección de datos y obligaciones legales concretas que resulten aplicables. | Cumplimiento de dichas obligaciones. |
@@ -86,26 +87,28 @@ No necesitas crear una cuenta para preparar un borrador local. Para colaborar ha
 
 - **Las personas de tus grupos**, dentro de los permisos del servicio, acceden a las listas e información compartida para colaborar.
 - **Apple** interviene en la autenticación, las compras, su verificación, la distribución de la app y las funciones del sistema que utilices. Sus servicios se rigen también por la información de privacidad que Apple te ofrece.
-- **Railway** aloja la API y la base de datos de las listas compartidas. Su acceso técnico y el de sus proveedores deben quedar limitados por la configuración y los acuerdos aplicables.
-- **OVHcloud**, una vez activado el buzón previsto, prestará el servicio de correo para las consultas enviadas a soporte. Ese buzón no es el almacenamiento de las listas de la app.
-- **Cloudflare**, cuando se publique la web, prestará el alojamiento o la distribución de sus páginas. La visita a la web puede generar metadatos de conexión. La web prevista no es el backend de las listas; su configuración de registros y privacidad deberá revisarse antes de publicarla.
+- **Railway Corporation** aloja el servicio de listas compartidas y su base de datos. Además de los datos de las listas, su plataforma genera registros de funcionamiento y de red, por ejemplo sobre las peticiones HTTP.
+- **OVH Hispano SL (OVHcloud)** presta el servicio de correo Zimbra Starter. Trata la correspondencia por cuenta del responsable y aplica filtros de seguridad. Las listas compartidas se alojan por separado. Si incluyes una lista en un mensaje, ese contenido también formará parte de la consulta.
+- **Cloudflare** proporciona el servicio de nombres de dominio y recibe las peticiones web dirigidas a jesusfranco.dev. Para dirigir y proteger el tráfico puede tratar datos como tu dirección IP y la ruta solicitada, incluso si una página no llega a cargarse. Cloudflare Web Analytics está desactivado para este dominio. Cloudflare trata por nuestra cuenta el contenido y los registros de visitas que nos facilita. También puede tratar datos para fines propios de seguridad de su red conforme a su [política de privacidad](https://www.cloudflare.com/privacypolicy/).
 - Los datos podrán comunicarse a una autoridad cuando exista una obligación legal aplicable, atendiendo a su alcance.
 
-**PENDIENTE:** identificar las entidades contractuales y comprobar los acuerdos de tratamiento de datos, los subencargados y los accesos de soporte de cada proveedor. No se da por acreditada esa revisión con la mera contratación del servicio.
+**PENDIENTE:** consta la aceptación del acuerdo de tratamiento con OVH Hispano SL. Identificar los subencargados y accesos efectivos y delimitar qué operaciones lleva a cabo cada proveedor para fines propios. Verificar los demás acuerdos aplicables.
 
-En particular, debe comprobarse la formalización del [acuerdo de tratamiento de Railway](https://railway.com/legal/dpa), incluido su procedimiento de firma. No se ha inspeccionado el acuerdo de esta cuenta y este borrador no afirma que esté formalizado.
+**PENDIENTE:** a 14/12/2026, Railway no registra un acuerdo de tratamiento en el espacio del proyecto. Formalizar el acuerdo o acreditar su vigencia. El contrato de autoservicio de Cloudflare incorpora el acuerdo de tratamiento. Documentar la versión aplicable, los registros y el alcance para visitas de adolescentes. Comprobar tras el despliegue que las páginas se sirven sin analítica. Véase la [revisión interna de proveedores](railway-cloudflare.md).
 
 ## 6. Dónde se tratan los datos
 
-Los datos locales se mantienen en el dispositivo. Los datos compartidos se envían al servicio alojado en Railway; los servicios de Apple y el futuro correo y web pueden implicar otros lugares de tratamiento.
+Los borradores locales permanecen en tu dispositivo. Railway aloja el servicio, la base de datos y su volumen en Ámsterdam (Países Bajos). Las copias del volumen y los datos de recuperación a un instante, cuando se generan, permanecen en esa región. OVHcloud aloja el correo en Francia.
 
-**PENDIENTE antes de publicar:** confirmar las regiones efectivas de la API, base de datos, registros y copias; los países de tratamiento o acceso de los proveedores; si existen transferencias fuera del Espacio Económico Europeo y qué garantías concretas las amparan, incluidos los medios para obtener información sobre ellas. Ubicar un servidor en Europa no permite afirmar por sí solo que no existen transferencias internacionales.
+Railway guarda los registros técnicos de la plataforma en el oeste de Estados Unidos. Cuando solicitamos asistencia, su equipo internacional puede acceder a datos desde otros países. Los servicios de Apple, Cloudflare y otros proveedores también pueden implicar tratamiento fuera del Espacio Económico Europeo. Puedes escribir a **soporte@jesusfranco.dev** para solicitar información sobre las garantías aplicables.
+
+**PENDIENTE antes de publicar:** identificar el país, el destinatario, la finalidad y la garantía aplicable a cada transferencia. Verificar los accesos de soporte, las ubicaciones de registros y copias, el alcance de las certificaciones y las cláusulas contractuales que correspondan. Explicar cómo obtener una copia de las garantías.
 
 ## 7. Cuánto tiempo se conservan
 
 Cerrar sesión o salir de un grupo no elimina la cuenta. En la versión revisada, comprar o cancelar un producto lo retira de los pendientes, pero el servidor conserva el registro. Archivar una tienda o cerrar un grupo tampoco equivale a borrar su historial.
 
-**Decisiones aprobadas, pendientes de implementación y comprobación:** la política siguiente distingue los datos necesarios para prestar el servicio de los que se retienen por una finalidad concreta. No se presenta como una purga ya ejecutada ni como una configuración comprobada del alojamiento.
+**Nota interna.** La tabla distingue los objetivos de Smart List de las condiciones comunicadas por el proveedor de correo. Faltan pruebas de la rotación efectiva y una decisión sobre los plazos incompatibles antes de publicar.
 
 | Datos | Criterio aprobado y comprobaciones pendientes |
 |---|---|
@@ -114,19 +117,26 @@ Cerrar sesión o salir de un grupo no elimina la cuenta. En la versión revisada
 | Sesiones, concesiones de Apple y operaciones pendientes. | Limitar su conservación a autenticación, revocación y confirmación de operaciones; la fecha de caducidad no implica que la fila se borre automáticamente. |
 | Transacciones, derechos Premium y notificaciones. | Conservar la información comercial mínima necesaria para gestionar y recuperar un derecho vigente, separada de la cuenta eliminada y sus listas. Al dejar de ser necesaria, borrarla salvo una obligación o reclamación concreta con alcance y plazo documentados. Los identificadores comerciales vinculables no se consideran anónimos. |
 | Seguimiento de eliminación y revocación. | Comprobante hasta siete días desde el resultado; los trabajos activos no caducan sin resolver y requieren seguimiento si superan el objetivo operativo. Material cifrado de revocación: máximo siete días desde aceptación. La marca temporal de identidad se retira cinco minutos después del resultado para rechazar accesos iniciados antes del borrado. Huella de la sesión retirada para confirmar la limpieza en otros dispositivos: treinta días, sin acceso a la cuenta. |
-| Registros técnicos. | Máximo de **30 días**, sin contenido de listas ni credenciales. Verificar también los registros que mantiene el proveedor. |
-| Consultas de soporte. | **12 meses desde el cierre de la consulta**, salvo una reclamación u obligación específica que justifique otra conservación limitada. |
-| Copias de seguridad. | Rotación con un máximo de **30 días**. Si se restaura una copia, volver a aplicar las supresiones antes de reanudar el servicio. Comprobar copias del proveedor y locales. |
+| Registros técnicos propios bajo control directo de Smart List. | Objetivo de hasta **30 días**, sin textos de listas ni credenciales. |
+| Registros de aplicación, despliegue, compilación, HTTP, DNS y red de Railway. | **90 días** desde el registro. El panel del plan actual permite consultar siete días. Railway no permite acortar la conservación ni borrar entradas concretas. Eliminar la cuenta no adelanta ese vencimiento. |
+| Registros de la web. | Cloudflare documenta hasta 31 días de historial de eventos de seguridad muestreados en el plan Free. Falta confirmar qué datos identificables conserva y cuándo los elimina. Desactivar Web Analytics no desactiva los registros de seguridad. |
+| Correspondencia de soporte, incluidos adjuntos y respuestas. | Smart List prevé retirarla de los buzones y copias que gestiona cuando deje de ser necesaria y como máximo **12 meses desde el cierre** de la consulta. Una obligación o reclamación concreta puede justificar conservar una parte durante más tiempo. Eliminar tu cuenta en la app no borra automáticamente tus correos. |
+| Recuperación del correo eliminado. | Según el soporte de OVHcloud, el mensaje puede recuperarse durante **30 días después de retirarlo de la papelera**. Moverlo a la papelera no inicia ese plazo. Falta confirmar cuándo se elimina la última copia técnica. |
+| Registros del servicio de correo. | OVHcloud indica que los registros de acceso, envíos y conexiones están disponibles durante **un año**. No ha precisado desde cuándo se cuenta ni cuándo se borran definitivamente. |
+| Mensajes bloqueados por los filtros de correo. | Las condiciones de Zimbra prevén conservar los envíos bloqueados por spam o fraude **12 meses desde su emisión** y el correo saliente con malware **un año**. El filtro elimina automáticamente el correo entrante con malware. |
+| Copias de seguridad de la aplicación. | Las copias de volumen observadas tienen caducidad prevista a los 30 días. La eliminación de la cuenta no borra de inmediato una copia anterior. Antes de reanudar el servicio tras una restauración deben reaplicarse las supresiones. |
 
-Los plazos anteriores son decisiones de producto, no plazos generales impuestos por la normativa. No justifican guardar información que deje de ser necesaria antes. Las excepciones legales se documentarán por categoría, finalidad y duración; no se mantendrá el perfil completo para conservar una prueba comercial.
+**PENDIENTE:** los 90 días de Railway exceden el máximo aprobado de 30. Resolver la discrepancia y verificar los campos registrados, las copias locales y la caducidad efectiva. No hay programación recurrente acreditada. No asumir que una copia mensual o bloqueada cumple el máximo. El DPA y la cobertura para usuarios de 14 y 15 años siguen pendientes.
+
+**PENDIENTE:** conciliar los plazos del correo con los límites aprobados. La ficha de Zimbra anuncia 14 días de restauración y soporte indica 30 tras retirar el mensaje de la papelera. No está acreditado que ambas ventanas correspondan al mismo mecanismo. El año de disponibilidad de registros supera el objetivo de 30 días. No se ha aprobado ampliar los límites. Véase la [revisión de OVHcloud](ovh-zimbra-starter.md). Documentar por separado cualquier excepción, su finalidad y su duración.
 
 Para evitar repetir una acción ya ejecutada, pueden permanecer marcadores mínimos de operaciones de otros miembros, sin contenido ni referencias a la persona eliminada, mientras esas operaciones sean recuperables y exista la cuenta de ese otro miembro. Los recibos de la cuenta eliminada se borran. Esto no permite conservar copias completas de las listas con el pretexto de evitar duplicados.
 
 **PENDIENTE:** programar las purgas, configurar las rotaciones y comprobarlas; concretar los criterios indicados para autenticación, historial y evidencia comercial. No se ha verificado una caducidad general de datos, registros o copias. Esta tabla sigue bloqueando la publicación hasta que corresponda al funcionamiento real.
 
-## 8. Eliminación de cuenta — comportamiento aprobado, pendiente de implementación
+## 8. Cómo eliminar tu cuenta
 
-La versión comercial deberá permitir iniciar la eliminación desde **Ajustes → Cuenta → Eliminar cuenta y mis datos**, con una explicación del alcance, comprobación de identidad y confirmación. Salir de un grupo conserva tu cuenta y permite entrar en otro conforme al cupo disponible; no inicia esta eliminación. Cerrar sesión tampoco borra la cuenta. El [diseño de eliminación](../architecture/account-deletion.md) recoge el comportamiento aprobado, que debe implementarse y probarse antes de convertir este apartado en una descripción de una función disponible.
+Abre **Ajustes → Eliminar cuenta** en Smart List. Revisa el resumen de los grupos afectados, verifica tu identidad con Apple y confirma la eliminación. Puedes cancelar la preparación antes de enviar la solicitud. Salir de un grupo o cerrar sesión conserva tu cuenta.
 
 La eliminación abarcará la cuenta, sus credenciales y sus datos y contenido propios, incluidos los compartidos. Conservará el contenido aportado por otras personas sin mantener vínculos personales innecesarios con la cuenta eliminada. No se utilizará la simple sustitución del nombre por una etiqueta como sustituto de borrar contenido propio. Si desaparece el último miembro, se purgará el grupo y su contenido.
 
@@ -134,29 +144,37 @@ Cuando el historial antiguo no permite demostrar quién escribió un nombre o un
 
 Si quedan otros miembros y se elimina al administrador, el grupo quedará **pendiente de administración**. Los miembros podrán consultar, confirmar compras o cancelar productos pendientes conforme a sus permisos individuales; se pausarán incorporaciones, invitaciones y nuevas aportaciones o cambios de gestión. Cualquier miembro podrá asumir voluntariamente la administración sin necesitar Premium. Se aplicarán los límites de su plan conservando los datos existentes, aunque excedan esos límites. La eliminación de la cuenta anterior no dependerá de conseguir esa aceptación.
 
-Antes de confirmar se deberá explicar qué ocurre con las listas, el borrador de este dispositivo, los restantes dispositivos y cualquier dato retenido por una obligación legal concreta, junto con los plazos aplicables. La aceptación bloqueará inmediatamente el acceso a la cuenta; la purga operativa tendrá el objetivo de 24 horas del apartado 7. Los datos de un dispositivo desconectado solo podrán limpiarse cuando la app compatible vuelva a ejecutarse y confirme la eliminación; cerrar sesión o un error de conexión no equivalen a esa confirmación. El recorrido seguirá los requisitos de [eliminación de cuenta de Apple](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion).
+Cuando el servicio acepta la solicitud, bloquea el acceso a tu cuenta y comienza la eliminación. El objetivo para los datos operativos es de 24 horas. Si pierdes la conexión, abre **Ver detalles** y pulsa **Comprobar estado**. Una solicitud que ya se ha aceptado continúa aunque intentes cancelarla. Espera al resultado de la misma solicitud.
 
-Eliminar la cuenta no cancelará por sí solo la suscripción facturada por Apple. El flujo incluirá acceso a su gestión y una advertencia clara, permitiendo continuar con la eliminación sin esperar a que termine el periodo pagado.
+Al completar la eliminación, se borra el borrador local del dispositivo desde el que la solicitaste. En los demás dispositivos, la app necesita volver a conectarse y confirmar la eliminación para retirar el acceso local. El borrador local de esos dispositivos se conserva para que puedas revisarlo.
 
-La decisión aprobada es permitir recuperar una suscripción que siga vigente en una nueva cuenta de Smart List, mediante **Restaurar compras** y la cuenta compradora del App Store. No se exigirán códigos de recuperación guardados por la persona. La operación recuperará únicamente el acceso pagado restante; no recuperará listas, grupos ni identidad borrados. Solo podrá existir una cuenta activa de Smart List vinculada a esa suscripción y la recuperación no trasladará derechos entre Sandbox y producción. Su implementación deberá verificar el derecho actual y la legitimidad de quien lo solicita; no basta con presentar un identificador antiguo. **PENDIENTE:** validar ese recorrido y la renovación posterior antes de publicarlo como disponible.
+Eliminar la cuenta no cancela la suscripción de Apple. Puedes gestionarla desde **Gestionar suscripción** y solicitar la eliminación sin esperar a que termine el periodo pagado.
+
+Si creas otra cuenta de Smart List, puedes usar **Restaurar compras** con la misma cuenta de compras de Apple para recuperar el tiempo restante de una suscripción válida. El servicio comprueba la vigencia y la titularidad. Una suscripción solo puede estar vinculada a una cuenta activa. Los datos eliminados no se recuperan y los derechos de prueba no pasan a producción.
 
 ## 9. Tus derechos
 
 Puedes solicitar acceso a tus datos, corregir los inexactos, pedir su supresión y, cuando corresponda, limitar u oponerte al tratamiento o solicitar su portabilidad. Si algún tratamiento se basa en tu consentimiento, podrás retirarlo para el futuro. Estos derechos no dependen de tener Premium.
 
-El canal previsto es **soporte@jesusfranco.dev**, que deberá estar operativo antes de publicar esta política. La comprobación de identidad se limitará a lo necesario para proteger tus datos; no se pedirá documentación de identidad de forma automática para cualquier solicitud.
+Escribe a **soporte@jesusfranco.dev** indicando qué derecho deseas ejercer. La dirección desde la que escribes no identifica por sí sola tu cuenta de Smart List. Si hay dudas razonables sobre tu identidad, te pediremos solo la información necesaria para verificarla. No adjuntes documentación de identidad de entrada.
 
-La regla general es responder en un mes; las prórrogas legalmente permitidas deberán comunicarse y justificarse. Puedes consultar el alcance de los derechos y reclamar ante la [Agencia Española de Protección de Datos](https://www.aepd.es/derechos-y-deberes/ejerce-tus-derechos).
+Responderemos sin dilación indebida y, en general, en el plazo de un mes desde la recepción. Si la complejidad o el número de solicitudes lo exige, podremos ampliar el plazo hasta dos meses más. Te avisaremos dentro del primer mes y explicaremos el motivo. Puedes reclamar ante la [Agencia Española de Protección de Datos](https://www.aepd.es/derechos-y-deberes/ejerce-tus-derechos).
 
-**PENDIENTE:** preparar el procedimiento de atención, exportación y rectificación, verificar la identificación de una cuenta que no guarda email y concretar la entrega segura de respuestas. El correo de soporte no sustituirá la eliminación iniciada dentro de la app.
+**PENDIENTE:** preparar el procedimiento de atención, exportación y rectificación, verificar la identificación de una cuenta que no guarda email y concretar la entrega segura de respuestas. La eliminación de cuenta se inicia en la app sin necesidad de escribir a soporte.
 
-## 10. Versiones de prueba y cambios de esta política
+## 10. Edad y privacidad
+
+Smart List se dirige al público general y familiar, incluidos los adolescentes. Para crear una cuenta debes tener al menos 14 años. No te pedimos la fecha de nacimiento ni solicitamos a Apple tu rango de edad. Si tienes entre 14 y 17 años, consulta con tu madre, padre o representante legal las condiciones de Premium antes de contratarlo. Necesitas su autorización.
+
+Si crees que alguien menor de 14 años ha creado una cuenta, escribe a **soporte@jesusfranco.dev**. No envíes documentos de identidad ni datos de otras personas en el primer mensaje.
+
+## 11. Versiones de prueba y cambios de esta política
 
 TestFlight y las instalaciones de Sandbox usan cuentas, datos y compras de prueba separados de producción. La app los identifica como **Datos de prueba**. No traslada automáticamente esas listas ni sus derechos Premium al servicio comercial. Que los datos sean de prueba no elimina su carácter personal cuando contienen información de una persona real.
 
 La versión final de esta política deberá indicar su fecha de entrada en vigor. Los cambios relevantes en finalidades, proveedores o condiciones del tratamiento deberán comunicarse de forma adecuada antes de aplicarse cuando corresponda.
 
-**PENDIENTE:** definir el público y las condiciones de edad de la app, coherentes con los términos, la clasificación de la tienda y la base jurídica de cada tratamiento. No se presupone una edad mínima a partir de los dispositivos o cuentas usados durante las pruebas.
+**PENDIENTE:** validar las bases jurídicas para adolescentes y el procedimiento ante indicios de una cuenta de una persona menor de 14 años. Revisar si la gestión de autorizaciones requiere algún dato adicional y reflejarlo antes de publicar.
 
 ## Notas internas para cerrar el borrador
 

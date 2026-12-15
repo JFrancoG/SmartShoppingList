@@ -4273,7 +4273,7 @@
           "pendingItemsPerStore"
         ],
         "additionalProperties": false,
-        "description": "groupsPerAccount expresa admisión personal del solicitante (free 1/premium 5). Tiendas activas y pendientes dependen del administrador (free 3/20, premium 10/100). Todos se aplican; comprado/cancelado no consume pendientes. Producción free hasta pagos verificados."
+        "description": "groupsPerAccount expresa admisión personal del solicitante (free 1/premium 5). Tiendas activas y pendientes dependen del administrador (free 3/50, premium 10/100). Todos se aplican; comprado/cancelado no consume pendientes. Producción free hasta pagos verificados."
       },
       "GroupCapabilities": {
         "type": "object",
@@ -4644,7 +4644,7 @@
           "enforced"
         ],
         "additionalProperties": false,
-        "description": "Cuota aplicada por el servidor. Límites compartidos del administrador: free 3 tiendas/20 pendientes, premium 10/100; premium solo inyectado en pruebas hasta integrar compras verificadas."
+        "description": "Cuota aplicada por el servidor. Límites compartidos del administrador: free 3 tiendas/50 pendientes, premium 10/100; premium solo inyectado en pruebas hasta integrar compras verificadas."
       },
       "SharedResourceLimits": {
         "type": "object",

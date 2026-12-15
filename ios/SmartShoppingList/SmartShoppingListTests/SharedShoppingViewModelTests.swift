@@ -2047,7 +2047,7 @@ private actor SharedFlowAPI: SharedShoppingAPI, SharedAccountDeletionAPI {
                 state: try SharedStoreState(
                     archivedAt: nil,
                     pendingItemCount: count,
-                    capabilities: SharedStoreCapabilities(canAddItems: count < 20, canArchive: false, canRestore: false)
+                    capabilities: SharedStoreCapabilities(canAddItems: count < 50, canArchive: false, canRestore: false)
                 )
             )
         }
@@ -2061,7 +2061,7 @@ private actor SharedFlowAPI: SharedShoppingAPI, SharedAccountDeletionAPI {
             activeStoreCount: count,
             limits: SharedStoreLimits(
                 storesPerGroup: SharedResourceLimit(maximum: 3, enforced: true),
-                pendingItemsPerStore: SharedResourceLimit(maximum: 20, enforced: true)
+                pendingItemsPerStore: SharedResourceLimit(maximum: 50, enforced: true)
             ),
             canCreateStore: count < 3
         )

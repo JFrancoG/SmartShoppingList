@@ -418,7 +418,7 @@ private actor StoreQuotaAPI: SharedShoppingAPI {
                 limits: SharedGroupLimits(
                     groupsPerAccount: SharedResourceLimit(maximum: 1, enforced: true),
                     storesPerGroup: SharedResourceLimit(maximum: 3, enforced: true),
-                    pendingItemsPerStore: SharedResourceLimit(maximum: 20, enforced: true)
+                    pendingItemsPerStore: SharedResourceLimit(maximum: 50, enforced: true)
                 )
             )
         )
@@ -430,7 +430,7 @@ private actor StoreQuotaAPI: SharedShoppingAPI {
             activeStoreCount: emptyStoreArchived ? 1 : 2,
             limits: SharedStoreLimits(
                 storesPerGroup: SharedResourceLimit(maximum: 3, enforced: true),
-                pendingItemsPerStore: SharedResourceLimit(maximum: 20, enforced: true)
+                pendingItemsPerStore: SharedResourceLimit(maximum: 50, enforced: true)
             ),
             canCreateStore: true
         )
@@ -441,13 +441,13 @@ private actor StoreQuotaAPI: SharedShoppingAPI {
             store.state = nil
             return store
         }
-        let count = archived ? 0 : fullStores ? 20 : storedItems.filter { $0.storeId == store.id }.count
+        let count = archived ? 0 : fullStores ? 50 : storedItems.filter { $0.storeId == store.id }.count
         let administrator = group.administratorUserId == fixture.session.user.id
         store.state = try SharedStoreState(
             archivedAt: archived ? fixture.group.createdAt : nil,
             pendingItemCount: count,
             capabilities: SharedStoreCapabilities(
-                canAddItems: !archived && count < 20,
+                canAddItems: !archived && count < 50,
                 canArchive: !archived && count == 0 && administrator,
                 canRestore: archived && administrator
             )

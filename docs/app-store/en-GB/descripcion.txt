@@ -1,0 +1,19 @@
+“Bread, lettuce and tomatoes from the supermarket, and a notebook from the stationery shop.”
+
+Say it or type it. With Apple Intelligence, Smart List picks out the items, quantities and shops. Check the suggestions, make any changes and confirm to add everything in one go.
+
+I’ll get the bread. Can you pick up the notebook?
+
+Create a group, invite someone and split the errands. When you get to a shop, open its list and refresh to see what’s left.
+
+Only found some of the items? Tick what’s in your basket and tap Confirm purchase. When the others refresh the list, they’ll see what’s still missing.
+
+Remember something while you’re cooking? Ask Siri to add it to an existing shop on your list, or save it as a draft to check later.
+
+Make it work for you
+
+You can start a draft on your device without signing in. Use Sign in with Apple to create a group or accept an invitation. You’ll need an internet connection to share changes and refresh lists.
+
+Automatic interpretation requires Apple Intelligence to be enabled and available on your device and in your language. If it’s unavailable, you can add items manually. Dictation is optional and requires microphone access.
+
+Smart List is available in English and Spanish on iPhone and iPad.

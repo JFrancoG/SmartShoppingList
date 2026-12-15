@@ -1,0 +1,11 @@
+Smart List organises shopping lists by store. The app supports English and Spanish. Microphone access and Apple Intelligence are optional.
+
+1. Open Add. On a device with Apple Intelligence enabled, type “Bread and tomatoes from the supermarket” and tap Interpret text. Review the suggested items. Without Apple Intelligence, use Add manually and enter an item and store. You can save a local draft before signing in.
+
+2. To test shared lists, open Settings and use Sign in with Apple. Create a group named Review. Add bread and tomatoes to the same store. Confirm the suggested products or add them individually.
+
+3. Open Shop, select the store and tap Refresh. Tick only the bread, then tap Confirm purchase. This records a shopping-list action. It does not charge the reviewer. Refresh to see the tomatoes still on the list.
+
+4. To test collaboration, create and share an invitation from Settings. Open it on a second device with a different eligible account, then accept the invitation in Settings. Refresh the same store on both devices after making a change.
+
+5. To review account deletion, open Settings > Delete account. Review the impact on the group. Apple identity verification precedes the final destructive confirmation. Only complete this step with a disposable review account, after all other tests.

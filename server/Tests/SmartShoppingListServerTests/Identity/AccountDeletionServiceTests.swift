@@ -1,5 +1,6 @@
 @testable import SmartShoppingListServer
 import Foundation
+import FluentPostgresDriver
 import FluentKit
 import FluentSQL
 import Testing
@@ -760,5 +761,64 @@ private actor DeletionAppleGateway: AppleGateway {
         validationSuspended = false
         validationContinuation?.resume()
         validationContinuation = nil
+    }
+}
+
+extension SmartShoppingListServerTests {
+    @Test("Encrypted isolated restore replays a subsequent deletion before release",
+          .enabled(if: Environment.get("RECOVERY_SOURCE") != nil))
+    func encryptedRecoveryRehearsal() async throws {
+        let source = try #require(Environment.get("RECOVERY_SOURCE"))
+        let target = try #require(Environment.get("RECOVERY_TARGET"))
+        let port = try #require(Environment.get("RECOVERY_PORT"))
+        try #require(source != target && port != Environment.get("TEST_DATABASE_PORT"))
+        let fixture = try await DeletionServiceFixture.make()
+        let other = try await ShoppingFixture.user()
+        for user in [fixture.user, other] {
+            let group = try await ShoppingFixture.group(user)
+            _ = try await StoreQuotaFixture.add(
+                user,
+                group: group,
+                store: "Test",
+                count: 3
+            )
+        }
+        try await RecoveryArchive.transfer(source: source, target: target) {
+            let preparation = try await fixture.prepare()
+            _ = try await fixture.service.accept(user: fixture.user.id, body: preparation.body())
+            try #require(try await AccountDeletionWorker(service: fixture.service).runNext())
+            try #require(try await fixture.userExists() == false)
+        }
+        // The independent record is simulated in memory, never inferred from the old snapshot.
+        let deleted = fixture.user.id
+        let survivor = other.id
+        let databases = Databases(threadPool: .singleton, on: .singletonMultiThreadedEventLoopGroup)
+        databases.use(try TestDatabaseConfiguration.make { key in
+            key == "TEST_DATABASE_PORT" ? port : Environment.get(key)
+        }, as: .psql)
+        do {
+            let restored = try databases.database()
+            let sql = try shoppingSQL(restored)
+            try #require(try await sql.raw("SELECT 1 FROM users WHERE id = \(bind: deleted)").first() != nil)
+            try #require(try await sql.raw("SELECT 1 FROM items WHERE created_by = \(bind: deleted)").all().count == 3)
+            for _ in 0..<2 {
+                try await restored.accountTransaction(exclusive: true) { transaction in
+                    let connection = try shoppingSQL(transaction)
+                    try await connection.raw("UPDATE users SET deleting_at = clock_timestamp() WHERE id = \(bind: deleted)").run()
+                    try await AccountDataPurger.purge(user: deleted, on: connection)
+                }
+            }
+            #expect(try await sql.raw("SELECT 1 FROM users WHERE id = \(bind: deleted)").first() == nil)
+            #expect(try await sql.raw("SELECT 1 FROM app_sessions WHERE user_id = \(bind: deleted)").first() == nil)
+            #expect(try await sql.raw("SELECT 1 FROM apple_grants WHERE user_id = \(bind: deleted)").first() == nil)
+            #expect(try await sql.raw("SELECT 1 FROM groups").all().count == 1)
+            #expect(try await sql.raw("SELECT 1 FROM items").all().count == 3)
+            #expect(try await sql.raw("SELECT 1 FROM items WHERE created_by = \(bind: survivor)").all().count == 3)
+            #expect(try await sql.raw("SELECT 1 FROM app_sessions WHERE user_id = \(bind: survivor)").first() != nil)
+        } catch {
+            await databases.shutdownAsync()
+            throw error
+        }
+        await databases.shutdownAsync()
     }
 }

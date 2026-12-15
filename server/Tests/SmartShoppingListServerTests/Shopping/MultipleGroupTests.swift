@@ -229,7 +229,7 @@ enum MembershipFixture {
     ) async throws {
         try await withPolicy(
             AccountCapacityPolicy(resolve: { _ in
-                AccountResourceLimits(groups: maximum, activeStores: 3, pendingItems: 20)
+                AccountResourceLimits(groups: maximum, activeStores: 3, pendingItems: 50)
             }),
             perform: perform
         )

@@ -167,7 +167,7 @@ extension SmartShoppingListServerTests {
                 owner,
                 group: group,
                 store: "Grande",
-                count: 21
+                count: 51
             )
             let spare = try await StoreQuotaFixture.add(
                 owner,
@@ -258,10 +258,16 @@ extension SmartShoppingListServerTests {
         let group = try await ShoppingFixture.group(owner)
         try await ShoppingFixture.join(member, group: group)
         let batch = ShoppingFixture.batch(
-            names: Array(repeating: "Producto", count: 21),
-            stores: Array(repeating: "Grande", count: 21)
+            names: Array(repeating: "Producto", count: 1),
+            stores: Array(repeating: "Grande", count: 1)
         )
         try await MembershipFixture.withPolicy(AccountCapacityPolicy(resolve: { _ in .premium })) {
+            _ = try await StoreQuotaFixture.add(
+                owner,
+                group: group,
+                store: "Grande",
+                count: 50
+            )
             let accepted = try await ShoppingFixture.request(
                 .POST,
                 "/v1/groups/\(group)/item-batches",
@@ -278,7 +284,7 @@ extension SmartShoppingListServerTests {
             batch
         )
         #expect(replay.status == .created)
-        #expect(try StoreQuotaFixture.array(replay, key: "items").count == 21)
+        #expect(try StoreQuotaFixture.array(replay, key: "items").count == 1)
         #expect(try await AdministrationFixture.itemSnapshot(group: group) == history)
         #expect(try await StoreQuotaFixture.capacity(owner, group: group)["limits"] == StoreQuotaFixture.freeLimits)
         let item = try await StoreQuotaFixture.add(

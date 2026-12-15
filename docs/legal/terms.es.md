@@ -1,22 +1,24 @@
 # Condiciones de uso de Smart List
 
-**Borrador de preparación · 9 de noviembre de 2026 · No publicado**
+**Borrador para revisión · 15 de diciembre de 2026 · Sin publicar**
 
-Este documento prepara las condiciones del servicio para la salida a producción. Las decisiones de grupos, conservación y recuperación de Premium se aprobaron el 9 de noviembre de 2026 para su implementación. Esto no acredita que la oferta comercial esté publicada ni que la eliminación de cuenta y la recuperación tras borrado ya estén disponibles. La fecha de entrada en vigor se fijará al aprobar y publicar la versión definitiva.
+Estas condiciones describen el servicio previsto para la versión comercial. La fecha de entrada en vigor se fijará cuando se apruebe y publique el texto definitivo.
 
-**Pendiente antes de publicar:** completar los datos legales del titular, disponer del correo de soporte operativo, confirmar los territorios y el público destinatario y validar el comportamiento de eliminación de cuenta descrito en el apartado 8. Las notas identificadas como «Nota de preparación» no forman parte del texto destinado a las personas usuarias.
+**Pendiente antes de publicar:** completar la identificación del titular, validar las condiciones de contratación por menores y validar las condiciones de producción. Las notas de preparación son internas.
 
 ## 1. Quién presta el servicio
 
-Smart List es un servicio de **Jesús Franco García** para preparar y compartir listas de la compra.
+Smart List es un servicio de **Jesús Franco** para preparar y compartir listas de la compra.
 
-- Contacto previsto: **soporte@jesusfranco.dev**.
+- Contacto de soporte y privacidad: **soporte@jesusfranco.dev**.
 - Web prevista: **https://jesusfranco.dev/smart-list/**.
-- Domicilio o dirección del establecimiento: **[pendiente de aportar y revisar antes de publicar]**.
+- Residencia o domicilio o, en su defecto, dirección de un establecimiento permanente en España: **[pendiente de validación]**.
 - Identificación fiscal: **[pendiente de aportar y revisar antes de publicar]**.
 - Fecha de entrada en vigor: **[pendiente de publicación]**.
 
-> **Nota de preparación:** el buzón aún está pendiente de entrega por OVH; no debe presentarse como un canal de atención disponible hasta probar su envío y recepción. El responsable ha confirmado que actúa con su nombre y dispone de un domicilio particular; queda pendiente elegir y revisar la dirección que se publicará. No se presupone una oficina separada, una sociedad ni una situación de alta fiscal. No se han incorporado su domicilio, NIF, teléfonos ni otros identificadores personales procedentes de cuentas o documentos. La información legal que corresponda podrá reunirse en un aviso legal enlazado desde estas condiciones.
+> **Nota de preparación.** El Ministerio confirmó el 15/12 que cubrir únicamente gastos no excluye la actividad económica. Verificar los datos del prestador y el acceso al aviso legal sin iniciar sesión, aunque Apple tramite las compras. La consulta no resuelve la fase gratuita ni valida un apartado postal.
+
+> **Nota de preparación:** antes de publicar, confirmar los datos identificativos aplicables y la dirección que el titular autorice para uso público. Revisar dónde se mostrará el aviso legal.
 
 ## 2. Servicio y licencia de la app
 
@@ -29,6 +31,8 @@ Para las funciones compartidas necesitas identificarte mediante Iniciar sesión 
 Las funciones de voz, Siri e interpretación de texto dependen del dispositivo, los idiomas y las capacidades de Apple disponibles. Puedes utilizar la entrada manual cuando una función opcional no esté disponible. Comprueba los productos, cantidades, tiendas y grupo de destino: el reconocimiento de voz y la interpretación automática pueden equivocarse. La acción explícita de añadir mediante Siri puede enviar el producto directamente a la lista si dispone de los datos necesarios; no siempre pasa por un borrador.
 
 ## 3. Cuenta, grupos y colaboración
+
+El lanzamiento inicial está previsto en España. Para crear y utilizar una cuenta de Smart List debes tener al menos 14 años y capacidad legal para utilizar el servicio. Si tienes menos de 14 años, no puedes crear una cuenta, aunque recibas una invitación a un grupo.
 
 Tu cuenta de Smart List identifica tus pertenencias a grupos y, cuando corresponda, tu acceso a Premium. Protege el acceso a tu dispositivo y a tu cuenta de Apple. Si detectas un acceso que no reconoces, contacta con soporte.
 
@@ -44,7 +48,7 @@ Salir de un grupo conserva tu cuenta y permite incorporarte a otro conforme al c
 |---|---:|---:|
 | Grupos a los que puede pertenecer tu cuenta | 1 | 5 en total |
 | Tiendas activas por grupo que administras | 3 | 10 |
-| Productos pendientes por tienda de un grupo que administras | 20 | 100 |
+| Productos pendientes por tienda de un grupo que administras | 50 | 100 |
 
 El límite de grupos es personal: cuentan tanto los grupos que administras como aquellos en los que participas. Los límites de tiendas y productos de cada grupo dependen del plan de su administrador y son compartidos por sus miembros. Por tanto, el Premium de otro miembro no amplía esos límites y el Premium del administrador no concede a las demás personas más plazas para grupos.
 
@@ -53,6 +57,8 @@ Cada entrada pendiente cuenta una vez, aunque su cantidad sea mayor que uno. Los
 Premium se ofrece como una única suscripción personal con periodo mensual o anual. Ambos periodos conceden las mismas capacidades y no se acumulan. La suscripción queda vinculada a la cuenta de Smart List utilizada para la compra: no se transfiere al cambiar la administración ni se comparte con otras cuentas del servicio.
 
 ## 5. Precio, contratación, renovación y cancelación
+
+Si tienes entre 14 y 17 años, necesitas la autorización de tu madre, padre o representante legal antes de contratar Premium. Revisad juntos el precio, la duración, la renovación automática y cómo cancelarla. Esta condición se aplica tanto a la suscripción mensual como a la anual.
 
 Antes de confirmar una compra, la app muestra el producto, el periodo, el precio y la moneda proporcionados por el App Store para tu cuenta y región. Ese es el importe de referencia para la contratación; estas condiciones no fijan un precio distinto ni prometen un descuento permanente.
 
@@ -66,7 +72,7 @@ La opción Restaurar compras comprueba las compras asociadas mediante Apple y su
 
 Una suscripción solo podrá estar vinculada a una cuenta activa de Smart List. Restaurar no permitirá trasladarla desde otra cuenta que siga existiendo ni recuperar listas, grupos u otros datos borrados. La cuenta de compras del App Store puede ser distinta de la utilizada para Iniciar sesión con Apple en Smart List. Las compras de Sandbox y los derechos de producción permanecen separados.
 
-> **Nota de preparación:** el comportamiento de recuperación tras borrado está implementado localmente, pero debe verificarse con Apple y mediante distribución antes de publicar estas condiciones. Comprobar la legitimidad de quien restaura, la exclusividad de la vinculación, el derecho actual y las renovaciones posteriores; la firma de una transacción por sí sola no identifica a quien la presenta. Apple permite [actualizar el vínculo de cuenta de la suscripción](https://developer.apple.com/documentation/appstoreserverapi/set-app-account-token), lo que no sustituye esas comprobaciones.
+> **Nota de preparación:** la recuperación y renovación se probaron en Sandbox con la build 6. Quedan los controles de otro comprador, titular activo y segundo dispositivo, además de la validación del entorno comercial.
 
 Puedes solicitar a Apple la revisión de un cargo o un reembolso siguiendo sus [instrucciones para solicitar un reembolso](https://support.apple.com/118223). La solicitud no garantiza su concesión. Esta vía no limita los derechos de desistimiento, conformidad u otros derechos que te reconozca la legislación aplicable; tampoco implica una renuncia general a ellos por utilizar la app.
 
@@ -74,7 +80,7 @@ Los cambios de precio deberán comunicarse mediante los mecanismos de Apple y re
 
 ## 6. Qué sucede cuando termina Premium
 
-Al finalizar normalmente el acceso Premium, tu cuenta vuelve al plan gratuito. Si administras grupos, sus límites pasan inmediatamente a tres tiendas activas y veinte productos pendientes por tienda. El contenido que ya exista no se elimina por superar esos límites: se restringe el crecimiento que los exceda y se permite organizar o reducir ese contenido conforme a las opciones de la app.
+Al finalizar normalmente el acceso Premium, tu cuenta vuelve al plan gratuito. Si administras grupos, sus límites pasan inmediatamente a tres tiendas activas y cincuenta productos pendientes por tienda. El contenido que ya exista no se elimina por superar esos límites: se restringe el crecimiento que los exceda y se permite organizar o reducir ese contenido conforme a las opciones de la app.
 
 Durante **siete días desde el final efectivo de Premium** puedes organizar los grupos a los que ya pertenecías. Este periodo no mantiene los límites Premium de tiendas o productos. Si ya tienes alguna pertenencia, no permite crear otro grupo ni aceptar una incorporación adicional; si no tienes ninguna, puedes ocupar la plaza gratuita.
 
@@ -92,29 +98,31 @@ Introduce únicamente información que puedas utilizar y compartir. Evita incorp
 
 La colaboración permite que otros miembros actúen sobre la lista. Revisa el grupo antes de enviar productos o confirmar compras y evita incluir información sensible en nombres o cantidades. Las copias que otra persona haya obtenido por sus propios medios quedan fuera del control técnico de Smart List, sin perjuicio de los derechos que puedas ejercer.
 
-## 8. Eliminación de cuenta — comportamiento aprobado, pendiente de implementación
+## 8. Cómo eliminar tu cuenta
 
-> **Nota de preparación:** este apartado describe el comportamiento objetivo, no una opción disponible en la versión actual. El diseño está implementado localmente; no debe publicarse como funcionalidad existente hasta validar y distribuir este recorrido. La salida ordinaria descrita en el apartado 3 conserva sus reglas; el borrado de cuenta necesita un recorrido propio que no dependa de que otra persona acepte un traspaso.
+Abre **Ajustes → Eliminar cuenta** en Smart List. Revisa el resumen, verifica tu identidad con Apple y confirma la eliminación. No necesitas enviar un correo ni esperar a que otra persona acepte administrar tus grupos. Si solo quieres dejar un grupo o cerrar sesión, esas opciones conservan tu cuenta.
 
-Podrás solicitar la eliminación desde **Ajustes → Cuenta → Eliminar cuenta y mis datos**, con una explicación de sus efectos y una confirmación de identidad cuando sea necesaria. No se exigirá enviar un correo ni esperar a la aceptación de otro miembro para iniciar la eliminación. Esta acción será distinta de salir de un grupo o cerrar sesión, que conservan la cuenta.
+Antes de confirmar puedes pulsar **Cancelar preparación**. Si después de confirmar pierdes la conexión, abre **Ver detalles** y pulsa **Comprobar estado**. **Cancelar solicitud pendiente** solo puede detener una solicitud que el servicio aún no haya aceptado. Si la cancelación queda sin confirmar, consulta de nuevo el estado de esa misma solicitud.
 
 Se eliminarán la cuenta y sus datos personales, incluidas sus aportaciones de contenido a las listas compartidas, salvo los datos que deban conservarse con una finalidad y un plazo justificados conforme a la Política de privacidad. No se eliminarán por defecto las aportaciones de otros miembros únicamente porque la persona que borra su cuenta creara o administrara el grupo. Antes de confirmar, la app explicará el alcance concreto de la operación y qué elementos compartidos resultarán afectados.
 
 Cuando el historial antiguo no permite demostrar quién escribió un nombre o una cantidad, la app lo advertirá antes de confirmar. Ese texto se retirará si la cuenta pudo aportarlo, conservando la estructura necesaria y el contenido ajeno de autoría comprobada. Esta limitación puede hacer que desaparezcan también textos antiguos de otros miembros.
 
-Si un grupo conserva otros miembros y queda sin administrador por esta eliminación, sus aportaciones se mantendrán bajo el estado **Pendiente de administrador**. Los miembros podrán consultar, confirmar compras o cancelar productos pendientes conforme a sus permisos individuales. Se pausarán incorporaciones, invitaciones y nuevas aportaciones o cambios de gestión hasta que otro miembro asuma la administración. Asumirla será una acción voluntaria, disponible sin necesitar Premium; se aplicarán los límites del plan de quien la asuma, conservando los datos existentes aunque excedan esos límites. Esto no ampliará los permisos personales de los demás miembros. La eliminación de la cuenta anterior no quedará retenida hasta que ocurra esa aceptación. Si no quedan miembros, se eliminará el grupo y su contenido. También se eliminarán cuando el último miembro abandone después un grupo pendiente de administración, con advertencia previa sobre la pérdida de su historial.
+Si un grupo conserva otros miembros y queda sin administrador por esta eliminación, sus aportaciones se mantendrán bajo el estado **Administración pendiente**. Los miembros podrán consultar, confirmar compras o cancelar productos pendientes conforme a sus permisos individuales. Se pausarán incorporaciones, invitaciones y nuevas aportaciones o cambios de gestión hasta que otro miembro asuma la administración. Asumirla será una acción voluntaria, disponible sin necesitar Premium; se aplicarán los límites del plan de quien la asuma, conservando los datos existentes aunque excedan esos límites. Esto no ampliará los permisos personales de los demás miembros. La eliminación de la cuenta anterior no quedará retenida hasta que ocurra esa aceptación. Si no quedan miembros, se eliminará el grupo y su contenido. También se eliminarán cuando el último miembro abandone después un grupo pendiente de administración, con advertencia previa sobre la pérdida de su historial.
 
 La app avisará de las suscripciones de Apple que puedan seguir activas y ofrecerá acceso a su gestión. Se podrá continuar con la eliminación de la cuenta sin esperar al vencimiento de Premium. Esto no cancela los cargos de Apple ni garantiza un reembolso.
 
-Una vez aceptada la solicitud, se bloqueará el acceso a la cuenta y se informará de su estado. El objetivo de eliminación de datos operativos será de **24 horas**; solo se confirmará la eliminación cuando se haya completado el alcance indicado. Las copias de seguridad desaparecerán por rotación en un máximo de **30 días** y cualquier restauración volverá a aplicar los borrados antes de reanudar el servicio. Las excepciones concretas de conservación y los plazos de registros técnicos y soporte se explicarán en la Política de privacidad.
+Al aceptar la solicitud, el servicio bloquea el acceso a la cuenta e inicia la eliminación. Al completarla, la app borra el borrador local del dispositivo desde el que la solicitaste. En otros dispositivos, la app retira el acceso cuando vuelve a conectarse y confirma la eliminación. Conserva el borrador local de esos dispositivos para que puedas revisarlo. La Política de privacidad detalla el tratamiento de las copias de seguridad, los registros técnicos y las consultas de soporte.
 
 Crear una nueva cuenta no recuperará los datos eliminados. La recuperación de una suscripción todavía vigente seguirá el apartado 5: recuperará el derecho de acceso y no la cuenta anterior. Se conservará únicamente la información comercial necesaria para gestionar ese derecho o atender una obligación concreta, separada del perfil y de las listas eliminadas.
 
-> **Nota de preparación:** comprobar la purga operativa, todas las copias de seguridad y la recuperación segura de Premium antes de convertir estos objetivos aprobados en compromisos publicados. No se ha aprobado una eliminación automática general del historial a los 30 días. Los datos de dispositivos desconectados solo pueden limpiarse cuando una app compatible confirme la eliminación al volver a ejecutarse o conectarse.
+Los registros técnicos de Railway se conservan durante 90 días en Estados Unidos. Eliminar tu cuenta no adelanta su vencimiento. Consulta la política de privacidad para conocer el tratamiento de los registros y las copias de seguridad.
+
+> **Nota de preparación.** Resolver la discrepancia con el máximo interno de 30 días antes de publicar. Verificar el objetivo de purga operativa de 24 horas, los plazos del correo y la recuperación de copias sin reintroducir datos borrados.
 
 ## 9. Privacidad, disponibilidad y derechos legales
 
-La Política de privacidad explicará los datos tratados, las finalidades, los proveedores, la conservación y cómo ejercer tus derechos. Debe poder consultarse desde la app y la web sin iniciar sesión.
+Puedes consultar la [Política de privacidad](privacy.es.md) para conocer los datos tratados, sus finalidades, los proveedores, los criterios de conservación y cómo ejercer tus derechos. Si necesitas ayuda, escribe a **soporte@jesusfranco.dev**. No envíes contraseñas, códigos de Apple ni enlaces de invitación.
 
 > **Nota de preparación:** enlazar la política definitiva cuando esté publicada. La URL propuesta es `https://jesusfranco.dev/smart-list/privacidad/`; todavía no se acredita su disponibilidad.
 
@@ -129,8 +137,8 @@ Los cambios sustanciales de estas condiciones deberán comunicarse de forma acce
 Esta sección es interna y se retirará del texto público.
 
 - Completar la identificación legal y confirmar qué información debe ir en un aviso legal accesible. Revisar por separado los datos de comerciante DSA en App Store Connect.
-- Confirmar territorios, público destinatario y condiciones aplicables a menores. No se ha fijado una edad contractual arbitraria a partir de la clasificación de edad del App Store.
-- Comprobar correo de soporte, URLs públicas, accesibilidad y enlace efectivo a Privacidad y Términos desde Ajustes, Premium y metadatos de App Store Connect.
+- Validar la capacidad contractual y cómo hacer efectiva la autorización antes de contratar Premium. No darla por acreditada por el mero hecho de que Apple tramite el cobro. Revisar la clasificación de la tienda por separado.
+- Sustituir los enlaces de revisión por las URL públicas y comprobar el acceso sin iniciar sesión desde Ajustes, Premium y los metadatos de App Store Connect. Probar los enlaces y el contacto de soporte en ambos idiomas.
 - Mantener la EULA estándar de Apple salvo decisión expresa de adoptar una personalizada. Estas condiciones no deben presentarse como una EULA personalizada cargada en App Store Connect.
 - Verificar los límites y la transición contra el contrato y el comportamiento comercial desplegado. No publicar condiciones de una oferta cuya activación no se haya comprobado.
 - Contrastar los apartados 5 y 8 con el comportamiento implementado y probado: grupos pendientes de administración, retirada de aportaciones propias, conservación ajena, plazos aprobados y restauración segura de compras tras una eliminación. Retirar las notas editoriales solo después de esa validación.

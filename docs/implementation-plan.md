@@ -1,6 +1,6 @@
 # Plan de implementación
 
-Fecha de creación: 18 de septiembre de 2026. Última revisión: 9 de noviembre de 2026.
+Fecha de creación: 18 de septiembre de 2026. Última revisión: 15 de diciembre de 2026.
 
 Especificación de referencia: [MVP aprobado](mvp-spec.md). Este documento conserva las fases, dependencias y condiciones para avanzar; no amplía el contrato funcional ni registra el progreso de cada tarea.
 
@@ -31,6 +31,55 @@ La evidencia se registra en la issue con fecha, entorno, resultados y referencia
 La [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54) reúne la preparación de distribución,
 requisitos dentro de la app, migración del backend real, App Store Connect y publicación controlada.
 Parte del alcance Sandbox cerrado en #39, sin extender esa evidencia a distribución ni producción.
+
+### Avance del 15 de diciembre
+
+- [Servidor y recuperación](validation/issue-54-backend-recovery.md). Se verificaron localmente los diagnósticos, la separación de permisos y la restauración cifrada con reaplicación de bajas. Quedan las pruebas distribuidas, la configuración del proveedor y un registro de bajas duradero e independiente.
+- [Derechos de privacidad](legal/atencion-derechos.md). Ocho pruebas sintéticas superadas. Falta validar la entrega segura y la retirada efectiva del correo.
+- [Ficha de España](app-store/README.md) y [estudio de lanzamiento gratuito](app-store/lanzamiento-gratuito.md). Se aprueba e implementa el máximo gratuito de **50 pendientes por tienda**. El [contrato de cupos](contracts/store-quotas.md) mantiene un grupo y tres tiendas activas. El despliegue queda pendiente. Como referencia para Premium se mantienen 1,99 €/mes y 12,99 €/año. Sin activación comercial.
+- Permanecen abiertos el [seguimiento de proveedores](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7748885866), la publicación legal y la decisión de despliegue. Coordinar cambios de interfaz y capturas con #58.
+
+### Antecedentes y evidencias
+
+El 18/11 quedó operativo `soporte@jesusfranco.dev` con la cuenta Zimbra Starter incluida.
+El correo de prueba llegó a Zimbra desde Gmail y la respuesta llegó a la bandeja de entrada de Gmail.
+[Prueba de envío y recepción en #54](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-6985539683).
+
+Los dos CNAME de DKIM están publicados en Cloudflare en modo «Solo DNS» y el diagnóstico de Zimbra
+muestra «Configuración OK». A las 18:08 CET, Gmail recibió otro correo de soporte y confirmó
+`dkim=pass` con el dominio firmante `jesusfranco.dev` y el selector `ovhmo-selector-1`, además de
+`spf=pass`. [Verificación de DKIM en #54](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-6985822971).
+
+El pedido entregado el 9/11 incluye una cuenta Zimbra Starter anual con el dominio. El área de cliente
+confirma que el 7/11 se aceptaron las condiciones de Zimbra y el acuerdo de tratamiento con OVH Hispano SL.
+El 14/12 se revisó el caso de soporte de noviembre, contestado el 20/11 y cerrado automáticamente el 27/11.
+Soporte indica 30 días de recuperación desde la retirada de la papelera, un año de disponibilidad
+de registros de acceso, envíos y conexiones y ausencia de segundo factor para el buzón. La ficha
+comercial anuncia 14 días de restauración. Los 15 días tras la baja corresponden al servicio completo.
+Quedan por conciliar los plazos, confirmar la purga efectiva, los accesos internacionales y las garantías
+del buzón, y probar el borrado de consultas dentro de los 12 meses desde el cierre.
+[Ficha del proveedor y consulta enviada al delegado el 14/12](legal/ovh-zimbra-starter.md) · [Borradores ES](legal/README.md).
+
+La [revisión de Railway y Cloudflare](legal/railway-cloudflare.md) del 14/12 confirma la región
+de Ámsterdam en producción y Sandbox. El espacio de Railway no registra un DPA y cada volumen
+tiene una copia visible sin programación recurrente. Antes del lanzamiento quedan pendientes
+la formalización, las garantías de transferencia, la verificación de copias y registros y el acceso
+a las páginas legales, que en la última comprobación devolvieron errores 521 y 525 a través de Cloudflare.
+
+El 14/12 se [desactivó Web Analytics](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7715888553) y se verificó el ajuste tras recargar el panel. El [ensayo local](../web/README.md) incluye la portada personal en la raíz y Smart List en `/smart-list/`, en español e inglés. Las diez páginas pasaron las comprobaciones locales. Falta sustituir los resúmenes legales por textos aprobados y verificar el comportamiento tras publicar.
+
+El 15/12 se [consultó a Railway](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7717821350) y se [revisó el contrato de Cloudflare](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7717906075). El acuerdo de autoservicio incorpora el DPA para los datos cubiertos. Quedan por contrastar la versión aplicable, las visitas de adolescentes, las transferencias y la eliminación efectiva de registros frente al objetivo de 30 días. La [consulta a Cloudflare](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7718187214) se envió el 15/12 y queda pendiente de respuesta.
+
+El 15/12 respondieron Railway y el Ministerio. Hobby admite el uso comercial. Los registros de Railway se conservan 90 días en Estados Unidos sin borrado selectivo. Resolver la discrepancia con los 30 días aprobados, el DPA, el alcance para 14 y 15 años y las transferencias. La [revisión legal](legal/README.md) distingue la identificación del prestador de la declaración de comerciante de Apple. Verificar la fase gratuita y completar los datos exigibles antes de publicar. Los borradores locales no implican aprobación de nuevos plazos.
+
+La [muestra de registros de Railway](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7733830526) del 15/12 confirma IP y agente de usuario en HTTP y rutas con identificadores de grupo y tienda tanto en HTTP como en la salida de Vapor en Sandbox. Minimizar cada capa y comprobar errores con valores sintéticos antes de publicar. Véase el [inventario y alcance](legal/railway-cloudflare.md).
+
+[Corrección local y respuesta de Railway](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7734456137) del 15/12. Se sustituyeron los registros predeterminados de Vapor por plantillas de ruta, estado y duración agrupada. Pasaron 207 pruebas locales del servidor con PostgreSQL, incluidas dos nuevas de privacidad. Railway confirmó que no admite exclusiones ni anonimización por campo. Falta validar en Sandbox tras un despliegue autorizado y decidir cómo reducir los identificadores de ruta y resolver la conservación y las transferencias.
+
+La [PR #57](https://github.com/JFrancoG/SmartShoppingList/pull/57) integra la build 11 en main.
+La [validación en dispositivos y simulador](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7713008201)
+cubre la recuperación tras una eliminación sin conexión. Siguen pendientes los requisitos de producción.
+
 El siguiente bloque dispone de [borradores de Privacidad y Términos](legal/README.md) y un
 [diseño de eliminación de cuenta](architecture/account-deletion.md). El 9/11 el propietario aprueba
 grupos pendientes de administración con asunción voluntaria, bloqueo inmediato y objetivo de purga
