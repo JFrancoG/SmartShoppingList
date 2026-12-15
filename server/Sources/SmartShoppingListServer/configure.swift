@@ -31,13 +31,9 @@ func configure(
     } else {
         appStoreGateway = UnconfiguredAppStoreGateway()
     }
-    var effectiveCapacity = accountCapacity
-    if let configuration = appStoreGateway.configuration {
-        guard app.environment != .production || configuration.environment == .production else {
-            throw AppStoreGatewayError.invalidConfiguration
-        }
-        effectiveCapacity.verificationEnvironment = configuration.environment
-    }
+    let effectiveCapacity = try accountCapacity.forDeployment(
+        app.environment, store: appStoreGateway.configuration?.environment
+    )
 
     let databaseConfiguration: DatabaseConfigurationFactory
     if let suppliedConfiguration {
@@ -106,5 +102,21 @@ enum DatabaseTLSConfiguration {
         } catch {
             throw AppConfigurationError.invalidDatabaseCACertificatePEM
         }
+    }
+}
+
+extension AccountCapacityPolicy {
+    // Deployed services must select the correct ledger even when StoreKit is offline or unconfigured.
+    func forDeployment(_ deployment: Environment, store: AppStoreEnvironment?) throws -> Self {
+        let expected: AppStoreEnvironment
+        switch deployment.name {
+        case "sandbox": expected = .sandbox
+        case Environment.production.name: expected = .production
+        default: expected = store ?? verificationEnvironment
+        }
+        guard store == nil || store == expected else { throw AppStoreGatewayError.invalidConfiguration }
+        var policy = self
+        policy.verificationEnvironment = expected
+        return policy
     }
 }

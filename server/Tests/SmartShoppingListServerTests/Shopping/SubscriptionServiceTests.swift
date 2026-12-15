@@ -402,14 +402,15 @@ private enum SubscriptionServiceFixture {
         now: Date,
         expiry: TimeInterval,
         revoked: Bool = false,
-        original: String = "1000"
+        original: String = "1000",
+        environment: AppStoreEnvironment = .production
     ) -> AppStoreTransaction {
         AppStoreTransaction(
             transactionId: original == "1000" ? "1001" : "2001",
             originalTransactionId: original,
             bundleId: configuration.bundleID,
             productId: configuration.monthlyProductID,
-            environment: .production,
+            environment: environment,
             appAccountToken: user,
             type: "Auto-Renewable Subscription",
             inAppOwnershipType: "PURCHASED",
@@ -448,7 +449,7 @@ private enum SubscriptionServiceFixture {
             data: .init(
                 bundleId: configuration.bundleID,
                 appAppleId: configuration.appAppleID,
-                environment: .production,
+                environment: transaction.environment,
                 signedTransactionInfo: type == "TEST" ? nil : "verified-notification-transaction",
                 signedRenewalInfo: nil
             )
@@ -525,6 +526,83 @@ private enum SubscriptionServiceFixture {
                 "revision": try row.decode(column: "revision", as: String.self),
                 "verified_at": try row.decode(column: "verified_at", as: String.self)
             ]
+        }
+    }
+}
+
+@Test("Each deployment selects its own ledger and refuses the other StoreKit environment",
+      arguments: [AppStoreEnvironment.sandbox, .production])
+func storeDeploymentBoundary(expected: AppStoreEnvironment) throws {
+    let deployment = expected == .sandbox ? Environment(name: "sandbox") : .production
+    let wrong: AppStoreEnvironment = expected == .sandbox ? .production : .sandbox
+    let policy = AccountCapacityPolicy(verificationEnvironment: wrong)
+    #expect(try policy.forDeployment(deployment, store: nil).verificationEnvironment == expected)
+    #expect(try policy.forDeployment(deployment, store: expected).verificationEnvironment == expected)
+    #expect(throws: AppStoreGatewayError.invalidConfiguration) {
+        try policy.forDeployment(deployment, store: wrong)
+    }
+}
+
+extension SmartShoppingListServerTests {
+    @Test("Sandbox evidence cannot extend an existing Production chain or change shared quotas")
+    func sandboxEvidenceCannotExtendProduction() async throws {
+        let owner = try await ShoppingFixture.user()
+        let member = try await ShoppingFixture.user()
+        let group = try await ShoppingFixture.group(owner)
+        try await ShoppingFixture.join(member, group: group)
+        let sql = try shoppingSQL(database)
+        let now = try await databaseClock(sql)
+        let live = SubscriptionServiceFixture.transaction(user: owner.id, now: now, expiry: 3600)
+        let foreign = SubscriptionServiceFixture.transaction(
+            user: owner.id, now: now.addingTimeInterval(60), expiry: 86_400, environment: .sandbox
+        )
+        let gateway = SubscriptionServiceGateway(
+            transaction: live, snapshots: [SubscriptionServiceFixture.snapshot(live)],
+            notification: SubscriptionServiceFixture.notification(transaction: foreign)
+        )
+        try await SubscriptionServiceFixture.withRoutes(gateway) {
+            try #require(try await SubscriptionServiceFixture.submit(owner).status == .ok)
+            let before = try await SubscriptionServiceFixture.ledger(owner)
+            try #require(before.count == 1)
+            let access = try await PremiumAccessFixture.capabilities(owner)
+            try #require(access["premiumActive"] == .bool(true))
+            await gateway.replace(transaction: foreign, snapshots: [SubscriptionServiceFixture.snapshot(foreign)])
+            let submit = try await SubscriptionServiceFixture.submit(owner)
+            #expect(try SubscriptionServiceFixture.errorCode(submit, status: .badRequest) == "invalid_app_store_transaction")
+            let event = try await SubscriptionServiceFixture.notify()
+            #expect(try SubscriptionServiceFixture.errorCode(event, status: .badRequest) == "invalid_app_store_notification")
+            await gateway.replaceNotification(SubscriptionServiceFixture.notification(transaction: live))
+            #expect(try await SubscriptionServiceFixture.notify().status == .badRequest)
+            await gateway.replace(transaction: live, snapshots: [SubscriptionServiceFixture.snapshot(foreign)])
+            // A valid Production claim with no usable Production status remains retryable.
+            let unavailable = try await SubscriptionServiceFixture.submit(owner)
+            #expect(try SubscriptionServiceFixture.errorCode(unavailable, status: .serviceUnavailable) == "subscription_unavailable")
+            #expect(try await SubscriptionServiceFixture.ledger(owner) == before)
+            #expect(try await sql.raw("SELECT 1 FROM app_store_notifications").first() == nil)
+            #expect(try await PremiumAccessFixture.capabilities(owner) == access)
+            _ = try await StoreQuotaFixture.add(member, group: group, store: "Control", count: 21)
+        }
+    }
+
+    @Test("A member cannot borrow the administrator's entitlement from the other deployment",
+          arguments: [AppStoreEnvironment.production, .sandbox])
+    func sharedQuotaDeploymentBoundary(deployment: AppStoreEnvironment) async throws {
+        let owner = try await ShoppingFixture.user()
+        let member = try await ShoppingFixture.user()
+        let group = try await ShoppingFixture.group(owner)
+        try await ShoppingFixture.join(member, group: group)
+        let foreign: AppStoreEnvironment = deployment == .sandbox ? .production : .sandbox
+        try await PremiumAccessFixture.access(owner, expiresIn: 86_400, verificationEnvironment: foreign)
+        try await MembershipFixture.withPolicy(AccountCapacityPolicy(verificationEnvironment: deployment)) {
+            let limits = try await StoreQuotaFixture.capacity(member, group: group)
+            #expect(limits["limits"] == StoreQuotaFixture.freeLimits)
+            let denied = try await ShoppingFixture.request(
+                .POST, "/v1/groups/\(group)/item-batches", member,
+                ShoppingFixture.batch(names: Array(repeating: "Test", count: 21), stores: Array(repeating: "Test", count: 21))
+            )
+            #expect(try StoreQuotaFixture.code(denied) == "pending_item_limit_reached")
+            try await PremiumAccessFixture.access(owner, expiresIn: 3600, verificationEnvironment: deployment)
+            _ = try await StoreQuotaFixture.add(member, group: group, store: "Test", count: 21)
         }
     }
 }

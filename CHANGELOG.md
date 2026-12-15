@@ -96,6 +96,8 @@
 
 ### Fixed
 
+- 2026-12-15 | 🐛 fix(server): isolate deployment entitlements
+
 - 2026-12-15 | 🐛 fix(server): minimise request diagnostics
 
 - 2026-12-14 | 🐛 fix(ios): show unconfirmed deletion status once
