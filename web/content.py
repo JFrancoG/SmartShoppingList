@@ -74,7 +74,7 @@ ES = {
                 "Jesús Franco ofrece Smart List para organizar listas de la compra. Puedes contactar con él en soporte@jesusfranco.dev. Confirmar una compra registra un cambio en la lista. No hace un pedido ni paga a la tienda. Comparte solo información que puedas facilitar al grupo y mantén privados los enlaces de invitación."
             ]),
             ("Plan gratuito y Premium", [
-                "El plan gratuito permite pertenecer a un grupo y Premium a cinco en total. El plan de quien administra cada grupo determina sus límites. El gratuito admite tres tiendas activas y veinte productos pendientes por tienda. Premium permite diez tiendas y cien pendientes por tienda.",
+                "El plan gratuito permite pertenecer a un grupo y Premium a cinco en total. El plan de quien administra cada grupo determina sus límites. El gratuito admite tres tiendas activas y cincuenta productos pendientes por tienda. Premium permite diez tiendas y cien pendientes por tienda.",
                 "Cada producto pendiente cuenta una vez, independientemente de la cantidad. Los borradores, las compras confirmadas y los productos cancelados no consumen ese cupo."
             ]),
             ("Suscripciones y renovación", [
@@ -170,7 +170,7 @@ EN = {
                 "Jesús Franco offers Smart List to organise shopping lists. You can contact him at soporte@jesusfranco.dev. Confirming a purchase updates the list without placing an order or paying the store. Only share information you may disclose to the group and keep invitation links private."
             ]),
             ("Free and Premium plans", [
-                "You can belong to one group on the free plan or five in total with Premium. The administrator’s plan sets each group’s limits. Free allows three active stores and twenty pending items per store. Premium allows ten stores and one hundred pending items per store.",
+                "You can belong to one group on the free plan or five in total with Premium. The administrator’s plan sets each group’s limits. Free allows three active stores and fifty pending items per store. Premium allows ten stores and one hundred pending items per store.",
                 "Each pending entry counts once regardless of quantity. Drafts, confirmed purchases and cancelled items do not count towards this limit."
             ]),
             ("Subscriptions and renewal", [

@@ -34,7 +34,7 @@ Rutas tomadas del generador local de la web. Verificar por HTTPS, sin sesión, e
 
 ## Decisión comercial antes de copiar los textos
 
-El [plan de lanzamiento](lanzamiento-gratuito.md) recoge los precios de referencia y el aumento acordado del límite gratuito. Validar el nuevo máximo antes de cerrar las descripciones de las dos modalidades.
+El [plan de lanzamiento](lanzamiento-gratuito.md) recoge los precios de referencia y el aumento acordado del límite gratuito. Verificar que el servidor desplegado aplica el máximo de 50 pendientes por tienda antes de publicar.
 
 **Si se lanza sin compras**, usar la descripción base tras verificar que la versión candidata funciona sin ofertas de pago, precios ni llamadas a contratar. El borrador local de la web todavía menciona Premium. Alinear app, web, condiciones y notas de revisión. No prometer gratuidad indefinida.
 

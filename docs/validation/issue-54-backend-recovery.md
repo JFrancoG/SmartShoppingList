@@ -41,6 +41,6 @@ Con PostgreSQL de pruebas disponible, ejecutar desde server la compilación con 
 
 - storeDeploymentBoundary comprueba los dos arranques con compras ausentes, coherentes o cruzadas. Sin proveedor de compras, el despliegue mantiene su propio entorno de verificación.
 - sandboxEvidenceCannotExtendProduction comprueba una cadena activa, transacción y notificaciones incompatibles, y una consulta sin estado de producción utilizable. En este último caso el servicio devuelve 503 y conserva los derechos anteriores.
-- sharedQuotaDeploymentBoundary comprueba en ambas direcciones el límite de veinte productos por tienda para un miembro cuyo administrador solo tiene Premium en el otro entorno. Con un permiso válido en el mismo entorno se admiten veintiuno.
+- sharedQuotaDeploymentBoundary comprueba en ambas direcciones el límite de cincuenta productos por tienda para un miembro cuyo administrador solo tiene Premium en el otro entorno. Con un permiso válido en el mismo entorno se admiten cincuenta y uno.
 
 La configuración de base de datos se verifica aparte. Estas pruebas no identifican el destino real de DATABASE_HOST ni acreditan la sustitución física de TestFlight por App Store. Antes de activar un entorno, comprobar sus referencias de base, secretos, URL de notificaciones y evidencia de distribución. Preservar sesiones, borradores, invitaciones y operaciones pendientes de cada instalación al cambiar de distribución.

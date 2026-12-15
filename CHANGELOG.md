@@ -10,6 +10,8 @@
 
 ### Added
 
+- 2026-12-15 | ✨ feat(quotas): raise free pending items per store to 50
+
 - 2026-11-09 | ✨ feat(account)!: add persistent account deletion
 
 - 2026-11-07 | ✨ feat(ios): isolate distributed data and stabilize refreshes

@@ -20,7 +20,7 @@ extension SmartShoppingListServerTests {
             owner,
             group: group,
             store: "A",
-            count: resource == "pending" ? 19 : 1
+            count: resource == "pending" ? 49 : 1
         )
         if resource == "store" {
             _ = try await StoreQuotaFixture.add(
@@ -58,7 +58,7 @@ extension SmartShoppingListServerTests {
         let stores = try await StoreQuotaFixture.stores(owner, group: group)
         #expect(stores.count == (resource == "pending" ? 1 : 3))
         #expect(
-            try await ShoppingFixture.allPending(group: group, user: owner).count == (resource == "pending" ? 20 : 3)
+            try await ShoppingFixture.allPending(group: group, user: owner).count == (resource == "pending" ? 50 : 3)
         )
     }
 
@@ -192,7 +192,7 @@ extension SmartShoppingListServerTests {
                 owner,
                 group: group,
                 store: "Casa",
-                count: 20
+                count: 50
             )
             let proposal = try await AdministrationFixture.propose(owner, recipient: recipient, group: group)
             let transfer: @Sendable () async throws -> TestingHTTPResponse = {
@@ -220,7 +220,7 @@ extension SmartShoppingListServerTests {
             #expect(responses.0.status == (transferFirst ? .ok : .created))
             #expect(responses.1.status == (transferFirst ? .conflict : .ok))
             #expect(
-                try await ShoppingFixture.allPending(group: group, user: recipient).count == (transferFirst ? 20 : 21)
+                try await ShoppingFixture.allPending(group: group, user: recipient).count == (transferFirst ? 50 : 51)
             )
             #expect(
                 try await StoreQuotaFixture.capacity(recipient, group: group)["limits"] == StoreQuotaFixture.freeLimits

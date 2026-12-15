@@ -1580,7 +1580,7 @@
                 "enforced": true
               },
               "pendingItemsPerStore": {
-                "maximum": 20,
+                "maximum": 50,
                 "enforced": true
               }
             },
@@ -1645,7 +1645,7 @@
                 "enforced": true
               },
               "pendingItemsPerStore": {
-                "maximum": 20,
+                "maximum": 50,
                 "enforced": true
               }
             },
@@ -1701,7 +1701,7 @@
                 "enforced": true
               },
               "pendingItemsPerStore": {
-                "maximum": 20,
+                "maximum": 50,
                 "enforced": true
               }
             },
@@ -2680,7 +2680,7 @@
               "enforced": true
             },
             "pendingItemsPerStore": {
-              "maximum": 20,
+              "maximum": 50,
               "enforced": true
             }
           },
@@ -2744,7 +2744,7 @@
               "enforced": true
             },
             "pendingItemsPerStore": {
-              "maximum": 20,
+              "maximum": 50,
               "enforced": true
             }
           },
@@ -2808,7 +2808,7 @@
               "groupId": "00000000-0000-4000-8000-000000000010",
               "name": "Mercadona",
               "archivedAt": null,
-              "pendingItemCount": 20,
+              "pendingItemCount": 50,
               "capabilities": {
                 "canAddItems": false,
                 "canArchive": false,
@@ -3115,7 +3115,7 @@
           "groupId": "00000000-0000-4000-8000-000000000010",
           "name": "Mercadona",
           "archivedAt": null,
-          "pendingItemCount": 20,
+          "pendingItemCount": 50,
           "capabilities": {
             "canAddItems": false,
             "canArchive": false,

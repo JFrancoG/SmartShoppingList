@@ -8,8 +8,11 @@ enum RecoveryArchive {
 
     static func transfer(source: String, target: String, afterSnapshot: () async throws -> Void) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
-                                                attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700]
+        )
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("snapshot.enc")
         let key = SymmetricKey(size: .bits256)
@@ -31,8 +34,11 @@ enum RecoveryArchive {
         }
         let verified = try AES.GCM.open(box, using: key, authenticating: context)
         try #require(verified == dump)
-        _ = try docker(target, ["pg_restore", "--single-transaction", "--exit-on-error", "--no-owner",
-                                "--no-privileges", "-U", "vapor_test", "-d", "smartshoppinglist_testing"], input: verified)
+        let restore = [
+            "pg_restore", "--single-transaction", "--exit-on-error", "--no-owner",
+            "--no-privileges", "-U", "vapor_test", "-d", "smartshoppinglist_testing"
+        ]
+        _ = try docker(target, restore, input: verified)
     }
 
     private static func docker(_ id: String, _ arguments: [String], input: Data? = nil) throws -> Data {

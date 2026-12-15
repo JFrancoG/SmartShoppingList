@@ -760,7 +760,7 @@ extension SharedAPIClientTests {
                 body: """
                 {"groupId":"\(group.uuidString)","capacityOwnerUserId":"00000000-0000-4000-8000-000000000002",
                 "activeStoreCount":\(count),"limits":{"storesPerGroup":{"maximum":\(maximum),"enforced":\(enforced)},
-                "pendingItemsPerStore":{"maximum":20,"enforced":true}},"canCreateStore":\(canCreate)}
+                "pendingItemsPerStore":{"maximum":50,"enforced":true}},"canCreateStore":\(canCreate)}
                 """
             )
         }
@@ -790,7 +790,7 @@ extension SharedAPIClientTests {
             "capabilities":{"canManageInvitations":false,"canProposeTransfer":false,"canAcceptTransfer":false,
             "canRejectTransfer":false,"canWithdrawTransfer":false,"canLeave":true,"requiresClosureConfirmation":false,
             "capacityOwnerUserId":null,"limits":{"groupsPerAccount":{"maximum":1,"enforced":true},
-            "storesPerGroup":{"maximum":3,"enforced":true},"pendingItemsPerStore":{"maximum":20,"enforced":true}}}}
+            "storesPerGroup":{"maximum":3,"enforced":true},"pendingItemsPerStore":{"maximum":50,"enforced":true}}}}
             """)
         }
         let administration = try await client(transport).groupAdministration(groupID: Self.groupID, token: Self.token)

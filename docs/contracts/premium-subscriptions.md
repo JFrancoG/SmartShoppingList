@@ -4,7 +4,7 @@ Contrato **0.5.0**, 10 de octubre de 2026, para [#39](https://github.com/JFranco
 
 ## Derecho personal y autoridad
 
-Una única suscripción premium personal, mensual o anual, concede **5 pertenencias en total, 10 tiendas activas por grupo administrado y 100 pendientes por tienda**. El plan gratuito conserva **1 grupo, 3 tiendas activas y 20 pendientes**. Los periodos ofrecen las mismas capacidades y no se suman. El plan del administrador determina tiendas y pendientes para todos los miembros; el de cada persona determina su propio acceso a grupos.
+Una única suscripción premium personal, mensual o anual, concede **5 pertenencias en total, 10 tiendas activas por grupo administrado y 100 pendientes por tienda**. El plan gratuito conserva **1 grupo, 3 tiendas activas y 50 pendientes**. Los periodos ofrecen las mismas capacidades y no se suman. El plan del administrador determina tiendas y pendientes para todos los miembros; el de cada persona determina su propio acceso a grupos.
 
 StoreKit tramita compra y restauración; el servidor decide las capacidades mediante evidencia verificada de Apple vinculada a la cuenta del servicio. Un resultado local de compra, un booleano, una fecha del dispositivo, un producto arbitrario o un token sin verificar no conceden premium. Una suscripción no se transfiere junto a la administración ni se comparte entre cuentas del servicio. La integración usa `appAccountToken` para vincular la compra a la cuenta y conserva esa vinculación durante restauraciones y renovaciones; no reasigna a quien presenta el mismo recibo con otra sesión.
 
@@ -22,9 +22,9 @@ El reloj del servidor y las fechas verificadas de Apple deciden los plazos. Se e
 |---|---|---|
 | Periodo premium vigente, incluso con renovación cancelada | 5/10/100 hasta el final efectivo del periodo | Uso completo. |
 | Renovación en gracia de cobro de Apple vigente | 5/10/100 hasta la fecha de gracia comunicada por Apple | Uso completo. |
-| Fin ordinario del derecho | 1/3/20 desde el instante del fin | Siete días de transición para organizar los grupos existentes. |
-| Transición terminada | 1/3/20 | Un grupo gratuito de uso completo; adicionales restringidos. |
-| Reembolso o revocación | 1/3/20 desde la pérdida verificada | Sin iniciar otra transición de siete días; se conserva la consulta y resolución de responsabilidades. |
+| Fin ordinario del derecho | 1/3/50 desde el instante del fin | Siete días de transición para organizar los grupos existentes. |
+| Transición terminada | 1/3/50 | Un grupo gratuito de uso completo; adicionales restringidos. |
+| Reembolso o revocación | 1/3/50 desde la pérdida verificada | Sin iniciar otra transición de siete días; se conserva la consulta y resolución de responsabilidades. |
 
 **Cancelar la renovación no es caducar.** La transición comienza cuando termina realmente el acceso verificado, incluida una gracia de cobro vigente. No se reinicia por abrir la app, reenviar una transacción vieja, restaurar sin nueva vigencia, volver a iniciar sesión o cambiar de dispositivo. Una renovación válida recupera premium; su eventual fin ordinario usa el nuevo final efectivo.
 

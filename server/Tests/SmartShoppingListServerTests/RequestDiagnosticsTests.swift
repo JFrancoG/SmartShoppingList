@@ -55,12 +55,20 @@ extension SmartShoppingListServerTests {
         let previousLogger = application.logger
         application.logger = capture.logger
         defer { application.logger = previousLogger }
-        let request = Request(application: application, method: .POST, url: "/PRIVATE_PATH",
-                              headers: ["X-Request-Id": "PRIVATE_ID"], collectedBody: .init(string: "PRIVATE_BODY"), logger: capture.logger, on: application.eventLoopGroup.next())
-        let response = try await RequestDiagnosticsMiddleware().respond(to: request, chainingTo: AsyncBasicResponder { req in
+        let request = Request(
+            application: application,
+            method: .POST,
+            url: "/PRIVATE_PATH",
+            headers: ["X-Request-Id": "PRIVATE_ID"],
+            collectedBody: .init(string: "PRIVATE_BODY"),
+            logger: capture.logger,
+            on: application.eventLoopGroup.next()
+        )
+        let next = AsyncBasicResponder { req in
             req.logger.notice("fixed diagnostic")
             throw Abort(.internalServerError, reason: "PRIVATE_ERROR")
-        })
+        }
+        let response = try await RequestDiagnosticsMiddleware().respond(to: request, chainingTo: next)
         #expect(response.status == .internalServerError)
         let rows = capture.entries
         #expect(rows.map(\.message) == ["fixed diagnostic", "HTTP request"])

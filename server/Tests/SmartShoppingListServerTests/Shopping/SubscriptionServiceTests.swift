@@ -261,7 +261,12 @@ extension SmartShoppingListServerTests {
             try #require(try await SubscriptionServiceFixture.submit(user).status == .ok)
             let group = try await ShoppingFixture.group(user)
             try await ShoppingFixture.join(member, group: group)
-            _ = try await StoreQuotaFixture.add(user, group: group, store: "Casa", count: 20)
+            _ = try await StoreQuotaFixture.add(
+                user,
+                group: group,
+                store: "Casa",
+                count: 50
+            )
             let revoked = SubscriptionServiceFixture.transaction(
                 user: user.id,
                 now: now,
@@ -294,7 +299,7 @@ extension SmartShoppingListServerTests {
             if revokeFirst {
                 #expect(try StoreQuotaFixture.code(results.1) == "pending_item_limit_reached")
             }
-            #expect(try await ShoppingFixture.allPending(group: group, user: member).count == (revokeFirst ? 20 : 21))
+            #expect(try await ShoppingFixture.allPending(group: group, user: member).count == (revokeFirst ? 50 : 51))
             let capacity = try await StoreQuotaFixture.capacity(member, group: group)
             #expect(capacity["limits"] == StoreQuotaFixture.freeLimits)
         }
@@ -576,11 +581,17 @@ extension SmartShoppingListServerTests {
             await gateway.replace(transaction: live, snapshots: [SubscriptionServiceFixture.snapshot(foreign)])
             // A valid Production claim with no usable Production status remains retryable.
             let unavailable = try await SubscriptionServiceFixture.submit(owner)
-            #expect(try SubscriptionServiceFixture.errorCode(unavailable, status: .serviceUnavailable) == "subscription_unavailable")
+            let code = try SubscriptionServiceFixture.errorCode(unavailable, status: .serviceUnavailable)
+            #expect(code == "subscription_unavailable")
             #expect(try await SubscriptionServiceFixture.ledger(owner) == before)
             #expect(try await sql.raw("SELECT 1 FROM app_store_notifications").first() == nil)
             #expect(try await PremiumAccessFixture.capabilities(owner) == access)
-            _ = try await StoreQuotaFixture.add(member, group: group, store: "Control", count: 21)
+            _ = try await StoreQuotaFixture.add(
+                member,
+                group: group,
+                store: "Control",
+                count: 51
+            )
         }
     }
 
@@ -596,13 +607,26 @@ extension SmartShoppingListServerTests {
         try await MembershipFixture.withPolicy(AccountCapacityPolicy(verificationEnvironment: deployment)) {
             let limits = try await StoreQuotaFixture.capacity(member, group: group)
             #expect(limits["limits"] == StoreQuotaFixture.freeLimits)
+            _ = try await StoreQuotaFixture.add(
+                member,
+                group: group,
+                store: "Test",
+                count: 50
+            )
             let denied = try await ShoppingFixture.request(
-                .POST, "/v1/groups/\(group)/item-batches", member,
-                ShoppingFixture.batch(names: Array(repeating: "Test", count: 21), stores: Array(repeating: "Test", count: 21))
+                .POST,
+                "/v1/groups/\(group)/item-batches",
+                member,
+                ShoppingFixture.batch(names: ["Test"], stores: ["Test"])
             )
             #expect(try StoreQuotaFixture.code(denied) == "pending_item_limit_reached")
             try await PremiumAccessFixture.access(owner, expiresIn: 3600, verificationEnvironment: deployment)
-            _ = try await StoreQuotaFixture.add(member, group: group, store: "Test", count: 21)
+            _ = try await StoreQuotaFixture.add(
+                member,
+                group: group,
+                store: "Test",
+                count: 1
+            )
         }
     }
 }

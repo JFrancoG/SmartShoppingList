@@ -6,6 +6,52 @@ import Vapor
 import VaporTesting
 
 extension SmartShoppingListServerTests {
+    @Test("Free members share fifty slots per store and a confirmed purchase releases one")
+    func freeStoreFiftyItemBoundary() async throws {
+        let owner = try await ShoppingFixture.user()
+        let member = try await ShoppingFixture.user()
+        let group = try await ShoppingFixture.group(owner)
+        try await ShoppingFixture.join(member, group: group)
+        let items = try await StoreQuotaFixture.add(
+            owner,
+            group: group,
+            store: "Casa",
+            count: 50
+        )
+        try #require(items.count == 50)
+        let store = try #require(items[0]["storeId"]?.string)
+        let first = try #require(items[0]["id"]?.string)
+        let denied = try await ShoppingFixture.request(
+            .POST,
+            "/v1/groups/\(group)/item-batches",
+            member,
+            ShoppingFixture.batch(names: ["Extra"], stores: ["Casa"])
+        )
+        #expect(try StoreQuotaFixture.code(denied) == "pending_item_limit_reached")
+        _ = try await StoreQuotaFixture.add(
+            member,
+            group: group,
+            store: "Otra",
+            count: 1
+        )
+        let purchase = try await ShoppingFixture.request(
+            .POST,
+            "/v1/groups/\(group)/purchases",
+            member,
+            PurchaseFixture.body(store: store, ids: [first])
+        )
+        try #require(purchase.status == .ok)
+        _ = try await StoreQuotaFixture.add(
+            member,
+            group: group,
+            store: "Casa",
+            count: 1
+        )
+        let stores = try await StoreQuotaFixture.stores(owner, group: group)
+        #expect(stores.first { $0["id"] == .string(store) }?["pendingItemCount"] == .integer(50))
+        #expect(stores.first { $0["name"] == .string("Otra") }?["pendingItemCount"] == .integer(1))
+    }
+
     @Test("Free slots aggregate normalized stores and pending entries before any batch writes")
     func freeStoreAndPendingQuotasAreAtomic() async throws {
         let owner = try await ShoppingFixture.user()
@@ -14,7 +60,7 @@ extension SmartShoppingListServerTests {
             owner,
             group: group,
             store: " Mercadona ",
-            count: 19
+            count: 49
         )
         let store = try #require(first.first?["storeId"]?.string)
         let before = try await AdministrationFixture.itemSnapshot(group: group)
@@ -68,7 +114,7 @@ extension SmartShoppingListServerTests {
         #expect(capacity["limits"] == StoreQuotaFixture.freeLimits)
         let stores = try await StoreQuotaFixture.stores(owner, group: group)
         let full = try #require(stores.first { $0["id"] == .string(store) })
-        #expect(full["pendingItemCount"] == .integer(20))
+        #expect(full["pendingItemCount"] == .integer(50))
         #expect(try StoreQuotaFixture.fields(full["capabilities"])["canAddItems"] == .bool(false))
     }
 
@@ -80,7 +126,7 @@ extension SmartShoppingListServerTests {
             owner,
             group: group,
             store: "Casa",
-            count: 20
+            count: 50
         )
         let body = ShoppingFixture.batch(names: ["Nuevo"], stores: ["Casa"])
         let path = "/v1/groups/\(group)/item-batches"
@@ -107,7 +153,7 @@ extension SmartShoppingListServerTests {
             count: 1
         )
         let pending = try await ShoppingFixture.allPending(group: group, user: owner)
-        #expect(pending.count == 20)
+        #expect(pending.count == 50)
         let sql = try shoppingSQL(database)
         #expect(try await sql.raw("SELECT id FROM items WHERE status = 'cancelled'").all().count == 1)
     }
@@ -176,7 +222,7 @@ extension SmartShoppingListServerTests {
             owner,
             group: group,
             store: "Completa",
-            count: 20
+            count: 50
         )
         let source = try await StoreQuotaFixture.add(
             owner,
@@ -211,7 +257,7 @@ extension SmartShoppingListServerTests {
         #expect(moved.status == .ok)
         let stores = try await StoreQuotaFixture.stores(owner, group: group)
         #expect(stores.first { $0["name"] == .string("Origen") }?["pendingItemCount"] == .integer(0))
-        #expect(stores.first { $0["name"] == .string("Completa") }?["pendingItemCount"] == .integer(20))
+        #expect(stores.first { $0["name"] == .string("Completa") }?["pendingItemCount"] == .integer(50))
     }
 
     @Test("A premium administrator cannot lend its account membership allowance to a free invitee")
@@ -251,7 +297,7 @@ extension SmartShoppingListServerTests {
 enum StoreQuotaFixture {
     static let freeLimits: APIJSON = .object([
         "storesPerGroup": .object(["maximum": .integer(3), "enforced": .bool(true)]),
-        "pendingItemsPerStore": .object(["maximum": .integer(20), "enforced": .bool(true)])
+        "pendingItemsPerStore": .object(["maximum": .integer(50), "enforced": .bool(true)])
     ])
 
     static func item(store: APIJSON) -> APIJSON {
@@ -274,6 +320,22 @@ enum StoreQuotaFixture {
         store: String,
         count: Int
     ) async throws -> [[String: APIJSON]] {
+        // A store may exceed the API's 50-item request size.
+        if count > 50 {
+            let first = try await add(
+                user,
+                group: group,
+                store: store,
+                count: 50
+            )
+            let rest = try await add(
+                user,
+                group: group,
+                store: store,
+                count: count - 50
+            )
+            return first + rest
+        }
         let response = try await ShoppingFixture.request(
             .POST,
             "/v1/groups/\(group)/item-batches",

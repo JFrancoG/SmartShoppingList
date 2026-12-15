@@ -14,7 +14,7 @@ La carpeta generada queda fuera de Git. Edita `content.py` para cambiar la redac
 
 ## Antes de publicar
 
-- Los límites de la vista previa corresponden al servidor actual. Actualizar conjuntamente español e inglés cuando se concrete el aumento aprobado de productos pendientes por tienda. Revisar la presencia de Premium según la modalidad de lanzamiento.
+- Comprobar que el servidor desplegado admite los 50 pendientes por tienda del plan gratuito antes de publicar. Revisar la presencia de Premium según la modalidad de lanzamiento.
 
 - Resolver los [pendientes legales](../docs/legal/README.md), sustituir los resúmenes por textos íntegros aprobados y verificar ambas versiones con la app. Revisar la fecha de vigencia, la analítica real y los avisos de borrador.
 - La raíz se reserva para la web personal y /smart-list/ para la app. Queda concretar el destino de www. La marca noindex no restringe el acceso. Mantener el borrador local.

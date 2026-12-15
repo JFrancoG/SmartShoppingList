@@ -335,7 +335,7 @@ extension ShoppingFixture {
         for value in values {
             guard case .object(let store) = value else { throw ShoppingRaceError.missingPage }
             let id = try #require(store["id"]?.string)
-            let items = try await request(.GET, "/v1/groups/\(group)/stores/\(id)/items", user)
+            let items = try await request(.GET, "/v1/groups/\(group)/stores/\(id)/items?limit=100", user)
             try #require(items.status == .ok)
             guard case .array(let products) = try object(items)["items"] else {
                 throw ShoppingRaceError.missingPage

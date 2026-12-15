@@ -20,7 +20,7 @@ El modelo debe admitir varios grupos por persona y exactamente un administrador 
 |---|---|---:|---:|
 | Grupos, en total | Cuenta | 1 | 5 |
 | Tiendas activas | Grupo | 3 | 10 |
-| Entradas pendientes | Tienda | 20 | 100 |
+| Entradas pendientes | Tienda | 50 | 100 |
 
 Las cifras son configurables y constituyen la propuesta inicial aprobada, no un compromiso de capacidad ilimitada. Un único plan premium reúne las tres ampliaciones; las modalidades mensual y anual ofrecen las mismas capacidades y no se acumulan. No se implementan compras separadas por tienda o producto. La unidad #37 aplica el plan gratuito en el servidor nuevo y comprueba el ampliado mediante una política confiable inyectada en pruebas; ningún campo o ajuste de iOS concede premium.
 
@@ -60,7 +60,7 @@ Alternativas descartadas para esta iteración: un plan propio del grupo separa f
 
 Para tiendas y productos, bloquear el crecimiento del recurso que exceda su límite, permitiendo consultar, completar compras, cancelar, archivar y editar sin aumentar el uso, dentro de los grupos a los que se conserva acceso. Mover una entrada exige capacidad en el destino y libera la del origen atómicamente. El exceso de tiendas no bloquea nuevas entradas en una tienda con plaza para pendientes, ni el exceso de pendientes bloquea la edición en esa misma tienda. Como el plan depende del administrador, aceptar un traspaso a alguien con menor capacidad sigue siendo posible y deja el grupo en este mismo estado de exceso.
 
-**Pertenencias: regla aprobada para #39.** Tras el fin ordinario de premium se conservan siete días de uso de las pertenencias existentes para organizarse; no se admite otra durante ese plazo mientras quede al menos una pertenencia. Ajuste aprobado el 29 de octubre: con cero pertenencias se permite crear o aceptar un único grupo gratuito; salir del último grupo no reinicia la transición ni el plazo de elección gratuita. No prolonga cupos de tiendas/productos: pasan a 3/20 al terminar premium. Cancelar la renovación conserva el periodo contratado. La gracia de cobro de Apple vigente conserva 5/10/100 hasta su fecha acreditada; se acuerda configurarla en dieciséis días solo para renovaciones de pago a pago. Reembolso/revocación no inicia otra cortesía.
+**Pertenencias: regla aprobada para #39.** Tras el fin ordinario de premium se conservan siete días de uso de las pertenencias existentes para organizarse; no se admite otra durante ese plazo mientras quede al menos una pertenencia. Ajuste aprobado el 29 de octubre: con cero pertenencias se permite crear o aceptar un único grupo gratuito; salir del último grupo no reinicia la transición ni el plazo de elección gratuita. No prolonga cupos de tiendas/productos: pasan a 3/50 al terminar premium. Cancelar la renovación conserva el periodo contratado. La gracia de cobro de Apple vigente conserva 5/10/100 hasta su fecha acreditada; se acuerda configurarla en dieciséis días solo para renovaciones de pago a pago. Reembolso/revocación no inicia otra cortesía.
 
 La cuenta elige un grupo gratuito de uso completo, independiente del selector del dispositivo. Se conserva una elección válida anterior; sin ella, fallback a la pertenencia más antigua, con desempate por ID. El fallback no consume la primera elección manual. Un cambio manual efectivo exige treinta días móviles; elegir el mismo grupo no renueva el plazo. Salida válida/cierre permite reemplazar una elección perdida manteniendo el historial del plazo, sin impedir resolver responsabilidades ni reiniciar la primera elección por salir/reingresar.
 

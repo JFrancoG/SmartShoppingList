@@ -36,7 +36,7 @@ Parte del alcance Sandbox cerrado en #39, sin extender esa evidencia a distribuc
 
 - [Servidor y recuperación](validation/issue-54-backend-recovery.md). Se verificaron localmente los diagnósticos, la separación de permisos y la restauración cifrada con reaplicación de bajas. Quedan las pruebas distribuidas, la configuración del proveedor y un registro de bajas duradero e independiente.
 - [Derechos de privacidad](legal/atencion-derechos.md). Ocho pruebas sintéticas superadas. Falta validar la entrega segura y la retirada efectiva del correo.
-- [Ficha de España](app-store/README.md) y [estudio de lanzamiento gratuito](app-store/lanzamiento-gratuito.md). Se acuerda elevar el máximo gratuito de pendientes por tienda por encima de 20. Quedan por determinar la cifra y su implementación. Como referencia para Premium se mantienen 1,99 €/mes y 12,99 €/año. Sin activación comercial.
+- [Ficha de España](app-store/README.md) y [estudio de lanzamiento gratuito](app-store/lanzamiento-gratuito.md). Se aprueba e implementa el máximo gratuito de **50 pendientes por tienda**. El [contrato de cupos](contracts/store-quotas.md) mantiene un grupo y tres tiendas activas. El despliegue queda pendiente. Como referencia para Premium se mantienen 1,99 €/mes y 12,99 €/año. Sin activación comercial.
 - Permanecen abiertos el [seguimiento de proveedores](https://github.com/JFrancoG/SmartShoppingList/issues/54#issuecomment-7748885866), la publicación legal y la decisión de despliegue. Coordinar cambios de interfaz y capturas con #58.
 
 ### Antecedentes y evidencias

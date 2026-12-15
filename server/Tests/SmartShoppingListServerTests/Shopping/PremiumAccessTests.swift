@@ -78,14 +78,25 @@ extension SmartShoppingListServerTests {
         try await MembershipFixture.withPolicy(AccountCapacityPolicy(verificationEnvironment: .sandbox)) {
             #expect(try await PremiumAccessFixture.capabilities(sandboxUser)["premiumActive"] == .bool(true))
             #expect(try await PremiumAccessFixture.capabilities(productionUser)["premiumActive"] == .bool(false))
-            _ = try await StoreQuotaFixture.add(sandboxUser, group: sandboxGroup, store: "Sandbox", count: 21)
+            _ = try await StoreQuotaFixture.add(
+                sandboxUser,
+                group: sandboxGroup,
+                store: "Sandbox",
+                count: 51
+            )
+            _ = try await StoreQuotaFixture.add(
+                productionUser,
+                group: productionGroup,
+                store: "Casa",
+                count: 50
+            )
             let denied = try await ShoppingFixture.request(
                 .POST,
                 "/v1/groups/\(productionGroup)/item-batches",
                 productionUser,
                 ShoppingFixture.batch(
-                    names: Array(repeating: "Exceso", count: 21),
-                    stores: Array(repeating: "Casa", count: 21)
+                    names: ["Exceso"],
+                    stores: ["Casa"]
                 )
             )
             #expect(try StoreQuotaFixture.code(denied) == "pending_item_limit_reached")
@@ -111,7 +122,12 @@ extension SmartShoppingListServerTests {
         try await PremiumAccessFixture.access(user, expiresIn: 86_400)
         let first = try await ShoppingFixture.group(user)
         let second = try await ShoppingFixture.group(user)
-        _ = try await StoreQuotaFixture.add(user, group: second, store: "Grande", count: 21)
+        _ = try await StoreQuotaFixture.add(
+            user,
+            group: second,
+            store: "Grande",
+            count: 51
+        )
         try await PremiumAccessFixture.access(user, expiresIn: -86_400)
         let capabilities = try await PremiumAccessFixture.capabilities(user)
         #expect(capabilities["premiumActive"] == .bool(false))
@@ -138,7 +154,7 @@ extension SmartShoppingListServerTests {
         let after = try await PremiumAccessFixture.groups(user)
         #expect(after[first]?["canUseShopping"] == .bool(true))
         #expect(after[second]?["canUseShopping"] == .bool(false))
-        #expect(try await ShoppingFixture.allPending(group: second, user: user).count == 22)
+        #expect(try await ShoppingFixture.allPending(group: second, user: user).count == 52)
         let restriction = try await ShoppingFixture.request(
             .POST,
             "/v1/groups/\(second)/item-batches",

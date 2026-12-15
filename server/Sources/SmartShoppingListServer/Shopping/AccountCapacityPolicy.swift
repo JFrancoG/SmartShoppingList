@@ -7,7 +7,7 @@ struct AccountResourceLimits: Sendable, Equatable {
     let activeStores: Int64
     let pendingItems: Int64
 
-    static let free = Self(groups: 1, activeStores: 3, pendingItems: 20)
+    static let free = Self(groups: 1, activeStores: 3, pendingItems: 50)
     static let premium = Self(groups: 5, activeStores: 10, pendingItems: 100)
 
     var groupResourceJSON: APIJSON {

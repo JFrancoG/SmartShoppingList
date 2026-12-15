@@ -44,13 +44,11 @@ Salir de un grupo conserva tu cuenta y permite incorporarte a otro conforme al c
 
 ## 4. Plan gratuito y Premium
 
-**Nota de revisión interna.** La tabla refleja la configuración actual. Se ha acordado aumentar el límite gratuito por tienda. Sustituir 20 por el máximo validado y sincronizar las dos versiones de la web antes de publicar.
-
 | Capacidad | Plan gratuito | Premium |
 |---|---:|---:|
 | Grupos a los que puede pertenecer tu cuenta | 1 | 5 en total |
 | Tiendas activas por grupo que administras | 3 | 10 |
-| Productos pendientes por tienda de un grupo que administras | 20 | 100 |
+| Productos pendientes por tienda de un grupo que administras | 50 | 100 |
 
 El límite de grupos es personal: cuentan tanto los grupos que administras como aquellos en los que participas. Los límites de tiendas y productos de cada grupo dependen del plan de su administrador y son compartidos por sus miembros. Por tanto, el Premium de otro miembro no amplía esos límites y el Premium del administrador no concede a las demás personas más plazas para grupos.
 
@@ -82,7 +80,7 @@ Los cambios de precio deberán comunicarse mediante los mecanismos de Apple y re
 
 ## 6. Qué sucede cuando termina Premium
 
-Al finalizar normalmente el acceso Premium, tu cuenta vuelve al plan gratuito. Si administras grupos, sus límites pasan inmediatamente a tres tiendas activas y veinte productos pendientes por tienda. El contenido que ya exista no se elimina por superar esos límites: se restringe el crecimiento que los exceda y se permite organizar o reducir ese contenido conforme a las opciones de la app.
+Al finalizar normalmente el acceso Premium, tu cuenta vuelve al plan gratuito. Si administras grupos, sus límites pasan inmediatamente a tres tiendas activas y cincuenta productos pendientes por tienda. El contenido que ya exista no se elimina por superar esos límites: se restringe el crecimiento que los exceda y se permite organizar o reducir ese contenido conforme a las opciones de la app.
 
 Durante **siete días desde el final efectivo de Premium** puedes organizar los grupos a los que ya pertenecías. Este periodo no mantiene los límites Premium de tiendas o productos. Si ya tienes alguna pertenencia, no permite crear otro grupo ni aceptar una incorporación adicional; si no tienes ninguna, puedes ocupar la plaza gratuita.
 

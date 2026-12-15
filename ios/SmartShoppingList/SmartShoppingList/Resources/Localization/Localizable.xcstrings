@@ -2802,12 +2802,12 @@
         }
       }
     },
-    "Free plan: 1 group · 3 active stores · 20 pending products per store." : {
+    "Free plan: 1 group · 3 active stores · 50 pending products per store." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plan gratuito: 1 grupo · 3 tiendas activas · 20 productos pendientes por tienda."
+            "value" : "Plan gratuito: 1 grupo · 3 tiendas activas · 50 productos pendientes por tienda."
           }
         }
       }
@@ -5897,14 +5897,14 @@
         }
       }
     },
-    "Without premium: one group, 3 active stores and 20 pending products per store. Group store and product limits follow the current administrator's plan." : {
+    "Without premium: one group, 3 active stores and 50 pending products per store. Group store and product limits follow the current administrator's plan." : {
       "comment" : "Premium subscription and account-wide free group management.",
       "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin premium: un grupo, 3 tiendas activas y 20 productos pendientes por tienda. Los límites de tiendas y productos del grupo dependen del plan del administrador actual."
+            "value" : "Sin premium: un grupo, 3 tiendas activas y 50 productos pendientes por tienda. Los límites de tiendas y productos del grupo dependen del plan del administrador actual."
           }
         }
       }

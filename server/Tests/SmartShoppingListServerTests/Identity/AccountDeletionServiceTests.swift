@@ -776,7 +776,12 @@ extension SmartShoppingListServerTests {
         let other = try await ShoppingFixture.user()
         for user in [fixture.user, other] {
             let group = try await ShoppingFixture.group(user)
-            _ = try await StoreQuotaFixture.add(user, group: group, store: "Test", count: 3)
+            _ = try await StoreQuotaFixture.add(
+                user,
+                group: group,
+                store: "Test",
+                count: 3
+            )
         }
         try await RecoveryArchive.transfer(source: source, target: target) {
             let preparation = try await fixture.prepare()

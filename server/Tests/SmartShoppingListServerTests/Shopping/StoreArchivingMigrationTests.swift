@@ -11,10 +11,16 @@ extension SmartShoppingListServerTests {
         let owner = try await ShoppingFixture.user()
         let group = try await ShoppingFixture.group(owner)
         let batch = ShoppingFixture.batch(
-            names: Array(repeating: "Producto", count: 21),
-            stores: Array(repeating: "Grande", count: 21)
+            names: Array(repeating: "Producto", count: 1),
+            stores: Array(repeating: "Grande", count: 1)
         )
         try await MembershipFixture.withPolicy(AccountCapacityPolicy(resolve: { _ in .premium })) {
+            _ = try await StoreQuotaFixture.add(
+                owner,
+                group: group,
+                store: "Grande",
+                count: 50
+            )
             let created = try await ShoppingFixture.request(
                 .POST,
                 "/v1/groups/\(group)/item-batches",
@@ -38,7 +44,7 @@ extension SmartShoppingListServerTests {
         let stores = try await StoreQuotaFixture.stores(owner, group: group)
         #expect(stores.count == 4)
         #expect(stores.allSatisfy { $0["archivedAt"] == .null })
-        #expect(stores.first { $0["name"] == .string("Grande") }?["pendingItemCount"] == .integer(21))
+        #expect(stores.first { $0["name"] == .string("Grande") }?["pendingItemCount"] == .integer(51))
         #expect(try await StoreQuotaFixture.capacity(owner, group: group)["canCreateStore"] == .bool(false))
         let replay = try await ShoppingFixture.request(
             .POST,
@@ -47,7 +53,7 @@ extension SmartShoppingListServerTests {
             batch
         )
         #expect(replay.status == .created)
-        #expect(try StoreQuotaFixture.array(replay, key: "items").count == 21)
+        #expect(try StoreQuotaFixture.array(replay, key: "items").count == 1)
         #expect(try await StoreMigrationFixture.snapshot(includeArchiveState: false) == before)
 
     }

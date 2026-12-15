@@ -1,12 +1,12 @@
 # Smart List · Lanzamiento gratuito y futura incorporación de Premium
 
-Estudio del 15 de diciembre de 2026 para [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54). Propuesta pendiente de decisión. No se ha cambiado el producto, la distribución ni la infraestructura.
+Estudio del 15 de diciembre de 2026 para [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54). La modalidad comercial sigue pendiente de decisión. No se ha cambiado la distribución ni la infraestructura.
 
 ## Actualización del titular · 15 de diciembre
 
-Se ha acordado subir el límite gratuito de productos pendientes por tienda. La cifra nueva sigue abierta. Los 20 actuales describen la implementación anterior a ese cambio. La referencia de precio para una futura oferta en España es **1,99 €/mes o 12,99 €/año**. No se han activado ventas ni cambiado precios en Apple.
+Se ha aprobado e implementado subir de 20 a 50 productos pendientes por tienda en el plan gratuito. La referencia de precio para una futura oferta en España es **1,99 €/mes o 12,99 €/año**. No se han activado ventas ni cambiado precios en Apple.
 
-Antes de publicar, acordar el nuevo máximo, revisar su efecto en una compra familiar y actualizar la política del servidor, contrato y ejemplos, pruebas de ambas ediciones, interfaz y accesibilidad, términos, web y ficha ES/EN. Distinguir el límite por tienda del tamaño de cada petición. Mantener el cupo de Premium en 100 salvo otra decisión. Verificar el último producto admisible, el siguiente, el reintento tras confirmar una compra y la conservación del contenido ya guardado.
+Antes de publicar, validar el máximo desplegado en una compra familiar y revisar la accesibilidad en ambas ediciones. Distinguir el límite por tienda del tamaño de cada petición. Mantener el cupo de Premium en 100 salvo otra decisión. Verificar el último producto admisible, el siguiente, el reintento tras confirmar una compra y la conservación del contenido ya guardado.
 
 ## Decisión propuesta
 
@@ -14,7 +14,7 @@ Publicar en España la versión 1.0 con descarga gratuita y sin compras. Conserv
 
 | Alternativa | Consecuencia para quien usa la app | Consecuencia para el proyecto |
 |---|---|---|
-| Mantener la capacidad gratuita actual | Un grupo compartido, tres tiendas activas y veinte productos pendientes por tienda | El modelo de datos ya lo admite. Evita reducir capacidad al presentar Premium. Riesgo de que una compra semanal supere veinte productos. |
+| Mantener la capacidad gratuita actual | Un grupo compartido, tres tiendas activas y cincuenta productos pendientes por tienda | El modelo de datos ya lo admite. Evita reducir capacidad al presentar Premium. Riesgo de que una compra semanal supere cincuenta productos. |
 | Ampliar temporalmente a 5/10/100 | Permite probar varios grupos, pero se pueden crear listas que excedan los límites posteriores | Obliga a resolver qué hacer al reducir capacidad y a explicar la transición. No simular suscripciones para concederla. |
 | Ofrecer una prueba de suscripción con renovación | La persona contrata un producto y debe conocer el cobro futuro | Requiere preparar compras y revisión comercial desde el inicio. No satisface el objetivo de posponer la venta. |
 
@@ -24,10 +24,10 @@ Partir de la primera opción con el aumento acordado. Invitar a otra persona no 
 
 Para la ficha usar la [descripción española](es-ES/descripcion.txt) y la [inglesa](en-GB/descripcion.txt) sin los anexos opcionales. Añadir, tras el párrafo de colaboración, el alcance siguiente si se aprueba.
 
-- ES · «Puedes crear un grupo o unirte a uno. En él podéis organizar hasta tres tiendas activas y consultar cuántos productos podéis añadir a cada una. Esta versión no incluye compras dentro de la app.»
-- EN · “You can create or join one group. Together you can use up to three active shops and check the item limit for each shop. This version has no in-app purchases.”
+- ES · «Puedes crear un grupo o unirte a uno. En él podéis organizar hasta tres tiendas activas y tener hasta cincuenta productos pendientes en cada una. Esta versión no incluye compras dentro de la app.»
+- EN · “You can create or join one group. Together you can use up to three active shops and keep up to fifty items on each shopping list. This version has no in-app purchases.”
 
-Para [App Review](app-review.txt), tras comprobar el binario, añadir “This version is free and offers no in-app purchases. Each account can create or join one group. Each group supports three active stores with a separate pending item limit per store. The app reads the verified AppTransaction environment to separate test and live data.”
+Para [App Review](app-review.txt), tras comprobar el binario, añadir “This version is free and offers no in-app purchases. Each account can create or join one group. Each group supports three active stores with up to fifty pending items per store. The app reads the verified AppTransaction environment to separate test and live data.”
 
 Revisar la web, soporte, privacidad, términos, avisos de edad y borrado en los dos idiomas. Retirar ofertas, instrucciones de compra y renovación y condiciones comerciales ajenas a esta versión. Describir con exactitud los tratamientos que sí continúen, incluidos los datos de pruebas si procede. Conservar los borradores comerciales internos para la siguiente versión. No prometer que siempre será gratis ni anunciar algo que todavía no se puede contratar.
 
@@ -53,7 +53,7 @@ Separar la oferta del binario del entorno de datos. Propuesta de compilación co
 
 ### Servidor y datos
 
-- [AccountCapacityPolicy](../../server/Sources/SmartShoppingListServer/Shopping/AccountCapacityPolicy.swift) ya define 1/3/20 y 5/10/100. Mantener la autoridad del servidor y los valores que devuelve la API. No usar la inyección de pruebas, conceder permisos ficticios ni confiar en una bandera del cliente.
+- [AccountCapacityPolicy](../../server/Sources/SmartShoppingListServer/Shopping/AccountCapacityPolicy.swift) ya define 1/3/50 y 5/10/100. Mantener la autoridad del servidor y los valores que devuelve la API. No usar la inyección de pruebas, conceder permisos ficticios ni confiar en una bandera del cliente.
 - [configure.swift](../../server/Sources/SmartShoppingListServer/configure.swift) y [AppStoreConfiguration](../../server/Sources/SmartShoppingListServer/Subscriptions/AppStoreConfiguration.swift) permiten el arranque sin la familia completa de variables de compras. Una configuración parcial falla. Ausencia de gateway no significa que se hayan desactivado todas las rutas o borrado derechos.
 - [routes.swift](../../server/Sources/SmartShoppingListServer/routes.swift) registra rutas de compras y trata App Attest por separado. [SubscriptionService](../../server/Sources/SmartShoppingListServer/Subscriptions/SubscriptionService.swift) consulta estados guardados incluso sin gateway. Antes de decidir configuración, inventariar sin datos personales los permisos, cadenas, trabajos y notificaciones existentes por entorno. Si existen titulares reales, detener la hipótesis de lanzamiento sin ventas y diseñar continuidad.
 - Solo si se confirma producción sin compradores, prever allí la desactivación explícita de nuevas compras y recuperación comercial, con rechazo controlado antes de escrituras. No retirar secretos de acceso con Apple, revocación ni borrado. No modificar URLs o credenciales de Sandbox. Mantener migraciones y tablas, incluida la desvinculación en [AccountDataPurger](../../server/Sources/SmartShoppingListServer/AccountDeletion/AccountDataPurger.swift). No desplegar ni desconfigurar servicios como parte de este estudio.
@@ -65,7 +65,7 @@ Separar la oferta del binario del entorno de datos. Propuesta de compilación co
 |---|---|
 | Archivo gratuito desde instalación limpia y tras actualización | Sin catálogo, precios, acciones de compra, gestión ni mensajes de renovación en ES/EN, también con VoiceOver y texto máximo. Sin solicitudes de suscripción al iniciar, refrescar, volver al primer plano o borrar. |
 | Cuenta e invitación | Borrador sin sesión. Dos personas comparten un grupo. Un segundo grupo se rechaza sin perder el primero ni la invitación por un falso éxito. |
-| Límites desde ambos miembros | Probar tiendas 3 y 4 y ambos lados del nuevo máximo de pendientes. Confirmar una compra y volver a añadir. Comprobar que archivar una tienda vacía libera una plaza. |
+| Límites desde ambos miembros | Probar tiendas 3 y 4 y los pendientes 50 y 51. Confirmar una compra y volver a añadir. Comprobar que archivar una tienda vacía libera una plaza. |
 | Regresión de privacidad | Borrado local, remoto y reintento sin red, sin referencias comerciales improcedentes. Mantener la protección de los datos de otros miembros. |
 | Canales de distribución | Verificar aislamiento, sustitución y vuelta entre instalaciones sin cruzar sesiones, borradores, invitaciones o permisos. Ensayar proveedor de compras ausente y solicitudes comerciales directas en entorno aislado. |
 | Premium interno y futura actualización | Ejecutar las dos variantes en CI. Ensayar paso de gratuita a comercial sin pérdida, compra opcional, restauración, renovación, caducidad y convivencia de clientes. Mantener los resultados aceptados y repetir solo lo afectado. |

@@ -4,9 +4,11 @@ Contrato **0.4.0**, 10 de octubre de 2026, para [#37](https://github.com/JFranco
 
 ## Titularidad y valores
 
+Actualización del 15 de diciembre para [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54). El plan gratuito pasa de 20 a 50 pendientes por tienda. Se conserva el máximo de 50 entradas por petición, independiente del cupo acumulado. El contrato de transporte y los datos existentes se mantienen.
+
 | Plan personal | Pertenencias por cuenta | Tiendas activas por grupo administrado | Entradas pendientes por tienda |
 |---|---:|---:|---:|
-| Gratuito | 1 | 3 | 20 |
+| Gratuito | 1 | 3 | 50 |
 | Premium | 5 | 10 | 100 |
 
 Los grupos consumen el cupo personal de quien se incorpora, tanto si administra como si es miembro. Las tiendas y sus pendientes usan el plan del administrador actual del grupo y todos sus miembros comparten esa capacidad. Recibir la administración de un grupo al que ya se pertenece no consume otra plaza. El premium de otro miembro no amplía el grupo y el premium de su administrador no concede pertenencias adicionales a los invitados.
@@ -28,7 +30,7 @@ Una tienda activa cuenta aunque esté vacía. Una archivada no cuenta. Cada fila
   "activeStoreCount": 2,
   "limits": {
     "storesPerGroup": { "maximum": 3, "enforced": true },
-    "pendingItemsPerStore": { "maximum": 20, "enforced": true }
+    "pendingItemsPerStore": { "maximum": 50, "enforced": true }
   },
   "canCreateStore": true
 }
@@ -77,7 +79,7 @@ Editar en la misma tienda no aumenta su consumo, incluso si ya está excedida. M
 
 La migración y un cambio de administrador o plan pueden dejar uso superior al máximo. No se eliminan pertenencias, tiendas o productos, ni se elige qué archivar. Se bloquea exclusivamente el crecimiento de la dimensión afectada: superar tiendas no impide añadir a una activa que aún tenga capacidad de pendientes; superar pendientes no impide consultar, comprar, cancelar o corregir sin crecimiento. Restaurar aumenta tiendas activas y exige plaza. El traspaso a un miembro con menor capacidad sigue permitido, sin transferir la suscripción personal ni exigir un pago para aceptar o salir.
 
-Antes de proponer y aceptar un traspaso, la app explica que la capacidad compartida pasa a depender del nuevo administrador, que los datos se conservan y que un exceso limita nuevas altas. No se añade un DTO predictivo del derecho futuro del destinatario. Tras confirmar se consultan de nuevo administración, capacidad y tiendas. La entrega #37 conserva las pertenencias y la regla de admisión de #35. El [contrato 0.5 de suscripciones](premium-subscriptions.md) concreta posteriormente la autoridad del plan, transición, grupo gratuito y restricciones por solicitante; los cupos del administrador pasan a 3/20 al acabar premium efectivo.
+Antes de proponer y aceptar un traspaso, la app explica que la capacidad compartida pasa a depender del nuevo administrador, que los datos se conservan y que un exceso limita nuevas altas. No se añade un DTO predictivo del derecho futuro del destinatario. Tras confirmar se consultan de nuevo administración, capacidad y tiendas. La entrega #37 conserva las pertenencias y la regla de admisión de #35. El [contrato 0.5 de suscripciones](premium-subscriptions.md) concreta posteriormente la autoridad del plan, transición, grupo gratuito y restricciones por solicitante; los cupos del administrador pasan a 3/50 al acabar premium efectivo.
 
 ## Errores y recibos
 

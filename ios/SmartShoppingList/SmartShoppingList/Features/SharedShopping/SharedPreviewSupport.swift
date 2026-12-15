@@ -648,7 +648,7 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
                 limits: SharedGroupLimits(
                     groupsPerAccount: SharedResourceLimit(maximum: 1, enforced: true),
                     storesPerGroup: SharedResourceLimit(maximum: 3, enforced: true),
-                    pendingItemsPerStore: SharedResourceLimit(maximum: 20, enforced: true)
+                    pendingItemsPerStore: SharedResourceLimit(maximum: 50, enforced: true)
                 )
             )
         )
@@ -691,7 +691,7 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
             archivedAt: archivedAt,
             pendingItemCount: count,
             capabilities: SharedStoreCapabilities(
-                canAddItems: managementScenario != .pending && archivedAt == nil && count < 20,
+                canAddItems: managementScenario != .pending && archivedAt == nil && count < 50,
                 canArchive: archivedAt == nil && count == 0 && isAdministrator,
                 canRestore: archivedAt != nil && storedStores.count < 3 && isAdministrator
             )
@@ -707,7 +707,7 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
             activeStoreCount: count,
             limits: SharedStoreLimits(
                 storesPerGroup: SharedResourceLimit(maximum: 3, enforced: true),
-                pendingItemsPerStore: SharedResourceLimit(maximum: 20, enforced: true)
+                pendingItemsPerStore: SharedResourceLimit(maximum: 50, enforced: true)
             ),
             canCreateStore: managementScenario != .pending && count < 3
         )
