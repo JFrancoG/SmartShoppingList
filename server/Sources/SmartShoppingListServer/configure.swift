@@ -74,7 +74,9 @@ func configure(
     ))
 
     app.routes.defaultMaxBodySize = "128kb"
-    // Handle contract errors before Vapor's outer default middleware turns them into generic responses.
+    // Replace both default loggers before the responder caches its middleware chain.
+    app.middleware = Middlewares()
+    app.middleware.use(RequestDiagnosticsMiddleware())
     app.middleware.use(APIErrorMiddleware(), at: .end)
     if app.environment != .testing {
         app.middleware.use(ClientContractMiddleware(), at: .end)
