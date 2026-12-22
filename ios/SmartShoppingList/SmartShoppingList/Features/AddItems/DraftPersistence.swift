@@ -31,13 +31,13 @@ actor FileDraftPersistence: DraftPersisting {
         } catch {
             throw DraftPersistenceError.corruptFile
         }
-        guard draft.items.count <= Self.maximumItems else { throw DraftPersistenceError.tooManyItems }
+        try Self.validate(draft)
         return draft
     }
 
     func save(_ draft: ShoppingDraftSnapshot) async throws {
         try Task.checkCancellation()
-        guard draft.items.count <= Self.maximumItems else { throw DraftPersistenceError.tooManyItems }
+        try Self.validate(draft)
         let data: Data
         do {
             data = try JSONEncoder().encode(draft)
@@ -52,6 +52,13 @@ actor FileDraftPersistence: DraftPersisting {
         } catch {
             throw DraftPersistenceError.writeFailed
         }
+    }
+
+    private static func validate(_ draft: ShoppingDraftSnapshot) throws {
+        guard [draft.items, draft.overflow ?? [], draft.discarded ?? []].allSatisfy({ $0.count <= maximumItems })
+        else { throw DraftPersistenceError.tooManyItems }
+        let rows = draft.items + (draft.overflow ?? []) + (draft.discarded ?? [])
+        guard Set(rows.map(\.id)).count == rows.count else { throw DraftPersistenceError.corruptFile }
     }
 
     private func readFile() throws -> Data? {
@@ -92,5 +99,45 @@ actor MemoryDraftPersistence: DraftPersisting {
 
     func save(_ draft: ShoppingDraftSnapshot) async throws {
         self.draft = draft
+    }
+}
+
+struct DraftScope: Hashable, Sendable, Codable {
+    let user: UUID?
+    let group: UUID?
+    static let device = Self(user: nil, group: nil)
+}
+
+extension FileDraftPersistence {
+    /// The unowned v1 file stays on-device. Only an explicit import can assign it to a group.
+    nonisolated func scoped(_ scope: DraftScope) -> FileDraftPersistence {
+        guard let user = scope.user else { return self }
+        return FileDraftPersistence(fileURL: accountFolder(user)
+            .appendingPathComponent((scope.group?.uuidString ?? "personal") + ".json"))
+    }
+
+    private nonisolated func accountFolder(_ user: UUID) -> URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent(fileURL.lastPathComponent + ".groups")
+            .appendingPathComponent(user.uuidString)
+    }
+
+    func deleteAccount(_ user: UUID) throws {
+        do { try FileManager.default.removeItem(at: accountFolder(user)) }
+        catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile { return }
+    }
+
+    func recoverableScopes(user: UUID, excluding group: UUID?) throws -> [DraftScope] {
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: accountFolder(user), includingPropertiesForKeys: nil)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return []
+        }
+        return files.compactMap { file in
+            let key = file.deletingPathExtension().lastPathComponent
+            guard file.pathExtension == "json", key == "personal" || UUID(uuidString: key) != nil else { return nil }
+            let id = UUID(uuidString: key)
+            return id == group ? nil : DraftScope(user: user, group: id)
+        }
     }
 }

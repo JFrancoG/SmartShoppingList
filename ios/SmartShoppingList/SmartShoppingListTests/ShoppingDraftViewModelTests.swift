@@ -5,6 +5,26 @@ import Testing
 @MainActor
 @Suite(.tags(.fast))
 struct ShoppingDraftViewModelTests {
+    @Test
+    func undoRestoresRemovedRowAndLastProduct() {
+        let milk = item(1, name: "Leche", quantity: "2 briks", store: "Día Norte")
+        let bread = item(2, name: "Pan", quantity: "2 unidades", store: "Mercadona Centro")
+        let model = makeModel(interpreter: ControlledDraftInterpreter(), items: [milk, bread])
+        model.discardItem(id: milk.id)
+        #expect(model.items == [bread])
+        model.undoDiscard()
+        #expect(model.items == [milk, bread])
+        model.discardItem(id: milk.id)
+        model.discardItem(id: bread.id)
+        #expect(model.items.isEmpty)
+        model.undoDiscard()
+        model.undoDiscard()
+        #expect(model.items == [bread])
+        model.emptyDraft()
+        model.undoDiscard()
+        #expect(model.items.isEmpty)
+    }
+
     @Test(arguments: [(DraftField.name, 60), (.quantity, 80), (.store, 40)])
     func `An overlong editor field stays intact with an inline error until corrected`(
         field: DraftField,
@@ -143,6 +163,24 @@ struct ShoppingDraftViewModelTests {
         #expect(prepared.map(\.store) == ["Día Norte"])
         #expect(model.interpretationProposal == nil)
         #expect(model.showsRecoveryControls)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func homeDestinationOnlyFillsMissingStoresInNewSuggestions() async throws {
+        let interpreter = ControlledDraftInterpreter()
+        let previous = item(1, name: "Arroz", quantity: "1 kg", store: "Aldi")
+        let model = makeModel(interpreter: interpreter, persistence: ViewModelDraftPersistence(), items: [previous])
+        model.text = "pan y leche en Día"
+        let task = model.interpretText(defaultStore: "Mercadona Centro")
+        await interpreter.waitForCalls(1)
+        try interpreter.succeed([
+            SuggestedProduct(name: "pan", quantity: nil, store: nil),
+            SuggestedProduct(name: "leche", quantity: nil, store: "Día")
+        ])
+        await task.value
+        let proposal = try #require(model.interpretationProposal)
+        #expect(proposal.snapshot.items.map(\.store) == ["Mercadona Centro", "Día"])
+        #expect(model.items.first == previous)
     }
 
     @Test
@@ -628,4 +666,203 @@ private actor ViewModelUnavailableSpeech: SpeechCapturing {
 
     func finish() async throws {}
     func cancel() async {}
+}
+
+extension ShoppingDraftViewModelTests {
+    @Test
+    func cursorInsertionPreservesSurroundingTextAndPunctuation() {
+        let result = DictationInsertion(" café molido ", in: "pan leche, sal", replacing: 4..<9)
+        #expect(result.text == "pan café molido, sal")
+        #expect(result.range == 4..<15)
+        #expect(DictationInsertion("y", in: "🍞leche", replacing: 1..<1).text == "🍞 y leche")
+        #expect(DictationInsertion("sal", in: "pan  ", replacing: 5..<5).text == "pan  sal")
+    }
+
+    @Test
+    func fileDraftsArePrivateAcrossAccountsGroupsAndRestarts() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let file = base.appendingPathComponent("draft-v1.json")
+        let disk = FileDraftPersistence(fileURL: file)
+        try await disk.save(ShoppingDraftSnapshot(text: "Dispositivo"))
+        func make() -> ShoppingDraftViewModel {
+            ShoppingDraftViewModel(interpreter: ControlledDraftInterpreter(), speech: ViewModelUnavailableSpeech(),
+                                   persistence: FileDraftPersistence(fileURL: file))
+        }
+        let a = UUID(), b = UUID(), home = UUID(), family = UUID()
+        let model = make()
+        await model.activate(user: a, group: home)
+        #expect(model.text.isEmpty)
+        model.text = "Casa"
+        await model.activate(user: a, group: family)
+        #expect(model.text.isEmpty)
+        model.text = "Familia"
+        await model.activate(user: b, group: family)
+        #expect(model.text.isEmpty)
+        #expect(model.availableDrafts.map(\.id) == [.device])
+        model.text = "Otra cuenta"
+        await model.flushPersistence()
+        let reopened = make()
+        await reopened.activate(user: a, group: home)
+        #expect(reopened.text == "Casa")
+        await reopened.activate(user: a, group: family)
+        #expect(reopened.text == "Familia")
+        await reopened.activate(user: nil, group: nil)
+        #expect(reopened.text == "Dispositivo")
+        try await reopened.deleteDrafts(for: a)
+        await reopened.activate(user: a, group: home)
+        #expect(reopened.text.isEmpty)
+        await reopened.activate(user: b, group: family)
+        #expect(reopened.text == "Otra cuenta")
+    }
+
+    @Test
+    func unreadableOriginalSurvivesEditsAndRecoveryAboveFifty() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let file = base.appendingPathComponent("draft.json")
+        try Data("bad".utf8).write(to: file)
+        let disk = FileDraftPersistence(fileURL: file)
+        let model = ShoppingDraftViewModel(interpreter: ControlledDraftInterpreter(),
+                                           speech: ViewModelUnavailableSpeech(), persistence: disk)
+        await model.load()
+        try #require(model.storageBlocked)
+        model.text = "Nuevo"
+        model.beginAddingItem()
+        model.editorItem.name = "Café"
+        model.editorItem.store = "A"
+        let new = try #require(model.saveEditor())
+        await model.flushPersistence()
+        #expect(try Data(contentsOf: file) == Data("bad".utf8))
+        let rows = (1...50).map { ShoppingDraftItem(name: "Pan \($0)", store: "A") }
+        try await disk.save(ShoppingDraftSnapshot(text: "Original", items: rows))
+        await model.retryStorage()
+        #expect(model.text == "Nuevo\nOriginal")
+        #expect(model.items == [new])
+        #expect(model.overflow == rows)
+        #expect(try await disk.load()?.overflow == rows)
+        model.swapRecovered()
+        #expect(model.items == rows)
+        #expect(model.overflow == [new])
+        await model.flushPersistence()
+    }
+}
+
+extension ShoppingDraftViewModelTests {
+    @Test
+    func discardingAnOrphanDraftOnlyClearsTheChosenSource() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let disk = FileDraftPersistence(fileURL: directory.appendingPathComponent("draft-v1.json"))
+        let user = UUID()
+        let other = DraftScope(user: UUID(), group: UUID())
+        let source = DraftScope(user: user, group: UUID())
+        let local = DraftScope(user: user, group: nil)
+        for key in [other, source, local] {
+            try await disk.scoped(key).save(ShoppingDraftSnapshot(text: "Pan"))
+        }
+        let model = ShoppingDraftViewModel(interpreter: ControlledDraftInterpreter(),
+                                           speech: ViewModelUnavailableSpeech(), persistence: disk)
+        await model.activate(user: user, group: nil)
+        #expect(model.availableDrafts.map(\.id) == [source])
+        await model.discardSavedDraft(other)
+        await model.discardSavedDraft(local)
+        await model.discardSavedDraft(source)
+        #expect(model.availableDrafts.isEmpty)
+        #expect(try await disk.scoped(other).load()?.text == "Pan")
+        #expect(try await disk.scoped(local).load()?.text == "Pan")
+        #expect(try await disk.scoped(source).load()?.text == "")
+    }
+
+    @Test
+    func explicitRecoveryAndUndoSurviveReopeningWithoutCrossAccountMoves() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let disk = FileDraftPersistence(fileURL: directory.appendingPathComponent("draft-v1.json"))
+        let old = ShoppingDraftItem(name: "Pan", store: "A")
+        let current = ShoppingDraftItem(name: "Café", store: "B")
+        let user = UUID(), group = UUID()
+        let scope = DraftScope(user: user, group: group)
+        try await disk.save(ShoppingDraftSnapshot(items: [old]))
+        try await disk.scoped(scope).save(ShoppingDraftSnapshot(items: [current], lastInputIDs: [current.id]))
+        func make() -> ShoppingDraftViewModel {
+            ShoppingDraftViewModel(interpreter: ControlledDraftInterpreter(),
+                                   speech: ViewModelUnavailableSpeech(), persistence: disk)
+        }
+        let model = make()
+        await model.activate(user: user, group: group)
+        #expect(model.items == [current])
+        await model.retryStorage(importing: DraftScope(user: UUID(), group: group))
+        #expect(model.items == [current])
+        await model.retryStorage(importing: .device)
+        #expect(model.items == [current, old])
+        #expect(try await disk.load()?.items.isEmpty == true)
+        model.discardInput()
+        await model.flushPersistence()
+        let reopened = make()
+        await reopened.activate(user: user, group: group)
+        #expect(reopened.items == [old])
+        reopened.undoDiscard()
+        #expect(reopened.items == [old, current])
+        reopened.moveRows([old.id], to: "C")
+        #expect(reopened.items.map(\.store) == ["C", "B"])
+        reopened.emptyDraft()
+        await reopened.flushPersistence()
+        #expect(try await disk.scoped(scope).load()?.items.isEmpty == true)
+    }
+}
+
+extension ShoppingDraftViewModelTests {
+    @Test(arguments: [false, true])
+    func recoverAcrossListsAndReopen(keepOriginal: Bool) async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("draft.json")
+        try Data("unreadable".utf8).write(to: file)
+        let disk = FileDraftPersistence(fileURL: file)
+        func make() -> ShoppingDraftViewModel {
+            ShoppingDraftViewModel(interpreter: ControlledDraftInterpreter(),
+                                   speech: ViewModelUnavailableSpeech(), persistence: disk)
+        }
+        let draft = make()
+        await draft.load()
+        try #require(draft.storageBlocked)
+        for index in 0..<5 {
+            draft.beginAddingItem()
+            draft.editorItem.name = index == 0 ? "Café" : "Nuevo \(index)"
+            draft.editorItem.quantity = "2 paquetes"
+            draft.editorItem.store = "Centro"
+            _ = try #require(draft.saveEditor())
+        }
+        let added = draft.items
+        let recovered = (0..<48).map { index in
+            ShoppingDraftItem(name: index < 2 ? "Café" : "Original \(index)",
+                              quantity: "500 g", store: index == 1 ? "Norte" : "Centro")
+        }
+        try await disk.save(ShoppingDraftSnapshot(items: recovered))
+        await draft.retryStorage()
+        #expect(draft.items == added)
+        #expect(draft.overflow == recovered)
+        let matches = DraftMatch.pairs(draft)
+        try #require(matches.count == 1)
+        let pair = matches[0]
+        #expect(!pair.sameUnit)
+        #expect(pair.original == recovered[0])
+        #expect(pair.new == added[0])
+        var stale = pair.new
+        stale.quantity = "3 paquetes"
+        draft.unify(keeping: stale, removing: pair.original)
+        #expect(draft.overflow == recovered)
+        if keepOriginal { draft.swapRecovered() }
+        draft.unify(keeping: keepOriginal ? pair.original : pair.new,
+                    removing: keepOriginal ? pair.new : pair.original)
+        await draft.flushPersistence()
+        let reopened = make()
+        await reopened.load()
+        #expect(reopened.items == (keepOriginal ? recovered : added))
+        #expect(reopened.overflow == Array((keepOriginal ? added : recovered).dropFirst()))
+        #expect(DraftMatch.pairs(reopened).isEmpty)
+    }
 }

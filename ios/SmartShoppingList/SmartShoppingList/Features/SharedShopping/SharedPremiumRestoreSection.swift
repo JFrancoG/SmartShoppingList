@@ -3,18 +3,18 @@ import SwiftUI
 struct SharedPremiumRestoreSection: View {
     let viewModel: SharedShoppingViewModel
 
+    @State private var restoring = false
+
     var body: some View {
-        if viewModel.premium.status?.isConfigured == true {
+        if viewModel.showsPremiumRestore {
             Section {
-                Button {
+                ShoppingProgressButton(title: "Restore purchases", busy: restoring, outlined: true) {
+                    restoring = true
                     Task {
+                        defer { restoring = false }
                         await viewModel.restorePremium()
                     }
-                } label: {
-                    Text("Restore purchases")
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(ShoppingActionButtonStyle(widthFraction: 1, isProminent: false, usesCapsule: true))
                 .disabled(viewModel.isBusy || !viewModel.premium.canRestore)
             }
             .listRowBackground(Color.clear)

@@ -7,6 +7,22 @@ import Testing
 @MainActor
 struct AccountDeletionTests {
     @Test
+    func cancellingAppleIdentityDoesNotSubmitOrShowFailure() async throws {
+        let fixture = DeletionFixture()
+        let credentials = MemorySharedCredentialStore()
+        let api = DeletionAPI(credentials: credentials)
+        let model = fixture.model(api: api, credentials: credentials)
+        await model.prepare(session: fixture.session)
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        model.configureAppleRequest(request)
+        model.receiveAppleAuthorization(.failure(ASAuthorizationError(.canceled)))
+        #expect(!model.isVerifyingIdentity)
+        #expect(model.notice == nil)
+        #expect(model.pending?.submitted == false)
+        #expect(await api.deletionRequests == 0)
+    }
+
+    @Test
     func `An offline deletion shows one unconfirmed result and keeps a distinct cancellation error`() async throws {
         let fixture = DeletionFixture()
         let credentials = MemorySharedCredentialStore()

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AppBootstrapView: View {
+    @State private var windowID = UUID()
     @State private var isTestDataNoticePresented = false
     @Bindable var bootstrap: AppBootstrap
 
@@ -22,7 +23,22 @@ struct AppBootstrapView: View {
                         .background(.bar, ignoresSafeAreaEdges: [])
                         .accessibilityHint("Learn how this version keeps test data separate.")
                     }
+                    if shopping.windows.presenter == windowID, let message = bootstrap.invitationNotice {
+                        HStack {
+                            Text(message)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                bootstrap.invitationNotice = nil
+                            } label: {
+                                Label("Close", systemImage: "xmark").labelStyle(.iconOnly).shoppingSymbol()
+                            }
+                        }
+                        .padding(.horizontal, ShoppingGeometry.margin)
+                        .accessibilityElement(children: .contain)
+                    }
                     AppRootView(viewModel: shopping.draft, shared: shopping)
+                        .environment(\.shoppingWindowID, windowID)
                 }
             } else {
                 AppPreparationView(state: bootstrap.state) {
@@ -38,6 +54,9 @@ struct AppBootstrapView: View {
             await bootstrap.prepare()
         }
         .onOpenURL { url in
+            if let shopping = bootstrap.shopping {
+                shopping.windows.focus(windowID, locked: shopping.hasSharedSheet)
+            }
             Task {
                 await bootstrap.receiveInvitation(url)
             }
@@ -46,22 +65,6 @@ struct AppBootstrapView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Test data. Lists and purchases stay separate from the App Store version.")
-        }
-        .alert("Invitation", isPresented: Binding(
-            get: { bootstrap.invitationNotice != nil },
-            set: { isPresented in
-                if !isPresented {
-                    bootstrap.invitationNotice = nil
-                }
-            }
-        )) {
-            Button("OK", role: .cancel) {
-                bootstrap.invitationNotice = nil
-            }
-        } message: {
-            if let notice = bootstrap.invitationNotice {
-                Text(notice)
-            }
         }
     }
 }

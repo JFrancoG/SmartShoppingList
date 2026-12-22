@@ -10,6 +10,10 @@ Documentos relacionados: [fuentes y novedades verificadas](research/design-syste
 
 La [lámina vectorial](assets/design-system-preview.svg) se genera desde los tokens. Ilustra pares sólidos y estados; no reproduce el material nativo, el tamaño táctil o el comportamiento SwiftUI, y no es evidencia de ejecución. El ejemplo de falta de red conserva la selección; la política concreta de habilitación/reintento se verifica en la app.
 
+### Componentes de [#58](ui-polish-58.md)
+
+La galería de Comprar usa `purchase-fill` con `on-primary` para la acción sólida, `selected-product` para selección y `settings-symbol` para iconos de Ajustes. Se mantienen los acentos de navegación y los materiales del resto de pantallas durante la migración. El contraste sobre cristal se revisa aparte de los pares sólidos.
+
 ## 1. Dirección visual y decisiones
 
 El icono candidato `ssl_icon_brain_complete.png` aportado por el usuario inspira una identidad de compra cotidiana: verde de las verduras y el fondo, amarillo de la bolsa, neutros cálidos del asa y rojo del tomate. La paleta es una adaptación semántica con contraste medido, no una extracción literal de píxeles ni una reproducción del degradado del icono.
@@ -45,6 +49,9 @@ Valores **sRGB de 8 bits, opacos**, escritos como `#RRGGBB`. Esta tabla es la fu
 | on-primary | #FFFFFF | #082113 | #FFFFFF | #000000 |
 | native-accent | #437C5A | #437C5A | #345F45 | #345F45 |
 | on-native-accent | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF |
+| purchase-fill | #08764D | #68C990 | #004D29 | #9AF3B7 |
+| selected-product | #E4F4E9 | #1C3C2B | #E3F4E7 | #102A19 |
+| settings-symbol | #246344 | #9ED9B3 | #104128 | #BEF0CD |
 | primary-soft | #DDF1E2 | #173F29 | #E3F4E7 | #102A19 |
 | success | #23632C | #A6DA87 | #214A19 | #C5F2A9 |
 | success-soft | #E3F2E0 | #263C21 | #E7F5E1 | #1A2C13 |
@@ -102,7 +109,10 @@ Cada lista de tokens separada por comas se expande como producto cartesiano. `te
 | warning | warning-soft | text |
 | danger | danger-soft | text |
 | info | info-soft | text |
-| on-primary | primary | text |
+| on-primary | primary, purchase-fill | text |
+| text-primary, text-secondary, primary | selected-product | text |
+| warning | selected-product | ui |
+| settings-symbol | surface | ui |
 | on-native-accent | native-accent | text |
 | on-yellow | brand-yellow | text |
 | border | canvas, surface, surface-muted, primary-soft, success-soft, warning-soft, danger-soft, info-soft | ui |

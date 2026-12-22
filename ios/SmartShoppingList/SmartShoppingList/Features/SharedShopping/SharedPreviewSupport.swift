@@ -91,6 +91,7 @@ struct SharedPreviewPresentation {
     let storeManagementState: GroupManagementLoadState
     let items: [SharedItem]
     let invitations: [SharedInvitation]
+    let sharedInvitationID: UUID?
     let shareURL: URL?
     let sessionIsVerified: Bool
     let notice: LocalizedStringResource?
@@ -128,6 +129,7 @@ extension SharedPreviewPresentation {
         storeManagementState = model.storeManagementState
         items = model.items
         invitations = model.invitations
+        sharedInvitationID = model.sharedInvitationID
         shareURL = model.shareURL
         sessionIsVerified = model.sessionIsVerified
         notice = model.notice
@@ -161,7 +163,7 @@ struct SharedPreviewFixture {
     let pendingInvitation: PendingInvitation
     let createdInvitation: CreatedInvitation
 
-    static func sample() throws -> SharedPreviewFixture {
+    static func sample(products: [ShoppingDraftItem]? = nil) throws -> SharedPreviewFixture {
         let configuration = try SharedAPIConfiguration(baseURL: "https://api.test", invitationOrigin: "https://links.test")
         let userID = identifier(1)
         let groupID = identifier(16)
@@ -186,7 +188,7 @@ struct SharedPreviewFixture {
                 name: "Mercadona Centro",
                 state: try SharedStoreState(
                     archivedAt: nil,
-                    pendingItemCount: 2,
+                    pendingItemCount: products?.count ?? 2,
                     capabilities: SharedStoreCapabilities(canAddItems: true, canArchive: false, canRestore: false)
                 )
             ),
@@ -228,7 +230,7 @@ struct SharedPreviewFixture {
                 )
             ]
         )
-        let items = draft.items.map { entry in
+        let items = (products ?? draft.items).map { entry in
             SharedItem(
                 id: entry.id,
                 groupId: groupID,
@@ -301,7 +303,9 @@ enum SharedPreviewSupport {
     static func viewModel(
         fixture: SharedPreviewFixture,
         state: SharedPreviewState,
-        presentation: SharedPreviewPresentation? = nil
+        presentation: SharedPreviewPresentation? = nil,
+        simulateConflict: Bool = false,
+        simulateRecovery: Bool = false
     ) -> SharedShoppingViewModel {
         #if DEBUG
         let deletionPending = state == .deletionPending
@@ -364,6 +368,10 @@ enum SharedPreviewSupport {
             signInUnavailable: state == .signInUnavailable,
             managementScenario: managementScenario
         )
+        #if DEBUG
+        api?.simulatePurchaseConflict = simulateConflict
+        api?.simulateRecovery = simulateRecovery
+        #endif
         api?.readsUnavailable = state == .offline
         if state == .multipleGroups || state == .premiumTransition || state == .premiumRestricted || isPremiumPreview {
             api?.premiumScenario = state == .multipleGroups ? nil : state
@@ -462,9 +470,14 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
     private let managementScenario: GroupManagementPreviewScenario
     private var storedStores: [SharedStore]
     private var storedArchivedStores: [SharedStore]
+    private var archivePermissionRevoked = false
     private var storeReceipts: [UUID: PreviewStoreReceipt] = [:]
     private var storedItems: [SharedItem]
     #if DEBUG
+    var simulatePurchaseConflict = false
+    var simulateRecovery = false
+    private var interruptedPurchase: UUID?
+    private var purchaseReceipts: [UUID: PurchaseResult] = [:]
     var permitsAdditions = false
     private var additions: [UUID: [SharedItem]] = [:]
     #endif
@@ -629,7 +642,7 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
             recipientUserId: Self.successorID,
             status: .pending,
             createdAt: fixture.group.createdAt,
-            expiresAt: fixture.group.createdAt.addingTimeInterval(604_800),
+            expiresAt: Date().addingTimeInterval(604_800),
             resolvedAt: nil
         ) : nil
         return SharedGroupAdministration(
@@ -678,7 +691,13 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
     }
     @MainActor
     func archivedStores(groupID: UUID, token: String) async throws -> [SharedStore] {
-        try storedArchivedStores.filter { $0.groupId == groupID }.map {
+        // The next activation receives a new capability after the initial management read.
+        if ProcessInfo.processInfo.arguments.contains("-revoke-archive-on-refresh") {
+            // Keep the second read open long enough to inspect the pending native action.
+            if archivePermissionRevoked { try await Task.sleep(for: .seconds(4)) }
+            archivePermissionRevoked = true
+        }
+        return try storedArchivedStores.filter { $0.groupId == groupID }.map {
             try currentStore($0, archivedAt: $0.archivedAt)
         }
     }
@@ -692,7 +711,7 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
             pendingItemCount: count,
             capabilities: SharedStoreCapabilities(
                 canAddItems: managementScenario != .pending && archivedAt == nil && count < 50,
-                canArchive: archivedAt == nil && count == 0 && isAdministrator,
+                canArchive: archivedAt == nil && count == 0 && isAdministrator && !archivePermissionRevoked,
                 canRestore: archivedAt != nil && storedStores.count < 3 && isAdministrator
             )
         )
@@ -749,7 +768,15 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
         return updated
     }
     func createInvitation(groupID: UUID, token: String) async throws -> CreatedInvitation {
-        fixture.createdInvitation
+        let original = fixture.createdInvitation
+        let now = Date()
+        return CreatedInvitation(
+            invitation: SharedInvitation(
+                id: original.invitation.id, groupId: groupID, createdAt: now,
+                expiresAt: now.addingTimeInterval(86_400), revokedAt: nil, acceptedAt: nil, acceptedBy: nil
+            ),
+            url: original.url
+        )
     }
     func invitations(groupID: UUID, token: String) async throws -> [SharedInvitation] { [fixture.invitation] }
     func revokeInvitation(groupID: UUID, invitationID: UUID, token: String) async throws {
@@ -763,6 +790,9 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
     }
     func addItems(_ request: AddItemsRequest, groupID: UUID, token: String) async throws -> [SharedItem] {
         #if DEBUG
+        if await MainActor.run(body: { simulateRecovery }) {
+            try await Task.sleep(for: .milliseconds(1500))
+        }
         return try await MainActor.run {
             guard permitsAdditions, groupID == fixture.group.id else { throw SharedAPIError.transport }
             if let result = additions[request.operationId] { return result }
@@ -807,7 +837,64 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
         groupID: UUID,
         token: String
     ) async throws -> PurchaseResult {
+        #if DEBUG
+        if await MainActor.run(body: { simulateRecovery }) {
+            try await Task.sleep(for: .milliseconds(1500))
+            return try await MainActor.run {
+                if let receipt = purchaseReceipts[request.operationId] { return receipt }
+                if interruptedPurchase == nil {
+                    interruptedPurchase = request.operationId
+                    throw SharedAPIError.transport
+                }
+                let date = Date()
+                let bought = try request.items.map { selection -> SharedItem in
+                    guard let item = storedItems.first(where: { $0.id == selection.id }),
+                          item.storeId == request.storeId, item.groupId == groupID,
+                          item.version == selection.expectedVersion else { throw SharedAPIError.invalidResponse }
+                    return SharedItem(
+                        id: item.id, groupId: groupID, storeId: item.storeId,
+                        name: item.name, quantity: item.quantity, status: "purchased", version: item.version + 1,
+                        createdBy: item.createdBy, createdAt: item.createdAt, purchasedBy: user.id, purchasedAt: date
+                    )
+                }
+                let ids = Set(bought.map { $0.id })
+                storedItems.removeAll { ids.contains($0.id) }
+                let result = PurchaseResult(items: bought, confirmedAt: date)
+                purchaseReceipts[request.operationId] = result
+                return result
+            }
+        }
+        return try await MainActor.run {
+            if simulatePurchaseConflict, let first = request.items.first,
+               let index = storedItems.firstIndex(where: { $0.id == first.id }) {
+                let item = storedItems[index]
+                if item.version == 1 {
+                    let revised = SharedItem(
+                        id: item.id, groupId: item.groupId, storeId: item.storeId,
+                        name: item.name, quantity: "4 briks", status: "pending", version: 2,
+                        createdBy: item.createdBy, createdAt: item.createdAt, purchasedBy: nil, purchasedAt: nil
+                    )
+                    storedItems[index] = revised
+                    throw SharedAPIError.server(status: 409, code: "item_conflict", requestID: UUID(),
+                                                retryAfter: nil, conflicts: [revised])
+                }
+                guard first.expectedVersion == item.version, request.items.count == 1 else {
+                    throw SharedAPIError.invalidResponse
+                }
+                storedItems.remove(at: index)
+                let date = Date()
+                let bought = SharedItem(
+                    id: item.id, groupId: item.groupId, storeId: item.storeId,
+                    name: item.name, quantity: item.quantity, status: "purchased", version: 3,
+                    createdBy: item.createdBy, createdAt: item.createdAt, purchasedBy: user.id, purchasedAt: date
+                )
+                return PurchaseResult(items: [bought], confirmedAt: date)
+            }
+            throw SharedAPIError.transport
+        }
+        #else
         throw SharedAPIError.transport
+        #endif
     }
 
     func changeItem(_ request: SharedItemChangeRequest, item: SharedItem, token: String) async throws -> SharedItem {
@@ -845,14 +932,16 @@ private struct PreviewPremiumStore: SharedSubscriptionStore {
                 displayName: String(localized: "Premium monthly"),
                 displayPrice: 6.99.formatted(.currency(code: "EUR").locale(Locale(identifier: "es_ES"))),
                 period: .monthly,
-                subscriptionGroupID: "preview-only"
+                subscriptionGroupID: "preview-only",
+                price: 6.99, currencyCode: "EUR", storefrontID: "preview"
             ),
             SharedSubscriptionProduct(
                 id: "preview.premium.annual",
                 displayName: String(localized: "Premium annual"),
                 displayPrice: 49.99.formatted(.currency(code: "EUR").locale(Locale(identifier: "es_ES"))),
                 period: .annual,
-                subscriptionGroupID: "preview-only"
+                subscriptionGroupID: "preview-only",
+                price: 49.99, currencyCode: "EUR", storefrontID: "preview"
             )
         ]
     }

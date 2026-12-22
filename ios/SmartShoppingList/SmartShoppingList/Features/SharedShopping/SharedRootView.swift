@@ -1,109 +1,189 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var shoppingWindowID: UUID?
+}
+
 struct SharedRootView: View {
+    private struct Entry: Equatable {
+        let shortcut: UUID?
+        let invitation: UUID?
+        let ready: Bool
+    }
+
+    @Environment(\.usesPreparedShoppingPreview) private var preparedPreview
+    @Environment(\.shoppingWindowID) private var sceneID
+    @State private var fallbackID = UUID()
+    private var windowID: UUID { sceneID ?? fallbackID }
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selectedTab = SharedTab.add
-    @State private var isSettingsPresented = false
-    @State private var isSettingsPresentationActive = false
-    @State private var settingsPresentationRequested = false
+    @State private var panel: ShoppingPanel?
+    @State private var panelActive = false
+    @State private var queuedPanel: ShoppingPanel?
+    @State private var returnToInput = false
+    @State private var cursor: TextSelection?
+    @State private var savedCursor: TextSelection?
+    @State private var savedText = ""
+    @FocusState private var writing: Bool
+    @State private var composing = false
     @Bindable var viewModel: SharedShoppingViewModel
 
+    private var ownsPresentation: Bool { viewModel.windows.presenter == windowID }
+
+    private var entry: Entry {
+        Entry(
+            shortcut: viewModel.draftIntentNavigationID,
+            invitation: viewModel.pendingInvitation?.id,
+            ready: ownsPresentation && scenePhase == .active && viewModel.hasLoaded
+                && viewModel.canPresentRootNotice && viewModel.canDismissSettings
+                && !viewModel.isInvitationsPresentationActive
+        )
+    }
+
     var body: some View {
-        let notice = viewModel.presentedNotice
-            ?? (selectedTab == .add ? viewModel.draftConfirmationNotice ?? viewModel.draft.presentedNotice : nil)
-        TabView(selection: $selectedTab) {
-            Tab("Add", systemImage: "plus.circle", value: SharedTab.add) {
-                AddItemsView(viewModel: viewModel.draft, shared: viewModel, onOpenSettings: requestSettings)
+        let notice = viewModel.recentAddition == nil && !viewModel.hasPendingPurchase && !viewModel.confirmedAwaitingRefresh ? viewModel.alertNotice : nil
+        ShoppingHome(
+            model: viewModel, composing: $composing, selection: $cursor, writing: $writing,
+            open: requestPanel
+        )
+        .environment(\.shoppingWindowID, windowID)
+        .disabled(!ownsPresentation && (viewModel.hasSharedSheet || viewModel.windows.settingsOwner != nil))
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            switch phase {
+            case .active:
+                if !panelActive { viewModel.setDraftVisible(true, in: windowID) }
+                if viewModel.windows.activate(windowID, locked: viewModel.hasSharedSheet), !preparedPreview {
+                    Task { await viewModel.refreshOnActivation() }
+                }
+            case .background:
+                viewModel.setDraftVisible(false, in: windowID)
+                if ownsPresentation { viewModel.interruptStoreDictation() }
+                viewModel.windows.resign(windowID, locked: viewModel.hasSharedSheet)
+            default: break
             }
-            Tab("Shop", systemImage: "cart", value: SharedTab.shop) {
-                SharedGroupView(viewModel: viewModel, onOpenSettings: requestSettings)
+        }
+        .onDisappear {
+            viewModel.setDraftVisible(false, in: windowID)
+            viewModel.windows.resign(windowID, locked: viewModel.hasSharedSheet, closed: true)
+        }
+        .onChange(of: entry, initial: true) { _, request in
+            switch viewModel.windows.destination(
+                in: windowID, shortcut: request.shortcut, invitation: request.invitation, ready: request.ready
+            ) {
+            case .draft(let id):
+                queuedPanel = nil
+                returnToInput = false
+                panel = nil
+                viewModel.acknowledgeDraftIntentNavigation(id: id)
+                if viewModel.notice == nil && !viewModel.draft.items.isEmpty {
+                    requestPanel(.draft)
+                }
+            case .invitation:
+                requestPanel(.settings)
+            case nil: break
             }
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            await viewModel.refreshOnActivation()
+        .onChange(of: viewModel.pendingAddition != nil) { wasPending, pending in
+            if wasPending && !pending && panel == .pendingAddition { panel = nil }
         }
-        .onChange(of: viewModel.pendingInvitation, initial: true) { _, invitation in
-            guard invitation != nil, viewModel.draftIntentNavigationID == nil else { return }
-            selectedTab = .shop
-            requestSettings()
+        .onChange(of: viewModel.canPresentRootNotice) { _, _ in presentIfPossible() }
+        .onChange(of: viewModel.isStoreQueryVisible) { _, visible in
+            if !visible && panel == .stores { panel = nil }
         }
-        .onChange(of: viewModel.draftIntentNavigationID, initial: true) { _, requestID in
-            guard let requestID else { return }
-            selectedTab = .add
-            settingsPresentationRequested = false
-            isSettingsPresented = false
-            viewModel.acknowledgeDraftIntentNavigation(id: requestID)
-        }
-        .onChange(of: viewModel.canPresentRootNotice) { _, _ in
-            presentSettingsIfPossible()
-        }
-        .sheet(isPresented: $isSettingsPresented, onDismiss: {
-            isSettingsPresentationActive = false
-            if selectedTab == .add {
-                viewModel.draft.setActive(true)
+        .sheet(item: $panel, onDismiss: panelDismissed) { destination in
+            switch destination {
+            case .settings:
+                SharedSettingsView(viewModel: viewModel, canPresentNotice: panel != nil)
+            case .createGroup:
+                ShoppingCreateGroupSheet(model: viewModel)
+            case .stores:
+                ShoppingStorePicker(model: viewModel)
+            case .draft:
+                ShoppingDraftSheet(model: viewModel, draft: viewModel.draft)
+            case .pendingAddition:
+                if let source = viewModel.pendingAddition {
+                    PendingAdditionSheet(model: viewModel, source: source)
+                }
             }
-            presentSettingsIfPossible()
-        }) {
-            SharedSettingsView(viewModel: viewModel, canPresentNotice: isSettingsPresented)
         }
-        .sheet(isPresented: $viewModel.isReviewPresented, onDismiss: {
+        .sheet(isPresented: manualEditor, onDismiss: viewModel.draft.editorPresentationDidDismiss) {
+            DraftItemEditor(viewModel: viewModel.draft, shared: viewModel)
+        }
+        .sheet(isPresented: presentation($viewModel.isReviewPresented), onDismiss: {
             viewModel.reviewPresentationDidDismiss()
         }) {
             SharedReviewView(viewModel: viewModel)
         }
-        .sheet(isPresented: $viewModel.isItemEditorPresented, onDismiss: {
+        .sheet(isPresented: presentation($viewModel.isItemEditorPresented), onDismiss: {
             viewModel.itemEditorPresentationDidDismiss()
         }) {
             SharedItemEditorView(viewModel: viewModel)
         }
         .modifier(ShoppingNoticeModifier(
             notice: notice,
-            isEnabled: viewModel.canPresentRootNotice
-                && !isSettingsPresentationActive && !settingsPresentationRequested
-                && (notice?.draftConfirmation == nil || viewModel.canMutate),
+            isEnabled: ownsPresentation && viewModel.canPresentRootNotice
+                && !panelActive && queuedPanel == nil
+                && viewModel.delivery == nil,
             dismiss: { snapshot in
                 viewModel.dismissPresentedNotice(snapshot)
                 viewModel.draft.dismissPresentedNotice(snapshot)
             },
             openStore: { snapshot in
-                if viewModel.openNoticeStore(snapshot) {
-                    selectedTab = .shop
-                }
-            },
-            confirmDraft: { snapshot in
-                Task {
-                    await viewModel.confirmInterpretationProposal(snapshot)
-                }
-            },
-            editDraft: { snapshot in
-                viewModel.editInterpretationProposal(snapshot)
+                if viewModel.openNoticeStore(snapshot) { composing = false }
             }
         ))
     }
 
-    private func requestSettings() {
-        guard !isSettingsPresented else { return }
-        settingsPresentationRequested = true
-        viewModel.closeStoreQuery()
-        viewModel.draft.setActive(false)
-        presentSettingsIfPossible()
+    private func presentation(_ flag: Binding<Bool>) -> Binding<Bool> {
+        Binding(
+            get: { ownsPresentation && flag.wrappedValue },
+            set: { if ownsPresentation { flag.wrappedValue = $0 } }
+        )
     }
 
-    private func presentSettingsIfPossible() {
-        guard settingsPresentationRequested,
-              !isSettingsPresentationActive,
-              viewModel.canPresentRootNotice else {
-            return
+    private var manualEditor: Binding<Bool> {
+        Binding(
+            get: { ownsPresentation && !panelActive && viewModel.draft.isEditorPresented },
+            set: { if ownsPresentation && !panelActive { viewModel.draft.isEditorPresented = $0 } }
+        )
+    }
+
+    private func requestPanel(_ destination: ShoppingPanel) {
+        guard panel != destination, !viewModel.hasSharedSheet else { return }
+        returnToInput = destination == .stores && writing
+        if returnToInput {
+            savedCursor = cursor
+            savedText = viewModel.draft.text
         }
-        settingsPresentationRequested = false
-        isSettingsPresentationActive = true
-        isSettingsPresented = true
+        writing = false
+        queuedPanel = destination
+        if panelActive { panel = nil }
+        presentIfPossible()
     }
 
-    private enum SharedTab {
-        case add
-        case shop
+    private func presentIfPossible() {
+        guard let next = queuedPanel, !panelActive, viewModel.canPresentRootNotice,
+              viewModel.windows.beginSettings(in: windowID) else { return }
+        queuedPanel = nil
+        panelActive = true
+        viewModel.setDraftVisible(false, in: windowID)
+        if next == .stores { viewModel.openStoreQuery() }
+        panel = next == .draft && viewModel.pendingAddition != nil ? .pendingAddition : next
+    }
+
+    private func panelDismissed() {
+        viewModel.closeStoreQuery()
+        viewModel.windows.endSettings(in: windowID)
+        panelActive = false
+        if scenePhase == .active { viewModel.setDraftVisible(true, in: windowID) }
+        if returnToInput && queuedPanel == nil {
+            if savedText == viewModel.draft.text { cursor = savedCursor }
+            composing = true
+            writing = true
+        }
+        savedCursor = nil
+        savedText = ""
+        returnToInput = false
+        presentIfPossible()
     }
 }
 

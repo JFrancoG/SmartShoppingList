@@ -35,9 +35,23 @@ struct SmartShoppingListApp: App {
                 emptyInterpretation: ProcessInfo.processInfo.arguments.contains("-shopping-ai-empty-validation")
             )
         }
-        if ProcessInfo.processInfo.arguments.contains("-shopping-ui-validation") {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-shopping-web-validation") {
+            return SharedPreviewSupport.viewModel(fixture: try SharedPreviewFixture.sample(), state: .signInUnavailable)
+        }
+        #endif
+        if ProcessInfo.processInfo.arguments.contains("-shopping-premium-validation") {
+            return SharedPreviewSupport.viewModel(fixture: try SharedPreviewFixture.sample(), state: .premiumFree)
+        }
+        let recoverPurchase = ProcessInfo.processInfo.arguments.contains("-shopping-recovery-validation")
+        if recoverPurchase || ProcessInfo.processInfo.arguments.contains("-shopping-ui-validation")
+            || ProcessInfo.processInfo.arguments.contains("-shopping-conflict-validation") {
             let fixture = try SharedPreviewFixture.sample()
-            return SharedPreviewSupport.viewModel(fixture: fixture, state: .group)
+            return SharedPreviewSupport.viewModel(
+                fixture: fixture, state: .group,
+                simulateConflict: ProcessInfo.processInfo.arguments.contains("-shopping-conflict-validation"),
+                simulateRecovery: recoverPurchase
+            )
         }
         #endif
         return try SharedAppFactory.make(environment: environment)

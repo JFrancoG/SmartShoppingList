@@ -12,6 +12,7 @@ struct DraftItemRow: View {
     @ScaledMetric(relativeTo: .body) private var verticalPadding: CGFloat = 4
 
     let item: ShoppingDraftItem
+    var showsStore = true
     let accessibilityFocus: AccessibilityFocusState<DraftItemAccessibilityTarget?>.Binding
     let onEdit: () -> Void
     let onRemove: () -> Void
@@ -49,7 +50,7 @@ struct DraftItemRow: View {
                     Label("Specify a store", systemImage: "exclamationmark.circle")
                         .font(.subheadline)
                         .foregroundStyle(.warning)
-                } else {
+                } else if showsStore {
                     Label {
                         Text(item.store)
                     } icon: {
@@ -65,7 +66,7 @@ struct DraftItemRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityValue(item.quantity.isEmpty ? Text("Quantity not specified") : Text(""))
 
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 Button("Edit", systemImage: "pencil") {
                     onEdit()
                 }

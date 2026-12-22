@@ -124,3 +124,28 @@ header nav:empty { display: none }
   .project img { max-width: 10rem; margin: auto }
   .hero h1 { font-size: clamp(2.4rem, 11vw, 3rem) }
 }
+
+header:has(.brand img), .document { max-width: 42rem; margin: auto }
+header:has(.brand img) { padding-block: 1rem }
+.brand img { width: 40px; height: 40px; object-fit: contain }
+.document { padding: .5rem 0 3rem; font-size: 1rem }
+.document h1 { margin: 0 0 1rem; font-size: clamp(1.75rem, 6vw, 2.25rem); line-height: 1.15 }
+.document h2 { font-size: 1.3rem; margin: 1.75rem 0 .5rem; line-height: 1.3 }
+.document p { margin: .5rem 0 1rem }
+.document ol { margin: 0; padding: 0 0 1rem 1.5rem }
+.document ol a { display: inline-block; padding-block: .5rem }
+.document details { border-bottom: 1px solid #b9cec5 }
+.document summary { font-weight: 600; cursor: pointer; padding: 1rem 0; line-height: 1.35 }
+.document summary::marker { color: #086146 }
+.support {
+  display: block;
+  background: #086146;
+  color: white;
+  font-weight: 650;
+  padding: .8rem 1rem;
+  margin: 1.5rem auto .3rem;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 2rem;
+}
+.support + details summary { text-align: center; color: #086146 }

@@ -25,6 +25,11 @@ def paragraph(text):
     return "<p>" + escape(text).replace(MAIL, f'<a href="mailto:{MAIL}">{MAIL}</a>') + "</p>"
 
 
+def disclosure(title, paragraphs):
+    body = "".join(map(paragraph, paragraphs))
+    return f"<details><summary>{escape(title)}</summary>{body}</details>"
+
+
 def render(copy, other, index, *, hosted=False):
     directory = route(copy, index).parent
 
@@ -83,17 +88,28 @@ def render(copy, other, index, *, hosted=False):
         </article>"""
     else:
         _, title, intro, sections = copy["pages"][index - 1]
-        toc = ""
-        article = ""
-        for num, (heading, paragraphs) in enumerate(sections, 1):
-            toc += f'<li><a href="#s{num}">{heading}</a></li>'
-            article += f'<section id="s{num}"><h2>{heading}</h2>'
-            article += "".join(map(paragraph, paragraphs)) + "</section>"
-        main = f"""
-        <article><a href="{home}">← {copy["home"]}</a>
-        <h1>{title}</h1><p>{intro}</p>
-        <ol>{toc}</ol>{article}<a href="#top">{copy["back"]} ↑</a></article>"""
+        nav = footer = ""
+        brand = f'<span class="brand"><img width="40" height="40" src="{link("bag.png")}" alt="">Smart List</span>'
+        if index == 1:
+            recommendations, *questions = sections
+            action = "Contactar con soporte" if lang == "es" else "Contact support"
+            body = "".join(disclosure(*question) for question in questions)
+            body += f'<a class="support" href="mailto:{MAIL}">{action}</a>'
+            body += disclosure(*recommendations)
+        else:
+            contents = "Contenido" if lang == "es" else "Contents"
+            toc = ""
+            article = ""
+            for num, (heading, paragraphs) in enumerate(sections, 1):
+                toc += f'<li><a href="#s{num}">{escape(heading)}</a></li>'
+                article += f'<section id="s{num}"><h2>{escape(heading)}</h2>'
+                article += "".join(map(paragraph, paragraphs)) + "</section>"
+            body = paragraph(intro) + f'<details><summary>{contents}</summary><ol>{toc}</ol></details>'
+            body += article + f'<a href="#top">{copy["back"]} ↑</a>'
+        main = f'<article class="document"><h1>{escape(title)}</h1>{body}</article>'
 
+    navigation = f"<nav>{nav}</nav>" if nav else ""
+    bottom = f"<footer>{footer}</footer>" if footer else ""
     return f"""<!doctype html>
 <html lang="{lang}">
 <head>
@@ -109,9 +125,9 @@ def render(copy, other, index, *, hosted=False):
 <div class="notice">{copy["draft"]}</div>
 <a class="skip" href="#content">{copy["skip"]}</a>
 <header>{brand}
-<nav>{nav}</nav><a class="lang" lang="{other['lang']}" hreflang="{other['lang']}" href="{alt}">{copy["switch"]}</a></header>
+{navigation}<a class="lang" lang="{other['lang']}" hreflang="{other['lang']}" href="{alt}">{copy["switch"]}</a></header>
 <main id="content">{main}</main>
-<footer>{footer}</footer>
+{bottom}
 </body></html>
 """
 

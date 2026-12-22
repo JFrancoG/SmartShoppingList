@@ -13,6 +13,14 @@ struct ShoppingDraftSnapshot: Codable, Equatable {
     var items: [ShoppingDraftItem] = []
     var interpretedText: String? = nil
     var intentRequestIDs: [UUID]? = nil
+    var lastInputIDs: [UUID]?
+    var discarded: [ShoppingDraftItem]?
+    var recoveredIDs: [UUID]?
+    var overflow: [ShoppingDraftItem]?
+    var groupName: String?
+    var delivery: DraftDelivery?
+    var origin: DraftScope?
+
 }
 
 struct DraftInterpretationProposal: Identifiable, Equatable {

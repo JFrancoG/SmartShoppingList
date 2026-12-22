@@ -1,0 +1,261 @@
+import SwiftUI
+
+struct ShoppingHomeControls: View {
+    let model: SharedShoppingViewModel
+    @Bindable var draft: ShoppingDraftViewModel
+    @Binding var composing: Bool
+    @Binding var selection: TextSelection?
+    @FocusState.Binding var writing: Bool
+    let limitReached: Bool
+    let compact: Bool
+    let open: (ShoppingPanel) -> Void
+    @State private var menu = false
+    @State private var reviewing = false
+    @State private var confirming = false
+    @State private var unavailable = false
+    @State private var detail: ShoppingAddition?
+    @State private var emphasis: Range<Int>?
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var message: ShoppingMessage? {
+        if draft.storageBlocked { return .inaccessible }
+        if draft.persistenceNotice != nil { return .storageFailure }
+        if model.showsSyncNotice { return nil }
+        if model.recentAddition != nil { return .added }
+        return nil
+    }
+    @Environment(\.shoppingWindowID) private var windowID
+
+    private var count: Int { model.hasRestrictedGroup ? 0 : model.purchaseSelection.count }
+
+    var body: some View {
+        VStack(spacing: ShoppingGeometry.gap) {
+            if model.showsSyncNotice && message == nil && draft.activity == .idle && !menu {
+                ShoppingSyncNotice(model: model, showSubmission: { open(.draft) }) { reviewing = true }
+            } else if let allowed = model.shoppingPermissionChange, message == nil,
+                      model.purchaseRevisions.isEmpty && draft.activity == .idle {
+                Label(allowed ? "Shopping available" : "View only", systemImage: allowed ? "checkmark" : "eye")
+                    .padding(12).shoppingFloatingSurface(notice: true)
+            } else if let error = draft.notice, message == nil {
+                VStack(spacing: 4) {
+                    Text(error).font(.subheadline).foregroundStyle(.warning)
+                    HStack {
+                        if draft.needsMicrophoneSettings {
+                            Button("Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                            }
+                        } else if draft.canInterpret && !draft.failedInput {
+                            Button("Retry") { send() }
+                        }
+                        Button("Close", systemImage: "xmark") { draft.dismissNotice() }
+                            .labelStyle(.iconOnly).buttonStyle(ShoppingIconButtonStyle())
+                    }
+                }
+                .padding(12).shoppingFloatingSurface(tint: .warning, notice: true)
+            } else if limitReached {
+                Label("Deselect a product to choose another", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.warning).padding(12)
+                    .shoppingFloatingSurface(tint: .warning, notice: true)
+            } else if unavailable && draft.availability != .available {
+                VStack {
+                    Text(draft.availabilityMessage).font(.subheadline)
+                    Button("Add manually") { beginManual() }
+                        .frame(minHeight: ShoppingGeometry.target)
+                }
+                .padding(12).shoppingFloatingSurface(notice: true)
+            }
+            if menu {
+                VStack(alignment: .leading, spacing: 0) {
+                    Button("Write", systemImage: "keyboard") {
+                        menu = false
+                        selection = TextSelection(insertionPoint: draft.text.endIndex)
+                        composing = true
+                        writing = true
+                    }.frame(minHeight: ShoppingGeometry.target)
+                    Button("Add manually", systemImage: "pencil") { beginManual() }
+                        .frame(minHeight: ShoppingGeometry.target)
+                        .accessibilityIdentifier("home.manual")
+                        .disabled(!draft.canAddItem)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .shoppingFloatingSurface(menu: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if draft.activity != .idle {
+                if let emphasis, emphasis.upperBound <= draft.text.count, !emphasis.isEmpty {
+                    let fragment = draft.text.dropFirst(emphasis.lowerBound).prefix(emphasis.count)
+                    Text(verbatim: String(fragment)).font(.body.weight(.medium))
+                        .underline().foregroundStyle(.appPrimary).lineLimit(2)
+                        .padding(8).shoppingFloatingSurface()
+                }
+                speechControls
+            } else {
+                if composing && count > 0 {
+                    Button("Cancel") {
+                        writing = false
+                        composing = false
+                    }
+                    .frame(minHeight: ShoppingGeometry.target)
+                    .padding(.horizontal).shoppingFloatingSurface()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                ShoppingCommandBar(
+                    text: $draft.shoppingText, selected: composing ? 0 : count,
+                    busy: confirming, message: message, compact: compact,
+                    failedInput: draft.failedInput, allowMixedInput: true,
+                    cursor: $selection, inputFocus: $writing,
+                    reviewCount: model.purchaseRevisions.count,
+                    canConfirm: model.canFinalizePurchase || (!model.purchaseRevisions.isEmpty && model.canApplySelection), canAdd: draft.canAddItem || count > 0,
+                    add: add, dictate: dictate, send: send, confirm: confirm
+                ) { action in
+                    if action == .added, let result = model.recentAddition {
+                        if let first = result.rows.first, result.rows.allSatisfy({ $0.storeId == first.storeId }) {
+                            Task { await model.revealAdded(first) }
+                        } else { detail = result }
+                    } else { Task { await draft.retryStorage() } }
+                }
+                .disabled(model.draftIsLocked || model.hasSharedSheet)
+            }
+        }
+        .onChange(of: count) { _, _ in menu = false }
+        .sheet(isPresented: $reviewing) { PurchaseChangesSheet(model: model, review: true) }
+        .task(id: model.shoppingPermissionChange) {
+            guard model.shoppingPermissionChange != nil else { return }
+            do {
+                try await Task.sleep(for: .seconds(3))
+                model.shoppingPermissionChange = nil
+            } catch { return }
+        }
+        .task(id: model.purchaseSuccess) {
+            guard let id = model.purchaseSuccess else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+                if model.purchaseSuccess == id { model.purchaseSuccess = nil }
+            } catch { return }
+        }
+        .sheet(item: $detail) { result in
+            AdditionDetails(model: model, result: result)
+        }
+        .task(id: model.recentAddition?.id) {
+            guard let result = model.recentAddition else { return }
+            do {
+                try await Task.sleep(for: .seconds(7))
+                model.finishAddition(result.id)
+            } catch { return }
+        }
+        .onChange(of: draft.text) { _, text in
+            unavailable = false
+            if text.isEmpty { draft.dismissNotice() }
+        }
+        .onChange(of: draft.scope) { _, _ in selection = nil; composing = false; detail = nil }
+        .task(id: draft.inputRevision) {
+            guard let offsets = draft.insertedRange, offsets.upperBound <= draft.text.count else { return }
+            let end = draft.text.index(draft.text.startIndex, offsetBy: offsets.upperBound)
+            emphasis = offsets
+            selection = TextSelection(insertionPoint: end)
+            do {
+                try await Task.sleep(for: .milliseconds(1500))
+                emphasis = nil
+            } catch { return }
+        }
+        .onChange(of: writing) { _, focused in
+            if focused { menu = false }
+        }
+        .onChange(of: draft.inputReviewID) { _, id in
+            if id != nil && model.windows.presenter == windowID {
+                draft.finishInputReview()
+                composing = false
+                open(.draft)
+            }
+        }
+    }
+
+    private var speechControls: some View {
+        HStack(spacing: 8) {
+            let interpreting = draft.activity == .interpreting
+            Button {
+                if interpreting { draft.cancelInterpretation() } else { draft.cancelDictation() }
+            } label: {
+                Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly).shoppingSymbol()
+                    .overlay {
+                        if interpreting && !reduceMotion {
+                            ProgressView().controlSize(.large).allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+            }
+            Text(interpreting ? "Interpreting…" : "Dictating…")
+            if draft.activity == .recording {
+                Button {
+                    draft.finishDictation()
+                } label: {
+                    Label("Finish dictation", systemImage: "stop.circle.fill").labelStyle(.iconOnly).shoppingSymbol()
+                }.accessibilityIdentifier("home.stop")
+            } else if !interpreting && !reduceMotion {
+                ProgressView().accessibilityHidden(true)
+            }
+        }
+        .padding(6).shoppingFloatingSurface()
+    }
+
+    private func focusWindow() {
+        if let windowID { model.windows.focus(windowID, locked: model.hasSharedSheet) }
+    }
+
+    private func add() {
+        if count > 0 && !composing { menu.toggle() } else { beginManual() }
+    }
+
+    private func beginManual() {
+        focusWindow()
+        menu = false
+        writing = false
+        unavailable = false
+        model.beginHomeProduct()
+    }
+
+    private func dictate() {
+        focusWindow()
+        writing = false
+        menu = false
+        guard draft.availability == .available else {
+            unavailable.toggle()
+            return
+        }
+        composing = true
+        let text = draft.text
+        var offsets = text.count..<text.count
+        if let selection, case .selection(let range) = selection.indices,
+           let lower = range.lowerBound.samePosition(in: text),
+           let upper = range.upperBound.samePosition(in: text), upper <= text.endIndex {
+            offsets = text.distance(from: text.startIndex, to: lower)..<text.distance(from: text.startIndex, to: upper)
+        }
+        draft.startDictation(defaultStore: model.homeStore?.name, selection: offsets)
+    }
+
+    private func send() {
+        focusWindow()
+        writing = false
+        guard draft.availability == .available else {
+            unavailable.toggle()
+            return
+        }
+        if draft.canInterpret {
+            draft.interpretText(defaultStore: model.homeStore?.name)
+        } else if !draft.items.isEmpty {
+            open(.draft)
+        }
+    }
+
+    private func confirm() {
+        if !model.purchaseRevisions.isEmpty { reviewing = true; return }
+        guard model.canFinalizePurchase, !confirming else { return }
+        focusWindow()
+        menu = false
+        confirming = true
+        Task {
+            await model.finalizePurchase()
+            confirming = false
+        }
+    }
+}
