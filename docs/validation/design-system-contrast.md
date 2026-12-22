@@ -2,9 +2,9 @@
 
 Informe generado desde las tablas de [tokens y pares](../design-system.md). No editar a mano.
 
-Resultado: **PASA** · 248/248 comprobaciones con umbral; 12 mediciones decorativas sin umbral.
+Resultado: **PASA** · 272/272 comprobaciones con umbral; 12 mediciones decorativas sin umbral.
 
-Huella SHA-256 de las tablas: `40380ff0ac1213efcdc9ce104038a8a898cb2a81b4dcda7a0c14b783d79a6ddb`.
+Huella SHA-256 de las tablas: `de954ad2321418a0e0b2e41a30500fe5d42e12b981d04a4880039c950446360e`.
 
 ## Método y alcance
 
@@ -12,7 +12,7 @@ Colores opacos sRGB de 8 bits. Canal c = byte/255; linealización: c/12,92 si c 
 
 `text`: objetivo propio 4,5:1 Light/Dark y 7:1 HC, incluso si el texto es grande. `ui`: 3:1 en los cuatro modos. `decorative`: no se usa para identificar un control o estado. La fórmula y criterios proceden de [WCAG 2.2](https://www.w3.org/TR/WCAG22/#dfn-relative-luminance); el umbral HC es una decisión del proyecto.
 
-El verificador también comprueba los 23 colorsets del catálogo: nombres derivados de los tokens en PascalCase, con prefijo `App` solo en `AppPrimary` y `AppSeparator` para evitar colisiones, cuatro variantes únicas con idiom universal, sRGB opaco y bytes RGB idénticos a la tabla. Rechaza `AccentColor` y colorsets inesperados.
+El verificador también comprueba los 26 colorsets del catálogo: nombres derivados de los tokens en PascalCase, con prefijo `App` solo en `AppPrimary` y `AppSeparator` para evitar colisiones, cuatro variantes únicas con idiom universal, sRGB opaco y bytes RGB idénticos a la tabla. Rechaza `AccentColor` y colorsets inesperados.
 
 Sólo se acreditan estos pares nominales y su correspondencia con los archivos de assets. No se ha ejecutado la app ni medido materiales, antialiasing, resolución de assets en ejecución, controles nativos, Dynamic Type, foco o VoiceOver. No equivale a conformidad AA/AAA del producto.
 
@@ -68,6 +68,12 @@ Cada celda sin marca de fallo supera su umbral; en filas decorativas el resultad
 | danger | danger-soft | text | 5.50:1 | 7.87:1 | 8.77:1 | 11.34:1 |
 | info | info-soft | text | 5.76:1 | 7.76:1 | 9.27:1 | 12.00:1 |
 | on-primary | primary | text | 6.63:1 | 10.31:1 | 10.03:1 | 15.88:1 |
+| on-primary | purchase-fill | text | 5.66:1 | 8.36:1 | 10.03:1 | 15.88:1 |
+| text-primary | selected-product | text | 13.50:1 | 11.25:1 | 18.36:1 | 15.36:1 |
+| text-secondary | selected-product | text | 6.90:1 | 7.77:1 | 11.62:1 | 12.74:1 |
+| primary | selected-product | text | 5.81:1 | 7.37:1 | 8.77:1 | 11.61:1 |
+| warning | selected-product | ui | 6.37:1 | 8.54:1 | 9.59:1 | 12.14:1 |
+| settings-symbol | surface | ui | 7.14:1 | 9.65:1 | 11.61:1 | 14.94:1 |
 | on-native-accent | native-accent | text | 4.92:1 | 4.92:1 | 7.32:1 | 7.32:1 |
 | on-yellow | brand-yellow | text | 8.19:1 | 11.16:1 | 10.67:1 | 16.60:1 |
 | border | canvas | ui | 4.21:1 | 6.98:1 | 8.99:1 | 15.05:1 |

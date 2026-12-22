@@ -445,7 +445,7 @@ extension SharedAPIClientTests {
             Issue.record("An item conflict must reject the purchase")
         } catch let error as SharedAPIError {
             #expect(!error.isUncertain)
-            guard case .server(409, "item_conflict", _, _) = error else {
+            guard case .server(409, "item_conflict", _, _, let rows) = error, rows.first?.version == 2 else {
                 Issue.record("A valid conflict was not recognized")
                 return
             }

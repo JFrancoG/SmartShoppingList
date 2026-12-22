@@ -1,63 +1,56 @@
 import SwiftUI
 
 struct SharedPremiumStatusSection: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .body) private var statusSpacing = 16.0
-    @ScaledMetric(relativeTo: .body) private var deadlineSpacing = 4.0
+    @Environment(\.dynamicTypeSize) private var size
     let viewModel: SharedShoppingViewModel
 
     var body: some View {
-        Section {
-            VStack(spacing: statusSpacing) {
-                if viewModel.membershipAccess?.premiumActive == true {
-                    Group {
-                        if dynamicTypeSize.isAccessibilitySize {
-                            VStack(spacing: deadlineSpacing) {
-                                Image(systemName: "checkmark.seal.fill").accessibilityHidden(true)
-                                Text("Premium active")
-                            }
-                            .accessibilityElement(children: .combine)
-                        } else {
-                            Label("Premium active", systemImage: "checkmark.seal.fill")
-                        }
-                    }
-                    .font(.title2.bold())
-                    .foregroundStyle(.success)
-                    .accessibilityAddTraits(.isHeader)
-                    if viewModel.premium.status?.state == .inGracePeriod,
-                       let graceEnd = viewModel.premium.status?.gracePeriodExpiresAt {
-                        VStack(spacing: deadlineSpacing) {
-                            Text("Payment grace ends").font(.subheadline)
-                            Text(graceEnd, format: .dateTime.day().month().year().hour().minute()).font(.headline)
-                        }
-                        .accessibilityElement(children: .combine)
-                    } else if let expiry = viewModel.premium.status?.expiresAt {
-                        VStack(spacing: deadlineSpacing) {
-                            Text("Current period ends").font(.subheadline)
-                            Text(expiry, format: .dateTime.day().month().year().hour().minute()).font(.headline)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    if viewModel.premium.status?.state == .inGracePeriod {
+        let status = viewModel.premium.status
+        let grace = status?.state == .inGracePeriod
+        if viewModel.membershipAccess?.premiumActive == true || grace {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    if grace {
+                        Label("Payment issue", systemImage: "creditcard.trianglebadge.exclamationmark")
+                            .font(.headline).foregroundStyle(.warning)
                         Text("Premium remains active while Apple retries your payment. Check your payment method in subscription settings.")
-                    } else if viewModel.premium.status?.autoRenewEnabled == false {
-                        Text("Automatic renewal is turned off. Premium remains active until the current period ends.")
+                        if let end = status?.gracePeriodExpiresAt {
+                            deadline("Payment grace ends", end)
+                        }
+                    } else {
+                        Label("Premium active", systemImage: "checkmark.seal.fill")
+                            .font(.headline).foregroundStyle(.success)
+                        if status?.autoRenewEnabled == false {
+                            Text("Automatic renewal is off")
+                        }
+                        if let end = status?.expiresAt ?? viewModel.membershipAccess?.premiumExpiresAt {
+                            deadline(status?.autoRenewEnabled == false ? "Active until" : "Current period ends", end)
+                        }
                     }
-                } else {
-                    Label("Free plan", systemImage: "person.crop.circle")
-                        .font(.title2.bold())
-                        .accessibilityAddTraits(.isHeader)
-                }
-                if viewModel.premium.isBusy {
-                    ProgressView("Checking subscription…")
-                }
-            }
-            .foregroundStyle(.textPrimary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .fixedSize(horizontal: false, vertical: true)
+                }.fixedSize(horizontal: false, vertical: true)
+            }.listRowBackground(grace ? Color.warningSoft : Color.successSoft)
         }
-        .listRowBackground(viewModel.membershipAccess?.premiumActive == true ? Color.successSoft : Color.surface)
+        if viewModel.verifyingCurrentPurchase {
+            Section {
+                HStack(spacing: 8) {
+                    if !size.isAccessibilitySize {
+                        Image(systemName: "clock").accessibilityHidden(true)
+                    }
+                    Text("Verification pending").fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.headline).foregroundStyle(.info)
+                ShoppingProgressButton(title: "Retry verification", busy: viewModel.premium.isBusy) {
+                    Task { await viewModel.loadPremium(reportsActionErrors: true) }
+                }.disabled(viewModel.isBusy)
+            }.listRowBackground(Color.infoSoft)
+        }
+    }
+
+    private func deadline(_ title: LocalizedStringKey, _ date: Date) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.subheadline)
+            Text(date, format: .dateTime.day().month(.wide).year().hour().minute()).bold()
+        }.accessibilityElement(children: .combine)
     }
 }
 

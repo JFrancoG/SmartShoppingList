@@ -12,11 +12,10 @@ struct SharedEmptyStoreArchiveSection: View {
                     storeToArchive = store
                     confirmsArchive = true
                 }
-                .buttonStyle(ShoppingActionButtonStyle(usesCapsule: true))
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: ShoppingGeometry.target)
                 .disabled(!viewModel.canMutate)
                 .accessibilityLabel(Text("Archive store: \(store.name)"))
-            } footer: {
-                Text("An archived store keeps its identity and history. Restore it before adding products to it again.")
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)

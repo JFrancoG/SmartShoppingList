@@ -1,1153 +1,19 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-  "The previous deletion preparation has ended. Your account and data are kept. Review the details and verify your identity again to continue.": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: a server-confirmed cancelled preparation is safely replaced.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "La preparación anterior de eliminación ha terminado. Tu cuenta y tus datos se conservan. Revisa los detalles y vuelve a verificar tu identidad para continuar."
-        }
-      }
-    }
-  },
-  "Your previous identity check expired. The details have been refreshed. Verify your identity with Apple again to continue.": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: a fresh challenge requires Apple verification again after the previous challenge expires.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Tu verificación de identidad anterior ha caducado. Hemos actualizado los detalles. Vuelve a verificar tu identidad con Apple para continuar."
-        }
-      }
-    }
-  },
-  "Check status": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Comprobar estado"
-        }
-      }
-    }
-  },
-  "Refresh summary": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Actualizar resumen"
-        }
-      }
-    }
-  },
-  "Cancel preparation": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Cancelar preparación"
-        }
-      }
-    }
-  },
-  "View details": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Ver detalles"
-        }
-      }
-    }
-  },
-  "Verify your identity": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Verifica tu identidad"
-        }
-      }
-    }
-  },
-  "Cancel pending request": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Cancelar solicitud pendiente"
-        }
-      }
-    }
-  },
-  "Subscription": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Suscripción"
-        }
-      }
-    }
-  },
-  "You have not confirmed deletion. Cancel preparation to use your account, or continue reviewing it.": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No has confirmado la eliminación. Cancela la preparación para usar tu cuenta o sigue revisándola."
-        }
-      }
-    }
-  },
-  "This only cancels a request that has not been accepted. An accepted deletion will continue.": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Solo se cancela una solicitud que no haya sido aceptada. Si la eliminación ya se aceptó, continuará."
-        }
-      }
-    }
-  },
-  "Complete identity verification with Apple to continue.": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Completa la verificación de identidad con Apple para continuar."
-        }
-      }
-    }
-  },
-  "Identity verified. You can now confirm account deletion.": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Identidad verificada. Ya puedes confirmar la eliminación de la cuenta."
-        }
-      }
-    }
-  },
-  "Identity verification is not ready. Refresh the deletion details to continue.": {
-    "extractionState": "manual",
-    "comment": "Account deletion flow: concise action or recovery explanation.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "La verificación de identidad no está lista. Pulsa Actualizar resumen para continuar."
-        }
-      }
-    }
-  },
-  "A member must assume administration before adding or editing shared content.": {
-    "localizations": {
-      "en": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "A member must assume administration before adding or editing shared content."
-        }
-      },
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Un miembro debe asumir la administración antes de añadir o editar contenido compartido."
-        }
-      }
-    }
-  },
-  "A new account will not recover deleted data. You can restore an eligible active Premium subscription using the same Apple purchase account.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Una cuenta nueva no recuperará los datos eliminados. Podrás restaurar una suscripción Premium activa que cumpla los requisitos usando la misma cuenta de compras de Apple."
-        }
-      }
-    }
-  },
-  "Account deleted. Your deleted lists and groups cannot be restored.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Cuenta eliminada. Las listas y los grupos eliminados no se pueden recuperar."
-        }
-      }
-    }
-  },
-  "Account deletion": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eliminación de cuenta"
-        }
-      }
-    }
-  },
-  "Account deletion is confirmed. Local cleanup still needs to finish.": {
-    "comment": "A message displayed when the user has confirmed account deletion, but the local cleanup is not complete.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "La eliminación de la cuenta está confirmada. Falta terminar la limpieza local."
-        }
-      }
-    }
-  },
-  "Account deletion was accepted on another device. Local account access has been removed. The local device draft is kept for you to review.": {
-    "comment": "Message displayed when a user's account is deleted on another device.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Se aceptó la eliminación de la cuenta desde otro dispositivo. Se ha retirado el acceso local a la cuenta. El borrador local de este dispositivo se conserva para que lo revises."
-        }
-      }
-    }
-  },
-  "Account status could not be checked. Your saved access is kept for verification. Connect and refresh before continuing.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido comprobar el estado de la cuenta. Se conserva tu acceso guardado para verificarlo. Conéctate y actualiza antes de continuar."
-        }
-      }
-    }
-  },
-  "Administration needed": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Administración pendiente"
-        }
-      }
-    }
-  },
-  "Assume": {
-    "extractionState": "manual",
-    "comment": "Button in the pending administration section that makes the current member the group administrator.",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Asumir"
-        }
-      }
-    }
-  },
-  "Assume administration": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Asumir la administración"
-        }
-      }
-    }
-  },
-  "Cancel deletion request": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Cancelar la solicitud de eliminación"
-        }
-      }
-    }
-  },
-  "Cancellation could not be confirmed. Check the saved deletion request before continuing.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido confirmar la cancelación. Comprueba la solicitud de eliminación guardada antes de continuar."
-        }
-      }
-    }
-  },
-  "Check deletion status": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Comprobar el estado de eliminación"
-        }
-      }
-    }
-  },
-  "Delete account": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eliminar cuenta"
-        }
-      }
-    }
-  },
-  "Delete draft": {
-    "comment": "The title of a destructive button that deletes the user's draft.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eliminar borrador"
-        }
-      }
-    }
-  },
-  "Delete my account and data": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eliminar mi cuenta y mis datos"
-        }
-      }
-    }
-  },
-  "First verify your identity with Apple. Then you can confirm account deletion.": {
-    "comment": "Explains the two steps before confirming account deletion: Apple identity check, then the destructive confirmation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Primero verifica tu identidad con Apple. Después podrás confirmar la eliminación de la cuenta."
-        }
-      }
-    }
-  },
-  "Delete this device’s draft": {
-    "comment": "The label of a button that deletes the draft of a user on their device.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eliminar el borrador de este dispositivo"
-        }
-      }
-    }
-  },
-  "Delete your account permanently?": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "¿Eliminar tu cuenta definitivamente?"
-        }
-      }
-    }
-  },
-  "Deleting your Smart List account does not cancel your Apple subscription. Manage it with Apple to stop renewals.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eliminar tu cuenta de Smart List no cancela la suscripción de Apple. Gestiónala con Apple para detener las renovaciones."
-        }
-      }
-    }
-  },
-  "Deletion cancelled. Your account and data are kept.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eliminación cancelada. Tu cuenta y tus datos se conservan."
-        }
-      }
-    }
-  },
-  "Deletion could not be prepared. Check your connection and retry. Nothing has been confirmed.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido preparar la eliminación. Comprueba la conexión y vuelve a intentarlo. No se ha confirmado nada."
-        }
-      }
-    }
-  },
-  "Deletion in progress. Your account can no longer be used.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eliminación en curso. Tu cuenta ya no se puede utilizar."
-        }
-      }
-    }
-  },
-  "Done": {
-    "comment": "The label of a button that dismisses a view.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Hecho"
-        }
-      }
-    }
-  },
-  "Identity verification was not completed. Your account has not been deleted.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha completado la verificación de identidad. Tu cuenta no se ha eliminado."
-        }
-      }
-    }
-  },
-  "Leaving as the last member will delete this group and its history. Your local draft is kept.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Si sales como último miembro, se eliminarán este grupo y su historial. Tu borrador local se conservará."
-        }
-      }
-    }
-  },
-  "Local account data could not be cleared. Unlock this device and check deletion again.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se han podido borrar los datos locales de la cuenta. Desbloquea este dispositivo y vuelve a comprobar la eliminación."
-        }
-      }
-    }
-  },
-  "Local draft": {
-    "comment": "A section that displays a warning and a button to delete the user's local draft.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Borrador local"
-        }
-      }
-    }
-  },
-  "No active subscription was found for this Apple purchase account.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha encontrado una suscripción activa para esta cuenta de compras de Apple."
-        }
-      }
-    }
-  },
-  "Other members will keep this group.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Los demás miembros conservarán este grupo."
-        }
-      }
-    }
-  },
-  "Permanently delete this device’s draft?": {
-    "comment": "A confirmation dialog for deleting the user's draft.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "¿Eliminar definitivamente el borrador de este dispositivo?"
-        }
-      }
-    }
-  },
-  "Premium recovery could not be confirmed. Your purchase is kept. Use Restore purchases to retry.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido confirmar la recuperación de Premium. Tu compra se conserva. Usa Restaurar compras para volver a intentarlo."
-        }
-      }
-    }
-  },
-  "Premium recovery is not available on this device. Your purchase is kept.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "La recuperación de Premium no está disponible en este dispositivo. Tu compra se conserva."
-        }
-      }
-    }
-  },
-  "Premium was restored to this account. Deleted lists and groups have not been recovered.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Premium se ha restaurado en esta cuenta. Las listas y los grupos eliminados no se han recuperado."
-        }
-      }
-    }
-  },
-  "Refresh deletion details": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Actualizar los detalles de eliminación"
-        }
-      }
-    }
-  },
-  "Resolve the saved deletion request before using another account.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Resuelve la solicitud de eliminación guardada antes de usar otra cuenta."
-        }
-      }
-    }
-  },
-  "Retry local cleanup": {
-    "comment": "A button that retries the cleanup of a deleted account.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Reintentar la limpieza local"
-        }
-      }
-    }
-  },
-  "Review what will be deleted, verify your identity with Apple, then confirm deletion.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Revisa qué se eliminará, verifica tu identidad con Apple y después confirma la eliminación."
-        }
-      }
-    }
-  },
-  "Sign in with the account that started this recovery to finish it.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Accede con la cuenta que inició esta recuperación para completarla."
-        }
-      }
-    }
-  },
-  "Some older shared content has no reliable author. Its text will also be removed, including text written by other members.": {
-    "comment": "A description of the data that will be deleted when a user deletes their account.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Parte del contenido compartido antiguo no tiene un autor fiable. También se eliminará su texto, incluido el escrito por otros miembros."
-        }
-      }
-    }
-  },
-  "The deletion result is not confirmed. Check this request before using your account again.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "El resultado de la eliminación no está confirmado. Comprueba esta solicitud antes de volver a usar tu cuenta."
-        }
-      }
-    }
-  },
-  "The group will remain without an administrator. Another member can assume administration.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "El grupo quedará sin administrador. Otro miembro podrá asumir la administración."
-        }
-      }
-    }
-  },
-  "The local draft could not be deleted. Unlock this device and try again.": {
-    "comment": "Error message when the local draft cannot be deleted.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido eliminar el borrador local. Desbloquea este dispositivo y vuelve a intentarlo."
-        }
-      }
-    }
-  },
-  "The local products and text will be removed. Shared lists will not change.": {
-    "comment": "A description of the consequences of deleting the user's draft.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Se eliminarán los productos y el texto locales. Las listas compartidas no cambiarán."
-        }
-      }
-    }
-  },
-  "The previous administrator deleted their account. Assume administration to add products, stores or invitations.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "El administrador anterior eliminó su cuenta. Asume la administración para añadir productos, tiendas o invitaciones."
-        }
-      }
-    }
-  },
-  "The previous administrator deleted their account. Members can read and complete purchases. Assume administration to add products, stores or invitations.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "El administrador anterior eliminó su cuenta. Los miembros pueden consultar y confirmar compras. Asume la administración para añadir productos, tiendas o invitaciones."
-        }
-      }
-    }
-  },
-  "The saved deletion request could not be read. Unlock this device and try again. Your data is kept.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido leer la solicitud de eliminación guardada. Desbloquea este dispositivo y vuelve a intentarlo. Tus datos se conservan."
-        }
-      }
-    }
-  },
-  "The saved deletion result could not be cleared. Unlock this device and try again.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido borrar el resultado de eliminación guardado. Desbloquea este dispositivo y vuelve a intentarlo."
-        }
-      }
-    }
-  },
-  "This cannot be undone. Your account and its data will be deleted. Your Apple subscription will continue until you cancel it with Apple.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Esta acción no se puede deshacer. Se eliminarán tu cuenta y sus datos. Tu suscripción de Apple continuará hasta que la canceles con Apple."
-        }
-      }
-    }
-  },
-  "This draft is stored on this device. Review it before adding its products to another account.": {
-    "comment": "A description of a button that deletes the user's draft.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Este borrador está guardado en este dispositivo. Revísalo antes de añadir sus productos a otra cuenta."
-        }
-      }
-    }
-  },
-  "This group already has an administrator. Refresh to see its current state.": {
-    "localizations": {
-      "en": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "This group already has an administrator. Refresh to see its current state."
-        }
-      },
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Este grupo ya tiene un administrador. Actualiza para consultar su estado actual."
-        }
-      }
-    }
-  },
-  "This group has no other members and will be deleted.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Este grupo no tiene otros miembros y se eliminará."
-        }
-      }
-    }
-  },
-  "This identity check could not be verified. Refresh the deletion details and try again.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido validar esta verificación de identidad. Pulsa Actualizar resumen y vuelve a intentarlo."
-        }
-      }
-    }
-  },
-  "This identity check has expired. Refresh the deletion details and try again.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Esta verificación de identidad ha caducado. Pulsa Actualizar resumen y vuelve a intentarlo."
-        }
-      }
-    }
-  },
-  "This result was removed after account deletion. Refresh the list; the original operation will not be repeated.": {
-    "localizations": {
-      "en": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "This result was removed after account deletion. Refresh the list; the original operation will not be repeated."
-        }
-      },
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Este resultado se ha retirado tras eliminar una cuenta. Actualiza la lista; la operación original no se repetirá."
-        }
-      }
-    }
-  },
-  "This subscription recovery needs review. Contact soporte@jesusfranco.dev.": {
-    "comment": "Message displayed when a subscription recovery needs review.",
-    "extractionState": "manual",
-    "isCommentAutoGenerated": true,
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "La recuperación de esta suscripción necesita revisión. Contacta con soporte@jesusfranco.dev."
-        }
-      }
-    }
-  },
-  "Update Smart List to continue using your account.": {
-    "localizations": {
-      "en": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Update Smart List to continue using your account."
-        }
-      },
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Actualiza Smart List para seguir usando tu cuenta."
-        }
-      }
-    }
-  },
-  "Updating deletion request…": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Actualizando la solicitud de eliminación…"
-        }
-      }
-    }
-  },
-  "What will be deleted": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Qué se eliminará"
-        }
-      }
-    }
-  },
-  "You are the last member. This group and its history will be deleted permanently. Your local draft is kept.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Eres el último miembro. Este grupo y su historial se eliminarán definitivamente. Tu borrador local se conservará."
-        }
-      }
-    }
-  },
-  "You can still view the group and complete purchases.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Puedes seguir consultando el grupo y confirmando compras."
-        }
-      }
-    }
-  },
-  "You can still view the group. Your current plan does not allow purchases in this group.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Puedes seguir consultando el grupo. Tu plan actual no permite confirmar compras en este grupo."
-        }
-      }
-    }
-  },
-  "Your account data has been deleted. Apple access could not be revoked automatically. Remove Smart List from Sign in with Apple in your Apple account settings.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Los datos de tu cuenta se han eliminado. No se ha podido revocar el acceso de Apple automáticamente. Elimina Smart List de Acceso con Apple en los ajustes de tu cuenta de Apple."
-        }
-      }
-    }
-  },
-  "Your contributions will be removed from shared lists and history. Data from other members will remain.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Se eliminarán tus aportaciones de las listas compartidas y del historial. Los datos de los demás miembros se conservarán."
-        }
-      }
-    }
-  },
-  "Your profile, sessions and local draft on this device will be deleted. You will leave every group.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Se eliminarán tu perfil, tus sesiones y el borrador local de este dispositivo. Saldrás de todos los grupos."
-        }
-      }
-    }
-  },
-  "Your groups haven’t been checked yet. Connect and refresh to see your shopping lists.": {
-    "comment": "Group read and invitation recovery feedback; does not imply a pending write.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Todavía no se han comprobado tus grupos. Conéctate y actualiza para ver tus listas de la compra."
-        }
-      }
-    }
-  },
-  "Could not refresh your shared data. Your saved access and draft are kept. Check your connection and try again.": {
-    "comment": "Group read and invitation recovery feedback; does not imply a pending write.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se han podido actualizar tus datos compartidos. Se conservan tu acceso guardado y el borrador. Comprueba la conexión y vuelve a intentarlo."
-        }
-      }
-    }
-  },
-  "Checking invitation…": {
-    "comment": "Group read and invitation recovery feedback; does not imply a pending write.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Consultando la invitación…"
-        }
-      }
-    }
-  },
-  "Refresh to check the invitation before accepting. Your saved link is kept.": {
-    "comment": "Group read and invitation recovery feedback; does not imply a pending write.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Actualiza para consultar la invitación antes de aceptarla. Se conserva el enlace guardado."
-        }
-      }
-    }
-  },
-  "Test data": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Datos de prueba"
-        }
-      }
-    }
-  },
-  "Learn how this version keeps test data separate.": {
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Explica cómo esta versión mantiene separados los datos de prueba."
-        }
-      }
-    }
-  },
-  "Test data. Lists and purchases stay separate from the App Store version.": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Datos de prueba. Las listas y compras se mantienen separadas de la versión del App Store."
-        }
-      }
-    }
-  },
-  "Unable to prepare the app": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido preparar la app"
-        }
-      }
-    }
-  },
-  "We could not verify this installation. Check your connection and try again. Your saved data is preserved.": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "No se ha podido verificar esta instalación. Comprueba tu conexión y vuelve a intentarlo. Tus datos guardados se conservan."
-        }
-      }
-    }
-  },
-  "Preparing the app…": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Preparando la app…"
-        }
-      }
-    }
-  },
-  "Verifying this installation before opening your account and lists.": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Verificando esta instalación antes de abrir tu cuenta y tus listas."
-        }
-      }
-    }
-  },
-  "Open the app to finish preparing access, then try again.": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Abre la app para terminar de preparar el acceso y vuelve a intentarlo."
-        }
-      }
-    }
-  },
-  "This invitation belongs to the other version of the app. Open test invitations in TestFlight and real invitations in the App Store version.": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Esta invitación pertenece a la otra versión de la app. Abre las invitaciones de prueba en TestFlight y las reales en la versión del App Store."
-        }
-      }
-    }
-  },
-  "Try again": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Reintentar"
-        }
-      }
-    }
-  },
-  "Invitation": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Invitación"
-        }
-      }
-    }
-  },
-  "This purchase belongs to a different test or App Store environment. Open the version that started it; your purchase is kept.": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Esta compra pertenece a otro entorno de pruebas o del App Store. Abre la versión en la que se inició; la compra se conserva."
-        }
-      }
-    }
-  },
-  "Your saved purchase is kept, but its environment could not be verified on this device. Refresh to try again.": {
-    "comment": "Distribution environment preparation and isolation.",
-    "extractionState": "manual",
-    "localizations": {
-      "es": {
-        "stringUnit": {
-          "state": "translated",
-          "value": "Tu compra guardada se conserva, pero no se ha podido verificar su entorno en este dispositivo. Actualiza para volver a intentarlo."
-        }
-      }
-    }
-  },
-    "During the transition you can use your current groups, but cannot add another. Your groups and draft are kept.": {
-      "comment": "Shown when server admission is blocked during the seven-day group transition and the account already has a group.",
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Durante la transición puedes usar tus grupos actuales, pero no añadir otro. Se conservan tus grupos y el borrador."
+    "" : {
+
+    },
+    "%@ can archive an empty store." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ puede archivar una tienda sin pendientes."
           }
         }
       }
-    },
-    "" : {
-
     },
     "%@ per month" : {
       "comment" : "Premium subscription and account-wide free group management.",
@@ -1182,6 +48,17 @@
         }
       }
     },
+    "%lld characters over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobran %lld caracteres"
+          }
+        }
+      }
+    },
     "%lld of %lld" : {
       "localizations" : {
         "es" : {
@@ -1192,12 +69,72 @@
         }
       }
     },
+    "%lld products pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld productos pendientes"
+          }
+        }
+      }
+    },
+    "1 character over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobra 1 carácter"
+          }
+        }
+      }
+    },
+    "A member must assume administration before adding or editing shared content." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A member must assume administration before adding or editing shared content."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un miembro debe asumir la administración antes de añadir o editar contenido compartido."
+          }
+        }
+      }
+    },
+    "A new account will not recover deleted data. You can restore an eligible active Premium subscription using the same Apple purchase account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una cuenta nueva no recuperará los datos eliminados. Podrás restaurar una suscripción Premium activa que cumpla los requisitos usando la misma cuenta de compras de Apple."
+          }
+        }
+      }
+    },
     "A submission is awaiting confirmation. Its data is kept so you can retry without duplicating it." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hay un envío pendiente de confirmación. Conservamos sus datos para reintentarlo sin duplicarlo."
+          }
+        }
+      }
+    },
+    "Accept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aceptar"
           }
         }
       }
@@ -1252,12 +189,93 @@
         }
       }
     },
+    "Account deleted. Your deleted lists and groups cannot be restored." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta eliminada. Las listas y los grupos eliminados no se pueden recuperar."
+          }
+        }
+      }
+    },
+    "Account deletion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminación de cuenta"
+          }
+        }
+      }
+    },
+    "Account deletion is confirmed. Local cleanup still needs to finish." : {
+      "comment" : "A message displayed when the user has confirmed account deletion, but the local cleanup is not complete.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La eliminación de la cuenta está confirmada. Falta terminar la limpieza local."
+          }
+        }
+      }
+    },
+    "Account deletion was accepted on another device. Local account access has been removed. The local device draft is kept for you to review." : {
+      "comment" : "Message displayed when a user's account is deleted on another device.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se aceptó la eliminación de la cuenta desde otro dispositivo. Se ha retirado el acceso local a la cuenta. El borrador local de este dispositivo se conserva para que lo revises."
+          }
+        }
+      }
+    },
+    "Account status could not be checked. Your saved access is kept for verification. Connect and refresh before continuing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido comprobar el estado de la cuenta. Se conserva tu acceso guardado para verificarlo. Conéctate y actualiza antes de continuar."
+          }
+        }
+      }
+    },
     "Active group" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Grupo activo"
+          }
+        }
+      }
+    },
+    "Active links" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlaces activos"
+          }
+        }
+      }
+    },
+    "Active store limit reached." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límite de tiendas activas alcanzado."
           }
         }
       }
@@ -1272,6 +290,39 @@
         }
       }
     },
+    "Active stores · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiendas activas · %lld"
+          }
+        }
+      }
+    },
+    "Active stores per group" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiendas activas por grupo"
+          }
+        }
+      }
+    },
+    "Active until" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activo hasta"
+          }
+        }
+      }
+    },
     "Add" : {
       "comment" : "Tab for preparing products in the local shopping draft. Verb.",
       "localizations" : {
@@ -1279,6 +330,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añadir"
+          }
+        }
+      }
+    },
+    "Add · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir · %lld"
           }
         }
       }
@@ -1406,6 +468,17 @@
         }
       }
     },
+    "Add 1 product to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir 1 producto a %@"
+          }
+        }
+      }
+    },
     "Add at least one product to review the draft." : {
       "localizations" : {
         "es" : {
@@ -1458,12 +531,34 @@
         }
       }
     },
+    "Add products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir productos"
+          }
+        }
+      }
+    },
     "Add products to start your first shopping list." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añade productos para crear tu primera lista de la compra."
+          }
+        }
+      }
+    },
+    "Add resolved products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir los resueltos"
           }
         }
       }
@@ -1495,6 +590,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añadir a la lista"
+          }
+        }
+      }
+    },
+    "Add…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir…"
           }
         }
       }
@@ -1683,6 +789,17 @@
         }
       }
     },
+    "Administration needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Administración pendiente"
+          }
+        }
+      }
+    },
     "Administrator" : {
       "localizations" : {
         "es" : {
@@ -1703,6 +820,39 @@
         }
       }
     },
+    "All products and text will be removed, including hidden rows." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminarán el texto y todos los productos, incluidos los ocultos."
+          }
+        }
+      }
+    },
+    "All products and text will be removed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminarán el texto y todos los productos."
+          }
+        }
+      }
+    },
+    "All submissions confirmed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los envíos confirmados."
+          }
+        }
+      }
+    },
     "An archived store keeps its identity and history. Restore it before adding products to it again." : {
       "localizations" : {
         "es" : {
@@ -1719,6 +869,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hay otra invitación guardada. Resuelve o descarta la anterior para revisar el nuevo enlace."
+          }
+        }
+      }
+    },
+    "Another store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otra tienda"
+          }
+        }
+      }
+    },
+    "Apple Account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta de Apple"
           }
         }
       }
@@ -1807,12 +979,45 @@
         }
       }
     },
+    "Apply selection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicar selección"
+          }
+        }
+      }
+    },
+    "Apply selection · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicar selección · %lld"
+          }
+        }
+      }
+    },
     "Archive" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archivar"
+          }
+        }
+      }
+    },
+    "Archive %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Archivar %@?"
           }
         }
       }
@@ -1887,6 +1092,40 @@
         }
       }
     },
+    "Archived stores · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivadas · %lld"
+          }
+        }
+      }
+    },
+    "Assume" : {
+      "comment" : "Button in the pending administration section that makes the current member the group administrator.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asumir"
+          }
+        }
+      }
+    },
+    "Assume administration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asumir la administración"
+          }
+        }
+      }
+    },
     "At which store?" : {
       "comment" : "Label for the store parameter in the AddDraftItemIntent.",
       "isCommentAutoGenerated" : true,
@@ -1895,6 +1134,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿En qué tienda?"
+          }
+        }
+      }
+    },
+    "Automatic renewal is off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renovación automática desactivada"
           }
         }
       }
@@ -1915,12 +1165,56 @@
         }
       }
     },
+    "Available %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disponible el %@"
+          }
+        }
+      }
+    },
     "Back" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volver"
+          }
+        }
+      }
+    },
+    "Back to draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver al borrador"
+          }
+        }
+      }
+    },
+    "Before leaving" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de salir"
+          }
+        }
+      }
+    },
+    "Before: %@, %@. Now: %@, %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes: %@, %@. Ahora: %@, %@"
           }
         }
       }
@@ -1941,6 +1235,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancelar"
+          }
+        }
+      }
+    },
+    "Cancel deletion request" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar la solicitud de eliminación"
           }
         }
       }
@@ -1975,6 +1280,41 @@
         }
       }
     },
+    "Cancel pending request" : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar solicitud pendiente"
+          }
+        }
+      }
+    },
+    "Cancel preparation" : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar preparación"
+          }
+        }
+      }
+    },
+    "Cancellation could not be confirmed. Check the saved deletion request before continuing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido confirmar la cancelación. Comprueba la solicitud de eliminación guardada antes de continuar."
+          }
+        }
+      }
+    },
     "Capacity is shared by the group and follows its current administrator’s plan. Existing stores and products are kept if usage exceeds a limit." : {
       "localizations" : {
         "es" : {
@@ -2002,6 +1342,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cambiar de plan"
+          }
+        }
+      }
+    },
+    "Change store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar tienda"
           }
         }
       }
@@ -2054,6 +1405,40 @@
         }
       }
     },
+    "Changing your group" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar de grupo"
+          }
+        }
+      }
+    },
+    "Check deletion status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar el estado de eliminación"
+          }
+        }
+      }
+    },
+    "Check status" : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar estado"
+          }
+        }
+      }
+    },
     "Check the products and stores, then add them to your group. New store names create new stores." : {
       "localizations" : {
         "es" : {
@@ -2072,6 +1457,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revisa este producto"
+          }
+        }
+      }
+    },
+    "Check your connection. Your saved data is safe." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba la conexión. Tus datos siguen guardados."
+          }
+        }
+      }
+    },
+    "Checking invitation…" : {
+      "comment" : "Group read and invitation recovery feedback; does not imply a pending write.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultando la invitación…"
           }
         }
       }
@@ -2169,6 +1577,17 @@
         }
       }
     },
+    "Choose existing store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir tienda existente"
+          }
+        }
+      }
+    },
     "Choose one group for full use without premium. You can change it once every 30 days. Leaving or closing it allows a replacement. Your other memberships and data are kept." : {
       "comment" : "Premium subscription and account-wide free group management.",
       "extractionState" : "stale",
@@ -2177,6 +1596,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige un grupo para usarlo por completo sin premium. Puedes cambiarlo una vez cada 30 días. Si lo abandonas o se cierra, puedes elegir otro. Se conservan tus otros grupos y sus datos."
+          }
+        }
+      }
+    },
+    "Choose store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir tienda"
           }
         }
       }
@@ -2212,6 +1642,17 @@
         }
       }
     },
+    "Choose the matching store from the menu." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige la tienda en el menú."
+          }
+        }
+      }
+    },
     "Choose this as your free group or renew premium to use its shopping list. Your group and draft are kept." : {
       "comment" : "Premium subscription and account-wide free group management.",
       "localizations" : {
@@ -2229,6 +1670,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige tu grupo gratuito"
+          }
+        }
+      }
+    },
+    "Clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar"
           }
         }
       }
@@ -2263,12 +1715,68 @@
         }
       }
     },
+    "Compare plans" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparar planes"
+          }
+        }
+      }
+    },
+    "Complete identity verification with Apple to continue." : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completa la verificación de identidad con Apple para continuar."
+          }
+        }
+      }
+    },
     "Confirm" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Confirmar"
+          }
+        }
+      }
+    },
+    "Confirm · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmar · %lld"
+          }
+        }
+      }
+    },
+    "Confirm · 50/50" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmar · 50/50"
+          }
+        }
+      }
+    },
+    "Confirm %lld submissions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmar %lld envíos"
           }
         }
       }
@@ -2352,6 +1860,17 @@
         }
       }
     },
+    "Confirmed · %lld of %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmados · %lld de %lld"
+          }
+        }
+      }
+    },
     "Confirms only the selected products from this store for the whole group." : {
       "localizations" : {
         "es" : {
@@ -2383,12 +1902,35 @@
         }
       }
     },
+    "Copy link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar enlace"
+          }
+        }
+      }
+    },
     "Could not load this store. Refresh to try again." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se ha podido cargar esta tienda. Actualiza para reintentarlo."
+          }
+        }
+      }
+    },
+    "Could not refresh your shared data. Your saved access and draft are kept. Check your connection and try again." : {
+      "comment" : "Group read and invitation recovery feedback; does not imply a pending write.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se han podido actualizar tus datos compartidos. Se conservan tu acceso guardado y el borrador. Comprueba la conexión y vuelve a intentarlo."
           }
         }
       }
@@ -2403,6 +1945,50 @@
         }
       }
     },
+    "Couldn’t load the summary. Nothing has been confirmed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cargar el resumen. No se ha confirmado nada."
+          }
+        }
+      }
+    },
+    "Couldn’t open Smart List" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir Smart List"
+          }
+        }
+      }
+    },
+    "Couldn’t refresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo actualizar"
+          }
+        }
+      }
+    },
+    "Couldn’t save draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar el borrador"
+          }
+        }
+      }
+    },
     "Create a group" : {
       "localizations" : {
         "es" : {
@@ -2413,12 +1999,34 @@
         }
       }
     },
+    "Create a group or accept an invitation first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea un grupo o acepta una invitación primero."
+          }
+        }
+      }
+    },
     "Create a group or accept an invitation from Settings. With the free plan you can use one group." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Crea un grupo o acepta una invitación desde Ajustes. Con el plan gratuito puedes usar un grupo."
+          }
+        }
+      }
+    },
+    "Create another link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear otro enlace"
           }
         }
       }
@@ -2439,6 +2047,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Crear invitación"
+          }
+        }
+      }
+    },
+    "Create link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear enlace"
           }
         }
       }
@@ -2480,6 +2099,17 @@
         }
       }
     },
+    "Current" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actual"
+          }
+        }
+      }
+    },
     "Current capacity" : {
       "localizations" : {
         "es" : {
@@ -2501,12 +2131,137 @@
         }
       }
     },
+    "Decline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechazar"
+          }
+        }
+      }
+    },
     "Decline transfer" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rechazar traspaso"
+          }
+        }
+      }
+    },
+    "Delete account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar cuenta"
+          }
+        }
+      }
+    },
+    "Delete draft" : {
+      "comment" : "The title of a destructive button that deletes the user's draft.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar borrador"
+          }
+        }
+      }
+    },
+    "Delete my account and data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar mi cuenta y mis datos"
+          }
+        }
+      }
+    },
+    "Delete this device’s draft" : {
+      "comment" : "The label of a button that deletes the draft of a user on their device.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar el borrador de este dispositivo"
+          }
+        }
+      }
+    },
+    "Delete your account permanently?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar tu cuenta definitivamente?"
+          }
+        }
+      }
+    },
+    "Deleting your Smart List account does not cancel your Apple subscription. Manage it with Apple to stop renewals." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar tu cuenta de Smart List no cancela la suscripción de Apple. Gestiónala con Apple para detener las renovaciones."
+          }
+        }
+      }
+    },
+    "Deletion cancelled. Your account and data are kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminación cancelada. Tu cuenta y tus datos se conservan."
+          }
+        }
+      }
+    },
+    "Deletion could not be prepared. Check your connection and retry. Nothing has been confirmed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido preparar la eliminación. Comprueba la conexión y vuelve a intentarlo. No se ha confirmado nada."
+          }
+        }
+      }
+    },
+    "Deletion in progress. Your account can no longer be used." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminación en curso. Tu cuenta ya no se puede utilizar."
+          }
+        }
+      }
+    },
+    "Deselect a product to choose another" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desmarca un producto para elegir otro"
           }
         }
       }
@@ -2532,12 +2287,135 @@
         }
       }
     },
+    "Dictating…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictando…"
+          }
+        }
+      }
+    },
+    "Discard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar"
+          }
+        }
+      }
+    },
+    "Discard changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar cambios"
+          }
+        }
+      }
+    },
+    "Discard draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar borrador"
+          }
+        }
+      }
+    },
     "Discard invitation" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Descartar invitación"
+          }
+        }
+      }
+    },
+    "Discard last input" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar último dictado"
+          }
+        }
+      }
+    },
+    "Discard this draft?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Descartar borrador?"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "comment" : "The label of a button that dismisses a view.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hecho"
+          }
+        }
+      }
+    },
+    "Draft · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrador · %lld"
+          }
+        }
+      }
+    },
+    "Draft capacity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capacidad del borrador"
+          }
+        }
+      }
+    },
+    "Draft in %@ · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrador en %@ · %lld"
+          }
+        }
+      }
+    },
+    "Draft options" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opciones del borrador"
           }
         }
       }
@@ -2559,6 +2437,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conservación del borrador"
+          }
+        }
+      }
+    },
+    "Draft unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrador inaccesible"
+          }
+        }
+      }
+    },
+    "During the transition you can use your current groups, but cannot add another. Your groups and draft are kept." : {
+      "comment" : "Shown when server admission is blocked during the seven-day group transition and the account already has a group.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante la transición puedes usar tus grupos actuales, pero no añadir otro. Se conservan tus grupos y el borrador."
           }
         }
       }
@@ -2605,6 +2506,28 @@
         }
       }
     },
+    "Empty draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaciar borrador"
+          }
+        }
+      }
+    },
+    "Empty entire draft?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Vaciar el borrador?"
+          }
+        }
+      }
+    },
     "Enter a product name." : {
       "localizations" : {
         "es" : {
@@ -2645,6 +2568,17 @@
         }
       }
     },
+    "Entire draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todo el borrador"
+          }
+        }
+      }
+    },
     "Example annual premium" : {
       "comment" : "Illustrative preview metadata only; this is not an approved or real StoreKit offer.",
       "extractionState" : "stale",
@@ -2677,6 +2611,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Precio de ejemplo"
+          }
+        }
+      }
+    },
+    "Expired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caducado"
           }
         }
       }
@@ -2758,12 +2703,57 @@
         }
       }
     },
+    "First verify your identity with Apple. Then you can confirm account deletion." : {
+      "comment" : "Explains the two steps before confirming account deletion: Apple identity check, then the destructive confirmation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero verifica tu identidad con Apple. Después podrás confirmar la eliminación de la cuenta."
+          }
+        }
+      }
+    },
     "For example: bread at Aldi" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Por ejemplo: pan en Aldi"
+          }
+        }
+      }
+    },
+    "Free" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gratis"
+          }
+        }
+      }
+    },
+    "Free · Your plan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gratis · Tu plan"
+          }
+        }
+      }
+    },
+    "Free %lld, Premium %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gratis %lld, Premium %lld"
           }
         }
       }
@@ -2812,6 +2802,17 @@
         }
       }
     },
+    "Free up a slot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Libera una plaza"
+          }
+        }
+      }
+    },
     "Group" : {
       "localizations" : {
         "es" : {
@@ -2832,6 +2833,17 @@
         }
       }
     },
+    "Group access lost" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso al grupo perdido"
+          }
+        }
+      }
+    },
     "Group availability could not be verified. Refresh before creating or joining a group." : {
       "localizations" : {
         "es" : {
@@ -2848,6 +2860,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La capacidad del grupo dependerá del plan del nuevo administrador. Los datos existentes se conservan; si se supera un límite, solo se bloquean las altas que aumenten ese consumo."
+          }
+        }
+      }
+    },
+    "Group for shopping" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grupo para comprar"
+          }
+        }
+      }
+    },
+    "Group invitation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación a un grupo"
           }
         }
       }
@@ -2904,6 +2938,83 @@
         }
       }
     },
+    "Groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grupos"
+          }
+        }
+      }
+    },
+    "Groups · %lld/%lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grupos · %lld/%lld"
+          }
+        }
+      }
+    },
+    "Groups you administer can continue if other members remain. They can choose a new administrator." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si quedan miembros en los grupos que administras, podrán asumir la administración."
+          }
+        }
+      }
+    },
+    "Help and support" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayuda y soporte"
+          }
+        }
+      }
+    },
+    "Hide keyboard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar teclado"
+          }
+        }
+      }
+    },
+    "History" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historial"
+          }
+        }
+      }
+    },
+    "How to unlink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo desvincular"
+          }
+        }
+      }
+    },
     "I couldn’t find that store in your group. Try again, correct the text or use the Store selector." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2925,6 +3036,52 @@
         }
       }
     },
+    "Identity verification is not ready. Refresh the deletion details to continue." : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La verificación de identidad no está lista. Pulsa Actualizar resumen para continuar."
+          }
+        }
+      }
+    },
+    "Identity verification was not completed. Your account has not been deleted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha completado la verificación de identidad. Tu cuenta no se ha eliminado."
+          }
+        }
+      }
+    },
+    "Identity verified. You can now confirm account deletion." : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identidad verificada. Ya puedes confirmar la eliminación de la cuenta."
+          }
+        }
+      }
+    },
+    "If Premium ends" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si termina Premium"
+          }
+        }
+      }
+    },
     "If you do not choose, we keep your previous valid choice or use the group you joined first." : {
       "localizations" : {
         "es" : {
@@ -2935,12 +3092,34 @@
         }
       }
     },
+    "In progress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En curso"
+          }
+        }
+      }
+    },
     "Include any variants you need, such as lactose-free." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Incluye las variantes que necesitas, por ejemplo sin lactosa."
+          }
+        }
+      }
+    },
+    "Information and privacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Información y privacidad"
           }
         }
       }
@@ -2965,12 +3144,68 @@
         }
       }
     },
+    "Interpreting…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interpretando…"
+          }
+        }
+      }
+    },
+    "Invitation" : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitación"
+          }
+        }
+      }
+    },
+    "Invitation options" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opciones de invitación"
+          }
+        }
+      }
+    },
     "Invitations" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invitaciones"
+          }
+        }
+      }
+    },
+    "It will appear in shopping lists again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volverá a aparecer en las listas de compra."
+          }
+        }
+      }
+    },
+    "It will disappear from shopping lists. Its history will be kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dejará de aparecer en las listas de compra y conservará su historial."
           }
         }
       }
@@ -2985,12 +3220,34 @@
         }
       }
     },
+    "Keep editing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir editando"
+          }
+        }
+      }
+    },
     "Keep product" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conservar producto"
+          }
+        }
+      }
+    },
+    "Learn how this version keeps test data separate." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explica cómo esta versión mantiene separados los datos de prueba."
           }
         }
       }
@@ -3015,12 +3272,34 @@
         }
       }
     },
+    "Leaving as the last member will delete this group and its history. Your local draft is kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si sales como último miembro, se eliminarán este grupo y su historial. Tu borrador local se conservará."
+          }
+        }
+      }
+    },
     "Leaving keeps your local draft. Group purchases and history are preserved on the server." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salir conserva tu borrador local. Las compras y el historial del grupo se conservan en el servidor."
+          }
+        }
+      }
+    },
+    "List changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambios en la lista"
           }
         }
       }
@@ -3085,6 +3364,30 @@
         }
       }
     },
+    "Local account data could not be cleared. Unlock this device and check deletion again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se han podido borrar los datos locales de la cuenta. Desbloquea este dispositivo y vuelve a comprobar la eliminación."
+          }
+        }
+      }
+    },
+    "Local draft" : {
+      "comment" : "A section that displays a warning and a button to delete the user's local draft.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrador local"
+          }
+        }
+      }
+    },
     "Manage Apple subscription" : {
       "comment" : "Premium subscription and account-wide free group management.",
       "extractionState" : "stale",
@@ -3103,6 +3406,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gestionar suscripción"
+          }
+        }
+      }
+    },
+    "Mark as bought · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmar compra · %lld"
+          }
+        }
+      }
+    },
+    "Mark as bought · 50/50" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmar compra · 50/50"
           }
         }
       }
@@ -3127,12 +3452,34 @@
         }
       }
     },
+    "Members · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Miembros · %lld"
+          }
+        }
+      }
+    },
     "Members and administration" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Miembros y administración"
+          }
+        }
+      }
+    },
+    "Merge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unificar"
           }
         }
       }
@@ -3164,6 +3511,39 @@
         }
       }
     },
+    "Mine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mi propuesta"
+          }
+        }
+      }
+    },
+    "Modified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modificado"
+          }
+        }
+      }
+    },
+    "More information" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más información"
+          }
+        }
+      }
+    },
     "More than one store matches this name. Choose which one you mean." : {
       "localizations" : {
         "es" : {
@@ -3181,6 +3561,83 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hay varias tiendas coincidentes. Elige la que quieres."
+          }
+        }
+      }
+    },
+    "Move draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trasladar borrador"
+          }
+        }
+      }
+    },
+    "Move this draft to %@? Nothing will be sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Trasladar este borrador a %@? No se enviará nada."
+          }
+        }
+      }
+    },
+    "Moved to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trasladados a %@"
+          }
+        }
+      }
+    },
+    "My account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mi cuenta"
+          }
+        }
+      }
+    },
+    "My groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mis grupos"
+          }
+        }
+      }
+    },
+    "Name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre"
+          }
+        }
+      }
+    },
+    "Name changed by another member" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre modificado por otro miembro"
           }
         }
       }
@@ -3207,6 +3664,39 @@
         }
       }
     },
+    "New" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo"
+          }
+        }
+      }
+    },
+    "New · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo · %@"
+          }
+        }
+      }
+    },
+    "New · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevos · %lld"
+          }
+        }
+      }
+    },
     "New administrator" : {
       "localizations" : {
         "es" : {
@@ -3223,6 +3713,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nuevo enlace"
+          }
+        }
+      }
+    },
+    "New only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo nuevos"
           }
         }
       }
@@ -3270,6 +3771,28 @@
         }
       }
     },
+    "No active subscription was found for this Apple purchase account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha encontrado una suscripción activa para esta cuenta de compras de Apple."
+          }
+        }
+      }
+    },
+    "No connection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin conexión"
+          }
+        }
+      }
+    },
     "No group selected" : {
       "comment" : "Premium subscription and account-wide free group management.",
       "extractionState" : "stale",
@@ -3302,6 +3825,28 @@
         }
       }
     },
+    "No longer pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya no están pendientes"
+          }
+        }
+      }
+    },
+    "No longer pending in this store." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya no está pendiente en esta tienda."
+          }
+        }
+      }
+    },
     "No microphone is available. Type a store name or use the Store selector." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3325,6 +3870,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No hay un micrófono disponible. Puedes continuar a mano."
+          }
+        }
+      }
+    },
+    "No pending products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin productos pendientes"
           }
         }
       }
@@ -3377,6 +3933,17 @@
         }
       }
     },
+    "No stores found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron tiendas"
+          }
+        }
+      }
+    },
     "No stores loaded. You can confirm a store when adding products." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3384,6 +3951,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No hay tiendas cargadas. Puedes confirmar una tienda al incorporar productos."
+          }
+        }
+      }
+    },
+    "No stores yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin tiendas"
           }
         }
       }
@@ -3408,6 +3986,17 @@
         }
       }
     },
+    "Nothing will be sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se enviará nada."
+          }
+        }
+      }
+    },
     "OK" : {
       "comment" : "Acknowledges an informational notice; does not authorize a purchase or another operation.",
       "localizations" : {
@@ -3415,6 +4004,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aceptar"
+          }
+        }
+      }
+    },
+    "On this device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En este dispositivo"
+          }
+        }
+      }
+    },
+    "One person per link. Valid for 24 hours. Share before closing the app." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una persona por enlace. Válido 24 horas. Compártelo antes de cerrar la app."
           }
         }
       }
@@ -3471,6 +4082,17 @@
         }
       }
     },
+    "Open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir"
+          }
+        }
+      }
+    },
     "Open list" : {
       "localizations" : {
         "es" : {
@@ -3511,6 +4133,18 @@
         }
       }
     },
+    "Open the app to finish preparing access, then try again." : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre la app para terminar de preparar el acceso y vuelve a intentarlo."
+          }
+        }
+      }
+    },
     "Open your group in Shop to send these products." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3529,6 +4163,83 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abre la solicitud de reembolso de Apple para la compra de prueba activa de esta cuenta."
+          }
+        }
+      }
+    },
+    "Optional" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opcional"
+          }
+        }
+      }
+    },
+    "Original" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "Original · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original · %@"
+          }
+        }
+      }
+    },
+    "Original · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original · %lld"
+          }
+        }
+      }
+    },
+    "Original kept. New changes are not saved yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se conserva el original. Los cambios nuevos aún no se guardan."
+          }
+        }
+      }
+    },
+    "Other group" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otro grupo"
+          }
+        }
+      }
+    },
+    "Other members will keep this group." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los demás miembros conservarán este grupo."
           }
         }
       }
@@ -3555,6 +4266,17 @@
         }
       }
     },
+    "Payment issue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problema de pago"
+          }
+        }
+      }
+    },
     "Pending · %@" : {
       "comment" : "Section heading. The placeholder is the selected store name entered by a user.",
       "extractionState" : "stale",
@@ -3573,6 +4295,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invitación pendiente"
+          }
+        }
+      }
+    },
+    "Pending per store · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendientes por tienda · %lld"
           }
         }
       }
@@ -3597,6 +4330,28 @@
         }
       }
     },
+    "Pending products · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Productos pendientes · %lld"
+          }
+        }
+      }
+    },
+    "Pending products per store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Productos pendientes por tienda"
+          }
+        }
+      }
+    },
     "Pending products: %lld of %lld" : {
       "localizations" : {
         "es" : {
@@ -3607,12 +4362,47 @@
         }
       }
     },
+    "Pending submission" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envío pendiente"
+          }
+        }
+      }
+    },
     "Pending transfer" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Traspaso pendiente"
+          }
+        }
+      }
+    },
+    "Permanently delete this device’s draft?" : {
+      "comment" : "A confirmation dialog for deleting the user's draft.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar definitivamente el borrador de este dispositivo?"
+          }
+        }
+      }
+    },
+    "Plan limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límites del plan"
           }
         }
       }
@@ -3704,6 +4494,28 @@
         }
       }
     },
+    "Premium recovery could not be confirmed. Your purchase is kept. Use Restore purchases to retry." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido confirmar la recuperación de Premium. Tu compra se conserva. Usa Restaurar compras para volver a intentarlo."
+          }
+        }
+      }
+    },
+    "Premium recovery is not available on this device. Your purchase is kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La recuperación de Premium no está disponible en este dispositivo. Tu compra se conserva."
+          }
+        }
+      }
+    },
     "Premium remains active while Apple retries your payment. Check your payment method in subscription settings." : {
       "comment" : "Premium subscription and account-wide free group management.",
       "localizations" : {
@@ -3711,6 +4523,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Premium sigue activo mientras Apple reintenta el cobro. Revisa tu método de pago en los ajustes de suscripciones."
+          }
+        }
+      }
+    },
+    "Premium was restored to this account. Deleted lists and groups have not been recovered." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premium se ha restaurado en esta cuenta. Las listas y los grupos eliminados no se han recuperado."
           }
         }
       }
@@ -3742,12 +4565,35 @@
         }
       }
     },
+    "Preparing the app…" : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparando la app…"
+          }
+        }
+      }
+    },
     "Prevents anyone from using this invitation to join the group." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impide que alguien utilice esta invitación para unirse al grupo."
+          }
+        }
+      }
+    },
+    "Privacy policy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Política de privacidad"
           }
         }
       }
@@ -3792,6 +4638,17 @@
         }
       }
     },
+    "Product removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Producto eliminado"
+          }
+        }
+      }
+    },
     "Products · %lld" : {
       "comment" : "Draft section heading. The placeholder is the number of draft products.",
       "localizations" : {
@@ -3799,6 +4656,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Productos · %lld"
+          }
+        }
+      }
+    },
+    "Products added" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Productos añadidos"
           }
         }
       }
@@ -3844,12 +4712,67 @@
         }
       }
     },
+    "Proposed by" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Propuesta de"
+          }
+        }
+      }
+    },
     "Proposed member ID: %@" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Identificador del miembro propuesto: %@"
+          }
+        }
+      }
+    },
+    "Purchase completed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra completada"
+          }
+        }
+      }
+    },
+    "Purchase confirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra confirmada"
+          }
+        }
+      }
+    },
+    "Purchase not confirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra sin confirmar"
+          }
+        }
+      }
+    },
+    "Purchased" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprados"
           }
         }
       }
@@ -3881,6 +4804,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cantidad (opcional)"
+          }
+        }
+      }
+    },
+    "Quantity changed by another member" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cantidad modificada por otro miembro"
           }
         }
       }
@@ -3953,12 +4887,56 @@
         }
       }
     },
+    "Recover" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recuperar"
+          }
+        }
+      }
+    },
+    "Recover draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recuperar borrador"
+          }
+        }
+      }
+    },
     "Refresh" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actualizar"
+          }
+        }
+      }
+    },
+    "Refresh deletion details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar los detalles de eliminación"
+          }
+        }
+      }
+    },
+    "Refresh list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar lista"
           }
         }
       }
@@ -3973,6 +4951,17 @@
         }
       }
     },
+    "Refresh settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar ajustes"
+          }
+        }
+      }
+    },
     "Refresh stores and capacity" : {
       "localizations" : {
         "es" : {
@@ -3983,12 +4972,36 @@
         }
       }
     },
+    "Refresh summary" : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar resumen"
+          }
+        }
+      }
+    },
     "Refresh the list before reviewing this product." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actualiza la lista antes de revisar este producto."
+          }
+        }
+      }
+    },
+    "Refresh to check the invitation before accepting. Your saved link is kept." : {
+      "comment" : "Group read and invitation recovery feedback; does not imply a pending write.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiza para consultar la invitación antes de aceptarla. Se conserva el enlace guardado."
           }
         }
       }
@@ -4086,12 +5099,34 @@
         }
       }
     },
+    "Remove unsupported characters." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina los caracteres no admitidos."
+          }
+        }
+      }
+    },
     "Remove unsupported control characters from the product details." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elimina los caracteres de control no admitidos de los datos del producto."
+          }
+        }
+      }
+    },
+    "Removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminados"
           }
         }
       }
@@ -4119,6 +5154,50 @@
         }
       }
     },
+    "Resolve the pending submission in Home before archiving or restoring stores." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resuelve el envío pendiente en la pantalla principal antes de archivar o restaurar tiendas."
+          }
+        }
+      }
+    },
+    "Resolve the pending submission in Home before inviting anyone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resuelve el envío pendiente en la pantalla principal antes de invitar a alguien."
+          }
+        }
+      }
+    },
+    "Resolve the pending submission in Home before leaving." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resuelve el envío pendiente en la pantalla principal antes de salir del grupo."
+          }
+        }
+      }
+    },
+    "Resolve the saved deletion request before using another account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resuelve la solicitud de eliminación guardada antes de usar otra cuenta."
+          }
+        }
+      }
+    },
     "Resolve the saved submission before changing groups. It keeps its original destination." : {
       "localizations" : {
         "es" : {
@@ -4135,6 +5214,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restaurar"
+          }
+        }
+      }
+    },
+    "Restore %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Restaurar %@?"
           }
         }
       }
@@ -4200,6 +5290,17 @@
         }
       }
     },
+    "Resume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanudar"
+          }
+        }
+      }
+    },
     "Retries the same submission that is awaiting confirmation." : {
       "localizations" : {
         "es" : {
@@ -4216,6 +5317,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reintentar"
+          }
+        }
+      }
+    },
+    "Retry in %lld s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar en %lld s"
+          }
+        }
+      }
+    },
+    "Retry local cleanup" : {
+      "comment" : "A button that retries the cleanup of a deleted account.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar la limpieza local"
           }
         }
       }
@@ -4237,6 +5362,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reintentar envío"
+          }
+        }
+      }
+    },
+    "Retry verification" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar verificación"
+          }
+        }
+      }
+    },
+    "Review" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar"
+          }
+        }
+      }
+    },
+    "Review changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar cambios"
+          }
+        }
+      }
+    },
+    "Review changes · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar cambios · %lld"
           }
         }
       }
@@ -4294,12 +5463,45 @@
         }
       }
     },
+    "Review proposal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar propuesta"
+          }
+        }
+      }
+    },
     "Review submission" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revisar envío"
+          }
+        }
+      }
+    },
+    "Review submissions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar envíos"
+          }
+        }
+      }
+    },
+    "Review the current draft first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa primero el borrador actual."
           }
         }
       }
@@ -4320,6 +5522,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revisa la cantidad del producto."
+          }
+        }
+      }
+    },
+    "Review up to 50 products at a time. Both lists are kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes revisar hasta 50 productos a la vez. Se conservan ambas listas."
+          }
+        }
+      }
+    },
+    "Review what will be deleted, verify your identity with Apple, then confirm deletion." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa qué se eliminará, verifica tu identidad con Apple y después confirma la eliminación."
           }
         }
       }
@@ -4358,6 +5582,17 @@
         }
       }
     },
+    "Revoke link?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Revocar enlace?"
+          }
+        }
+      }
+    },
     "Revoked" : {
       "localizations" : {
         "es" : {
@@ -4390,6 +5625,17 @@
         }
       }
     },
+    "Save %lld%%" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahorras un %lld %%"
+          }
+        }
+      }
+    },
     "Save product" : {
       "localizations" : {
         "es" : {
@@ -4406,6 +5652,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Texto de compra guardado"
+          }
+        }
+      }
+    },
+    "Search stores…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar tienda…"
           }
         }
       }
@@ -4460,6 +5717,17 @@
         }
       }
     },
+    "Selected products · %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Productos seleccionados · %lld"
+          }
+        }
+      }
+    },
     "Selected: %lld of up to 50" : {
       "comment" : "The placeholder is the number of selected products. 50 is the maximum batch size.",
       "localizations" : {
@@ -4467,6 +5735,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seleccionados: %lld de 50 como máximo"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar"
           }
         }
       }
@@ -4502,12 +5781,34 @@
         }
       }
     },
+    "Setup paused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio en pausa"
+          }
+        }
+      }
+    },
     "Share invitation" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compartir invitación"
+          }
+        }
+      }
+    },
+    "Share link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir enlace"
           }
         }
       }
@@ -4519,6 +5820,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comprar"
+          }
+        }
+      }
+    },
+    "Shopping available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra disponible"
           }
         }
       }
@@ -4593,12 +5905,34 @@
         }
       }
     },
+    "Sidebar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra lateral"
+          }
+        }
+      }
+    },
     "Sign in and refresh to check the group before accepting." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accede y actualiza para consultar el grupo antes de aceptar."
+          }
+        }
+      }
+    },
+    "Sign in to view the invitation." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicia sesión para ver la invitación."
           }
         }
       }
@@ -4644,12 +5978,34 @@
         }
       }
     },
+    "Sign in with the account that started this recovery to finish it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accede con la cuenta que inició esta recuperación para completarla."
+          }
+        }
+      }
+    },
     "Sign out" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cerrar sesión"
+          }
+        }
+      }
+    },
+    "Sign out?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cerrar sesión?"
           }
         }
       }
@@ -4682,6 +6038,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smart List"
+          }
+        }
+      }
+    },
+    "Some older shared content has no reliable author. Its text will also be removed, including text written by other members." : {
+      "comment" : "A description of the data that will be deleted when a user deletes their account.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parte del contenido compartido antiguo no tiene un autor fiable. También se eliminará su texto, incluido el escrito por otros miembros."
           }
         }
       }
@@ -4738,6 +6107,17 @@
         }
       }
     },
+    "Start dictation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar dictado"
+          }
+        }
+      }
+    },
     "Stopping dictation…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4785,12 +6165,45 @@
         }
       }
     },
+    "Store archived. Ask the administrator to restore it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienda archivada. Pide al administrador que la restaure."
+          }
+        }
+      }
+    },
+    "Store archived. Restore it in Settings or choose another." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienda archivada. Restáurala en Ajustes o elige otra."
+          }
+        }
+      }
+    },
     "Store availability changed while loading or could not be verified. Refresh to check it again." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "La disponibilidad de las tiendas ha cambiado durante la carga o no se ha podido comprobar. Actualiza para volver a verificarla."
+          }
+        }
+      }
+    },
+    "Store availability could not be verified." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo verificar la tienda."
           }
         }
       }
@@ -4805,6 +6218,17 @@
         }
       }
     },
+    "Store capacity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capacidad de tiendas"
+          }
+        }
+      }
+    },
     "Store for “%@”" : {
       "comment" : "Store selection label. The placeholder is the store name found in the reviewed draft.",
       "localizations" : {
@@ -4812,6 +6236,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tienda para «%@»"
+          }
+        }
+      }
+    },
+    "Store full. Choose another or finish pending products." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienda llena. Elige otra o resuelve productos pendientes."
           }
         }
       }
@@ -4843,12 +6278,68 @@
         }
       }
     },
+    "Store unavailable. Choose another store." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienda no disponible. Elige otra."
+          }
+        }
+      }
+    },
+    "Stores" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiendas"
+          }
+        }
+      }
+    },
     "Stores and capacity" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tiendas y capacidad"
+          }
+        }
+      }
+    },
+    "Submission unconfirmed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envío sin confirmar"
+          }
+        }
+      }
+    },
+    "Subscribe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suscribirme"
+          }
+        }
+      }
+    },
+    "Subscription" : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suscripción"
           }
         }
       }
@@ -4936,12 +6427,57 @@
         }
       }
     },
+    "Terms of use" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Términos de uso"
+          }
+        }
+      }
+    },
+    "Test data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datos de prueba"
+          }
+        }
+      }
+    },
+    "Test data. Lists and purchases stay separate from the App Store version." : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datos de prueba. Las listas y compras se mantienen separadas de la versión del App Store."
+          }
+        }
+      }
+    },
     "The action is confirmed, but your current access could not be refreshed. Retry the saved request." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "La acción está confirmada, pero no se ha podido actualizar tu acceso actual. Reintenta la solicitud guardada."
+          }
+        }
+      }
+    },
+    "The administrator can archive an empty store." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quien administra el grupo puede archivar una tienda sin pendientes."
           }
         }
       }
@@ -4972,6 +6508,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El miembro elegido debe aceptar en un plazo de 7 días. Sigues siendo administrador hasta que acepte y después permaneces como miembro."
+          }
+        }
+      }
+    },
+    "The deletion result is not confirmed. Check this request before using your account again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El resultado de la eliminación no está confirmado. Comprueba esta solicitud antes de volver a usar tu cuenta."
           }
         }
       }
@@ -5049,6 +6596,17 @@
         }
       }
     },
+    "The group will remain without an administrator. Another member can assume administration." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El grupo quedará sin administrador. Otro miembro podrá asumir la administración."
+          }
+        }
+      }
+    },
     "The invitation cannot be opened until the group connection is configured." : {
       "localizations" : {
         "es" : {
@@ -5089,6 +6647,32 @@
         }
       }
     },
+    "The local draft could not be deleted. Unlock this device and try again." : {
+      "comment" : "Error message when the local draft cannot be deleted.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido eliminar el borrador local. Desbloquea este dispositivo y vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "The local products and text will be removed. Shared lists will not change." : {
+      "comment" : "A description of the consequences of deleting the user's draft.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminarán los productos y el texto locales. Las listas compartidas no cambiarán."
+          }
+        }
+      }
+    },
     "The operation could not be completed. Pending data is kept; try again." : {
       "localizations" : {
         "es" : {
@@ -5105,6 +6689,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La operación se ha confirmado en el grupo."
+          }
+        }
+      }
+    },
+    "The previous administrator deleted their account. Assume administration to add products, stores or invitations." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El administrador anterior eliminó su cuenta. Asume la administración para añadir productos, tiendas o invitaciones."
+          }
+        }
+      }
+    },
+    "The previous administrator deleted their account. Members can read and complete purchases. Assume administration to add products, stores or invitations." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El administrador anterior eliminó su cuenta. Los miembros pueden consultar y confirmar compras. Asume la administración para añadir productos, tiendas o invitaciones."
+          }
+        }
+      }
+    },
+    "The previous deletion preparation has ended. Your account and data are kept. Review the details and verify your identity again to continue." : {
+      "comment" : "Account deletion flow: a server-confirmed cancelled preparation is safely replaced.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La preparación anterior de eliminación ha terminado. Tu cuenta y tus datos se conservan. Revisa los detalles y vuelve a verificar tu identidad para continuar."
           }
         }
       }
@@ -5275,6 +6893,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La propuesta superaría los 50 productos. No se ha añadido ninguno; divide el texto y revisa el borrador."
+          }
+        }
+      }
+    },
+    "The saved deletion request could not be read. Unlock this device and try again. Your data is kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido leer la solicitud de eliminación guardada. Desbloquea este dispositivo y vuelve a intentarlo. Tus datos se conservan."
+          }
+        }
+      }
+    },
+    "The saved deletion result could not be cleared. Unlock this device and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido borrar el resultado de eliminación guardado. Desbloquea este dispositivo y vuelve a intentarlo."
           }
         }
       }
@@ -5462,6 +7102,28 @@
         }
       }
     },
+    "This cannot be undone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta acción es irreversible."
+          }
+        }
+      }
+    },
+    "This cannot be undone. Your account and its data will be deleted. Your Apple subscription will continue until you cancel it with Apple." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta acción no se puede deshacer. Se eliminarán tu cuenta y sus datos. Tu suscripción de Apple continuará hasta que la canceles con Apple."
+          }
+        }
+      }
+    },
     "This device does not support Apple Intelligence." : {
       "localizations" : {
         "es" : {
@@ -5472,12 +7134,63 @@
         }
       }
     },
+    "This draft is stored on this device. Review it before adding its products to another account." : {
+      "comment" : "A description of a button that deletes the user's draft.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este borrador está guardado en este dispositivo. Revísalo antes de añadir sus productos a otra cuenta."
+          }
+        }
+      }
+    },
     "This field contains unsupported control characters." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "El campo contiene caracteres de control que no se admiten."
+          }
+        }
+      }
+    },
+    "This group already has an administrator. Refresh to see its current state." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This group already has an administrator. Refresh to see its current state."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este grupo ya tiene un administrador. Actualiza para consultar su estado actual."
+          }
+        }
+      }
+    },
+    "This group can have up to %lld active stores. Restoring this store uses one place." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este grupo admite hasta %lld tiendas activas. Al restaurarla ocupará una plaza."
+          }
+        }
+      }
+    },
+    "This group has no other members and will be deleted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este grupo no tiene otros miembros y se eliminará."
           }
         }
       }
@@ -5498,6 +7211,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este grupo ha alcanzado su límite de tiendas activas. Archiva una tienda vacía antes de añadir o restaurar otra. Tu borrador se conserva."
+          }
+        }
+      }
+    },
+    "This identity check could not be verified. Refresh the deletion details and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido validar esta verificación de identidad. Pulsa Actualizar resumen y vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "This identity check has expired. Refresh the deletion details and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta verificación de identidad ha caducado. Pulsa Actualizar resumen y vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "This installation couldn’t be verified. Your saved data is safe." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo verificar la instalación. Tus datos siguen guardados."
+          }
+        }
+      }
+    },
+    "This invitation belongs to the other version of the app. Open test invitations in TestFlight and real invitations in the App Store version." : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta invitación pertenece a la otra versión de la app. Abre las invitaciones de prueba en TestFlight y las reales en la versión del App Store."
           }
         }
       }
@@ -5528,6 +7286,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se ha podido guardar este enlace. Vuelve a abrirlo después de desbloquear el dispositivo."
+          }
+        }
+      }
+    },
+    "This only cancels a request that has not been accepted. An accepted deletion will continue." : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se cancela una solicitud que no haya sido aceptada. Si la eliminación ya se aceptó, continuará."
           }
         }
       }
@@ -5563,6 +7333,18 @@
         }
       }
     },
+    "This purchase belongs to a different test or App Store environment. Open the version that started it; your purchase is kept." : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta compra pertenece a otro entorno de pruebas o del App Store. Abre la versión en la que se inició; la compra se conserva."
+          }
+        }
+      }
+    },
     "This purchase belongs to another app account. Sign in with its original account." : {
       "comment" : "Premium subscription and account-wide free group management.",
       "localizations" : {
@@ -5592,6 +7374,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esta petición ya se procesó. Revisa su estado en la app antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "This result was removed after account deletion. Refresh the list; the original operation will not be repeated." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This result was removed after account deletion. Refresh the list; the original operation will not be repeated."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este resultado se ha retirado tras eliminar una cuenta. Actualiza la lista; la operación original no se repetirá."
           }
         }
       }
@@ -5656,6 +7454,19 @@
         }
       }
     },
+    "This subscription recovery needs review. Contact soporte@jesusfranco.dev." : {
+      "comment" : "Message displayed when a subscription recovery needs review.",
+      "extractionState" : "manual",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La recuperación de esta suscripción necesita revisión. Contacta con soporte@jesusfranco.dev."
+          }
+        }
+      }
+    },
     "This text could not be interpreted. Edit the text, dictate again, or add products manually." : {
       "comment" : "Apple Intelligence proposal confirmation or recovery message. Product, quantity and store values keep their original wording.",
       "localizations" : {
@@ -5687,12 +7498,34 @@
         }
       }
     },
+    "To create %@, archive an empty store first. Your product will remain unsaved." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para crear %@, archiva antes una tienda sin pendientes. El producto quedará sin guardar."
+          }
+        }
+      }
+    },
     "To recover the submission, sign in with the same Apple Account that started it." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Para recuperar el envío, accede con la misma cuenta de Apple que lo inició."
+          }
+        }
+      }
+    },
+    "To restore %@, archive an empty store first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para restaurar %@, archiva antes una tienda sin pendientes."
           }
         }
       }
@@ -5765,6 +7598,18 @@
         }
       }
     },
+    "Try again" : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
+          }
+        }
+      }
+    },
     "Type or dictate" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -5772,6 +7617,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escribe o dicta"
+          }
+        }
+      }
+    },
+    "Unable to prepare the app" : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido preparar la app"
+          }
+        }
+      }
+    },
+    "Undo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deshacer"
+          }
+        }
+      }
+    },
+    "Unlink Smart List from your Apple Account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desvincula Smart List de tu cuenta de Apple."
           }
         }
       }
@@ -5796,6 +7675,50 @@
         }
       }
     },
+    "Unsaved changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambios sin guardar"
+          }
+        }
+      }
+    },
+    "Unsaved draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrador sin guardar"
+          }
+        }
+      }
+    },
+    "Up to %lld active stores" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta %lld tiendas activas"
+          }
+        }
+      }
+    },
+    "Up to %lld pending products per store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta %lld productos pendientes por tienda"
+          }
+        }
+      }
+    },
     "Up to 10 stores per group" : {
       "localizations" : {
         "es" : {
@@ -5816,6 +7739,44 @@
         }
       }
     },
+    "Update Smart List to continue using your account." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Smart List to continue using your account."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiza Smart List para seguir usando tu cuenta."
+          }
+        }
+      }
+    },
+    "Updates the selection without buying anything." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiza la selección sin confirmar la compra."
+          }
+        }
+      }
+    },
+    "Updating deletion request…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizando la solicitud de eliminación…"
+          }
+        }
+      }
+    },
     "Use %@ as free group" : {
       "comment" : "Premium subscription and account-wide free group management.",
       "extractionState" : "stale",
@@ -5824,6 +7785,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usar %@ como grupo gratuito"
+          }
+        }
+      }
+    },
+    "Use as new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar como nuevo"
           }
         }
       }
@@ -5845,12 +7817,148 @@
         }
       }
     },
+    "Using %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se usará %@"
+          }
+        }
+      }
+    },
+    "Verification pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificación pendiente"
+          }
+        }
+      }
+    },
+    "Verify your identity" : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica tu identidad"
+          }
+        }
+      }
+    },
+    "Verifying this installation before opening your account and lists." : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando esta instalación antes de abrir tu cuenta y tus listas."
+          }
+        }
+      }
+    },
+    "Version %@ (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %@ (%@)"
+          }
+        }
+      }
+    },
+    "View" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver"
+          }
+        }
+      }
+    },
+    "View details" : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver detalles"
+          }
+        }
+      }
+    },
+    "View only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo consulta"
+          }
+        }
+      }
+    },
+    "View Premium" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver Premium"
+          }
+        }
+      }
+    },
+    "We could not verify this installation. Check your connection and try again. Your saved data is preserved." : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido verificar esta instalación. Comprueba tu conexión y vuelve a intentarlo. Tus datos guardados se conservan."
+          }
+        }
+      }
+    },
+    "We couldn't confirm the submission." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido confirmar el envío."
+          }
+        }
+      }
+    },
     "What quantity would you like?" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Qué cantidad quieres?"
+          }
+        }
+      }
+    },
+    "What will be deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué se eliminará"
           }
         }
       }
@@ -5897,6 +8005,17 @@
         }
       }
     },
+    "Without a group" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin grupo"
+          }
+        }
+      }
+    },
     "Without premium: one group, 3 active stores and 50 pending products per store. Group store and product limits follow the current administrator's plan." : {
       "comment" : "Premium subscription and account-wide free group management.",
       "extractionState" : "stale",
@@ -5909,12 +8028,34 @@
         }
       }
     },
+    "Write" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribir"
+          }
+        }
+      }
+    },
     "You" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tú"
+          }
+        }
+      }
+    },
+    "You · Administrator" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tú · Administrador"
           }
         }
       }
@@ -5939,6 +8080,17 @@
         }
       }
     },
+    "You are the last member. This group and its history will be deleted permanently. Your local draft is kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eres el último miembro. Este grupo y su historial se eliminarán definitivamente. Tu borrador local se conservará."
+          }
+        }
+      }
+    },
     "You can also open an invitation to join another group." : {
       "localizations" : {
         "es" : {
@@ -5956,6 +8108,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "También puedes abrir una invitación para unirte a otro grupo. Cada cuenta pertenece a un solo grupo."
+          }
+        }
+      }
+    },
+    "You can change it every 30 days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes cambiarlo cada 30 días."
           }
         }
       }
@@ -6000,6 +8163,28 @@
         }
       }
     },
+    "You can still view the group and complete purchases." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes seguir consultando el grupo y confirmando compras."
+          }
+        }
+      }
+    },
+    "You can still view the group. Your current plan does not allow purchases in this group." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes seguir consultando el grupo. Tu plan actual no permite confirmar compras en este grupo."
+          }
+        }
+      }
+    },
     "You have already accepted this invitation." : {
       "localizations" : {
         "es" : {
@@ -6016,6 +8201,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todavía no tienes grupos"
+          }
+        }
+      }
+    },
+    "You have not confirmed deletion. Cancel preparation to use your account, or continue reviewing it." : {
+      "comment" : "Account deletion flow: concise action or recovery explanation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No has confirmado la eliminación. Cancela la preparación para usar tu cuenta o sigue revisándola."
           }
         }
       }
@@ -6040,12 +8237,34 @@
         }
       }
     },
+    "Your account data has been deleted. Apple access could not be revoked automatically. Remove Smart List from Sign in with Apple in your Apple account settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los datos de tu cuenta se han eliminado. No se ha podido revocar el acceso de Apple automáticamente. Elimina Smart List de Acceso con Apple en los ajustes de tu cuenta de Apple."
+          }
+        }
+      }
+    },
     "Your account has reached its group limit. Your current groups and draft are kept." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu cuenta ha alcanzado su límite de grupos. Se conservan tus grupos actuales y el borrador."
+          }
+        }
+      }
+    },
+    "Your contributions will be removed from shared lists and history. Data from other members will remain." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminarán tus aportaciones de las listas compartidas y del historial. Los datos de los demás miembros se conservarán."
           }
         }
       }
@@ -6066,6 +8285,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu borrador y la invitación pendiente se conservan durante el acceso."
+          }
+        }
+      }
+    },
+    "Your draft stays in %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu borrador se conserva en %@."
+          }
+        }
+      }
+    },
+    "Your draft stays on this device for your next sign-in." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu borrador se conservará en este dispositivo para cuando vuelvas a iniciar sesión."
+          }
+        }
+      }
+    },
+    "Your draft stays on this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu borrador se conserva en este dispositivo."
           }
         }
       }
@@ -6101,6 +8353,17 @@
         }
       }
     },
+    "Your groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus grupos"
+          }
+        }
+      }
+    },
     "Your groups could not be verified. Refresh to see your free group." : {
       "localizations" : {
         "es" : {
@@ -6111,12 +8374,80 @@
         }
       }
     },
+    "Your groups haven’t been checked yet. Connect and refresh to see your shopping lists." : {
+      "comment" : "Group read and invitation recovery feedback; does not imply a pending write.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no se han comprobado tus grupos. Conéctate y actualiza para ver tus listas de la compra."
+          }
+        }
+      }
+    },
+    "Your limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus límites"
+          }
+        }
+      }
+    },
+    "Your plan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu plan"
+          }
+        }
+      }
+    },
+    "Your previous identity check expired. The details have been refreshed. Verify your identity with Apple again to continue." : {
+      "comment" : "Account deletion flow: a fresh challenge requires Apple verification again after the previous challenge expires.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu verificación de identidad anterior ha caducado. Hemos actualizado los detalles. Vuelve a verificar tu identidad con Apple para continuar."
+          }
+        }
+      }
+    },
     "Your products are saved on this device until you have a group." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tus productos se guardan en este dispositivo hasta que tengas un grupo."
+          }
+        }
+      }
+    },
+    "Your products are saved. You can retry without duplicating them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus productos están guardados. Puedes reintentar el envío sin duplicarlos."
+          }
+        }
+      }
+    },
+    "Your profile, sessions and local draft on this device will be deleted. You will leave every group." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminarán tu perfil, tus sesiones y el borrador local de este dispositivo. Saldrás de todos los grupos."
           }
         }
       }
@@ -6139,6 +8470,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se han podido recuperar los datos guardados. Abre la app y resuelve el problema de almacenamiento antes de añadir productos."
+          }
+        }
+      }
+    },
+    "Your saved data is safe." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus datos siguen guardados."
+          }
+        }
+      }
+    },
+    "Your saved purchase is kept, but its environment could not be verified on this device. Refresh to try again." : {
+      "comment" : "Distribution environment preparation and isolation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu compra guardada se conserva, pero no se ha podido verificar su entorno en este dispositivo. Actualiza para volver a intentarlo."
+          }
+        }
+      }
+    },
+    "Your selection and draft stay in %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu selección y tu borrador se conservan en %@."
+          }
+        }
+      }
+    },
+    "Your selection stays in %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu selección se conserva en %@."
           }
         }
       }

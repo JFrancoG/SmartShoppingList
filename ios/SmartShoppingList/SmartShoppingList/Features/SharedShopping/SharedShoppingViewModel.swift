@@ -26,7 +26,17 @@ enum InvitationPreviewState {
 
 @Observable @MainActor
 final class SharedShoppingViewModel {
-    private struct ReviewOwner: Equatable {
+    let windows = ShoppingWindowCoordinator()
+
+    // Only verified membership changes can restore these transient selections.
+    private struct ShoppingContext {
+        let storeID: UUID?
+        let selections: [UUID: [SharedItem]]
+    }
+
+    private var shoppingContexts: [AccountGroupKey: ShoppingContext] = [:]
+
+    private struct AccountGroupKey: Hashable {
         let userID: UUID
         let groupID: UUID
     }
@@ -37,6 +47,37 @@ final class SharedShoppingViewModel {
         let generation: UUID
     }
 
+    private(set) var recentAddition: ShoppingAddition?
+    var revealItemID: UUID?
+
+    func revealAdded(_ item: SharedItem) async {
+        guard item.groupId == group?.id, let destination = stores.first(where: { $0.id == item.storeId }) else { return }
+        await chooseHomeStore(destination)
+        if items.contains(where: { $0.id == item.id }) { revealItemID = item.id }
+    }
+
+    func finishAddition(_ id: UUID) {
+        if recentAddition?.id == id { notice = nil }
+    }
+    private(set) var closedHomeStore: SharedStore?
+    private(set) var purchaseRejected = false
+    private(set) var departures: [DepartedProduct] = []
+    private var conflictEvidence: [SharedItem] = []
+    private var hasListBaseline = false
+    var highlights: ShoppingHighlights?
+    private(set) var storeChangeSuccess: UUID?
+    var purchaseSuccess: UUID?
+    private(set) var submissionFailureID: UUID?
+    private(set) var retryingPurchase = false
+    private(set) var confirmedAwaitingRefresh = false
+    private(set) var offlineRead = false
+    var refreshingList: Bool { refreshTaskID != nil }
+
+    // Navigation can wait for a read. Never queue a store write across activation.
+    func waitForSettingsRefresh() async {
+        await refreshTask?.value
+    }
+    private(set) var completedStorePurchase = false
     private(set) var storeItemsState = StoreItemsState.notLoaded
     private(set) var session: SharedSession?
     private(set) var groups: [SharedGroup] = []
@@ -58,41 +99,70 @@ final class SharedShoppingViewModel {
     private(set) var storesAreVerified = false
     private(set) var archivedStores: [SharedStore] = []
     private(set) var groupCapacity: SharedGroupCapacity?
+    var visibleStoreManagementGroupID: UUID?
     private(set) var storeManagementState = GroupManagementLoadState.notLoaded
     private(set) var items: [SharedItem] = []
     private(set) var invitations: [SharedInvitation] = []
-    private(set) var shareURL: URL?
+    private(set) var lostGroupID: UUID?
+    var shoppingPermissionChange: Bool?
+    private var invitationLinks: [UUID: URL] = [:]
+    private(set) var sharedInvitationID: UUID?
+    private(set) var shareURL: URL? {
+        didSet { if shareURL == nil { sharedInvitationID = nil } }
+    }
     private(set) var administration: SharedGroupAdministration?
     private(set) var groupMembers: [SharedGroupMember] = []
     private(set) var groupManagementState = GroupManagementLoadState.notLoaded
     var selectedSuccessorID: UUID?
+    private(set) var requiresClientUpdate = false
     private(set) var hasLoaded = false
     private var isPerformingAction = false
     private var isProcessingShoppingIntent = false
     private(set) var draftIntentNavigationID: UUID?
     private(set) var sessionIsVerified = false
+    private var noticeHandledBySubmission = false
+
+    var alertNotice: ShoppingNotice? {
+        noticeHandledBySubmission && pendingAddition != nil ? nil : presentedNotice
+    }
+
     private(set) var notice: LocalizedStringResource? {
         didSet {
+            noticeHandledBySubmission = false
             noticeStoreDestination = nil
+            recentAddition = nil
         }
     }
     private var noticeStoreDestination: ShoppingNotice.StoreDestination?
     private(set) var challenge: SharedChallenge?
     private(set) var appleLoginPreparationError: LocalizedStringResource?
+    private(set) var appleLoginFailure: LocalizedStringResource?
     private var applePreparationID: UUID?
     private var isAuthorizingWithApple = false
     private(set) var reviewedItems: [PreparedDraftItem] = []
-    private var reviewOwner: ReviewOwner?
+    private var reviewOwner: AccountGroupKey?
     var storeChoices: [DraftStoreChoice] = []
     var selectedStoreID: UUID? {
         didSet {
             guard oldValue != selectedStoreID else { return }
+            closedHomeStore = nil
+            departures = []
+            purchaseRejected = false
+            conflictEvidence = []
+            hasListBaseline = false
+            highlights = nil
+            purchaseSuccess = nil
+            confirmedAwaitingRefresh = false
+            completedStorePurchase = false
             items = []
             loadedStoreID = nil
             storeItemsState = .notLoaded
         }
     }
     private(set) var editingItem: SharedItem?
+    private var resolvedEditVersion: Int?
+    private var resolvedEditFields: [DraftField] = []
+    private var newProductAfterDismissal: ShoppingDraftItem?
     var editName = ""
     var editQuantity = ""
     var editStoreID: UUID?
@@ -142,19 +212,19 @@ final class SharedShoppingViewModel {
     @ObservationIgnored private let credentials: any SharedCredentialStoring
     @ObservationIgnored private var appleState: String?
     @ObservationIgnored private let appleLoginDate: @MainActor () -> Date
-    @ObservationIgnored private var storageFailed = false
+    private(set) var storageFailed = false
     private var isClearingDeletedAccount = false
     private var remotelyDeletedUserID: UUID?
     @ObservationIgnored private var hasRestoredLocalState = false
     @ObservationIgnored private var localStateLoadTask: Task<Void, Never>?
     @ObservationIgnored private var initialLoadTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
-    @ObservationIgnored private var refreshTaskID: UUID?
+    private var refreshTaskID: UUID?
     @ObservationIgnored private var refreshIncludesPremium = false
     @ObservationIgnored private var refreshReportsVerificationErrors = false
     @ObservationIgnored private var activationRefreshPending = false
     @ObservationIgnored private var reviewSnapshot: ShoppingDraftSnapshot?
-    @ObservationIgnored private var retryNotBefore: Date?
+    private(set) var retryNotBefore: Date?
 
     init(
         api: (any SharedShoppingAPI)?,
@@ -244,13 +314,32 @@ final class SharedShoppingViewModel {
     }
     var hasRestrictedGroup: Bool { groupsAreVerified && group?.capabilities?.canUseShopping == false }
 
+    var recoverableDrafts: [DraftSource] { group == nil ? [] : savedDraftSources }
+
+    var savedDraftSources: [DraftSource] {
+        guard sessionIsVerified, groupsAreVerified, let session,
+              draft.scope == DraftScope(user: session.user.id, group: group?.id) else { return [] }
+        return draft.availableDrafts.filter { source in
+            source.id == .device || (source.id.user == session.user.id && !groups.contains { $0.id == source.id.group })
+        }
+    }
+
     var draftIsLocked: Bool {
-        !hasLoaded || pendingOperation != nil || isBusy || isReviewPresented || draft.isReceivingIntent
+        !hasLoaded || draft.recovering || pendingOperation != nil || isBusy || isReviewPresented || draft.isReceivingIntent
     }
     var isAdministrator: Bool {
         sessionIsVerified && groupsAreVerified && group?.administratorUserId == session?.user.id
             && group?.administratorUserId != nil
     }
+    // Keep only the row's place during revalidation. Never use this for authorization.
+    private var refreshingInvitationContext: GroupContext?
+
+    var showsInvitationRow: Bool {
+        if canManageInvitations { return true }
+        guard let refreshingInvitationContext, administration == nil, sessionIsVerified else { return false }
+        return refreshingInvitationContext == groupContext
+    }
+
     var canManageInvitations: Bool {
         sessionIsVerified && groupsAreVerified && administration?.group.id == group?.id
             && administration?.capabilities.canManageInvitations == true
@@ -269,7 +358,7 @@ final class SharedShoppingViewModel {
     }
 
     var canSelectGroup: Bool {
-        hasLoaded && sessionIsVerified && groupsAreVerified && !storageFailed && !accountDeletion.blocksAccountUse
+        hasLoaded && !draft.recovering && sessionIsVerified && groupsAreVerified && !storageFailed && !accountDeletion.blocksAccountUse
             && !isPerformingAction && !isProcessingShoppingIntent && !isClearingInvitation && pendingOperation == nil
             && !isReviewPresentationActive && !isItemEditorPresentationActive && !isInvitationsPresentationActive
             && !draft.isEditorPresentationActive && !draft.isReceivingIntent && draft.activity == .idle
@@ -360,7 +449,8 @@ final class SharedShoppingViewModel {
         accountDeletion.refreshIdentityValidity()
         guard !storageFailed else { return }
         // A failed initial read waits for recovery instead of immediately repeating the same offline request.
-        guard wasLoaded || sessionIsVerified else { return }
+        // The cold load already read the session. A second pass is only needed for Premium reconciliation.
+        guard wasLoaded || (sessionIsVerified && subscriptionStore != nil) else { return }
         guard refreshTask != nil || !isBusy else {
             activationRefreshPending = true
             return
@@ -394,6 +484,7 @@ final class SharedShoppingViewModel {
         }
         guard hasLoaded, !isBusy, !storageFailed, let originalSession = session else { return }
         let identifier = UUID()
+        refreshingInvitationContext = canManageInvitations ? groupContext : nil
         refreshTaskID = identifier
         refreshIncludesPremium = includingPremium
         refreshReportsVerificationErrors = reportsVerificationErrors
@@ -402,6 +493,7 @@ final class SharedShoppingViewModel {
             defer {
                 if self.refreshTaskID == identifier {
                     self.refreshTask = nil
+                    self.refreshingInvitationContext = nil
                     self.refreshTaskID = nil
                     self.refreshIncludesPremium = false
                     self.refreshReportsVerificationErrors = false
@@ -422,7 +514,12 @@ final class SharedShoppingViewModel {
                     guard self.isCurrentSubscriptionSession(current) else { return }
                 }
                 guard !Task.isCancelled else { return }
-                await self.refreshSessionAndLists()
+                let refreshed = await self.refreshSessionAndLists()
+                if refreshed, let visibleID = self.visibleStoreManagementGroupID,
+                   self.group?.id == visibleID, !Task.isCancelled {
+                    // Session refresh invalidates store permissions. Revalidate without replaying a write.
+                    await self.refreshStoreManagement()
+                }
                 // Explicit recovery of a persisted purchase is a mutation; ordinary read failures remain inline.
                 if self.refreshReportsVerificationErrors, recoveredVerification,
                    self.isCurrentSubscriptionSession(originalSession),
@@ -585,9 +682,20 @@ final class SharedShoppingViewModel {
                 await resumeDeferredActivationRefresh()
                 return
             }
+            if let previous = group, purchaseSelectionOwner == current.user.id {
+                let key = AccountGroupKey(userID: current.user.id, groupID: previous.id)
+                shoppingContexts[key] = ShoppingContext(storeID: selectedStoreID, selections: purchaseSelections)
+            }
             clearGroupPresentation()
             invitationPreviewState = .notLoaded
             session = current
+            await draft.activate(user: current.user.id, group: id, name: group?.name)
+            restorePurchaseSelection()
+            let destination = AccountGroupKey(userID: current.user.id, groupID: id)
+            if let saved = shoppingContexts.removeValue(forKey: destination) {
+                selectedStoreID = saved.storeID
+                purchaseSelections = saved.selections
+            }
             notice = nil
         } catch {
             notice = SharedErrorMessage.message(for: error)
@@ -671,14 +779,15 @@ final class SharedShoppingViewModel {
             return
         }
         let task = Task {
-            await draft.load()
             await accountDeletion.restore()
             do {
                 pendingOperation = try await credentials.loadOperation()
                 pendingInvitation = try await credentials.loadInvitation()
                 session = try await credentials.loadSession()
+                await draft.activate(user: session?.user.id, group: session?.activeGroupID)
                 remotelyDeletedUserID = try await (credentials as? any SharedDeletedAccountCleanupStoring)?.loadDeletedAccountUserID()
             } catch {
+                await draft.activate(user: nil, group: nil)
                 storageFailed = true
                 notice = "Your saved access could not be restored. Unlock the device and reopen the app; your data is kept without overwriting it."
             }
@@ -704,7 +813,7 @@ final class SharedShoppingViewModel {
             throw DraftIntentError.busy
         }
         let added = try await draft.addItemFromIntent(item)
-        draftIntentNavigationID = UUID()
+        if added { draftIntentNavigationID = item.id }
         return added
     }
 
@@ -737,6 +846,7 @@ final class SharedShoppingViewModel {
               !isInvitationsPresented, !isInvitationsPresentationActive else {
             throw DraftIntentError.busy
         }
+        let origin = draft.submissionOrigin
         let isNewRequest = try await draft.addItemFromIntent(item)
         try Task.checkCancellation()
         guard isNewRequest else { return .alreadyProcessed }
@@ -780,7 +890,7 @@ final class SharedShoppingViewModel {
             userID: session.user.id,
             groupID: group.id,
             request: AddItemsRequest(operationId: item.id, items: [entry]),
-            sourceDraft: ShoppingDraftSnapshot(items: [savedItem])
+            sourceDraft: ShoppingDraftSnapshot(items: [savedItem], origin: origin)
         )
         try Task.checkCancellation()
         do {
@@ -850,7 +960,7 @@ final class SharedShoppingViewModel {
         } catch {
             guard !Task.isCancelled, !(error is CancellationError),
                   applePreparationID == preparationID, shouldMaintainAppleLogin else { return }
-            if case SharedAPIError.server(_, "rate_limited", _, _) = error {
+            if case SharedAPIError.server(_, "rate_limited", _, _, _) = error {
                 appleLoginPreparationError = SharedErrorMessage.message(for: error)
             } else {
                 appleLoginPreparationError = "Could not start Sign in with Apple. Please try again."
@@ -876,6 +986,7 @@ final class SharedShoppingViewModel {
     }
 
     func configureAppleRequest(_ request: ASAuthorizationAppleIDRequest) {
+        appleLoginFailure = nil
         guard canRequestAppleLogin, let challenge, let appleState else {
             request.state = UUID().uuidString
             notice = "This sign-in attempt has expired. Try signing in again."
@@ -896,7 +1007,7 @@ final class SharedShoppingViewModel {
                   let token = String(data: tokenData, encoding: .utf8),
                   let code = String(data: codeData, encoding: .utf8) else {
                 resetAppleAttempt()
-                notice = "Apple did not return the required credentials. Start signing in again."
+                appleLoginFailure = "Apple did not return the required credentials. Start signing in again."
                 Task {
                     await finishAction()
                 }
@@ -912,9 +1023,11 @@ final class SharedShoppingViewModel {
                     displayName: name
                 )
             }
-        case .failure:
+        case .failure(let error):
             resetAppleAttempt()
-            notice = "Sign in with Apple was not completed. Your draft and invitation are kept."
+            if (error as? ASAuthorizationError)?.code != .canceled {
+                appleLoginFailure = "Sign in with Apple was not completed. Your draft and invitation are kept."
+            }
             Task {
                 await finishAction()
             }
@@ -929,7 +1042,7 @@ final class SharedShoppingViewModel {
     ) async {
         guard let challenge, let appleState, returnedState == appleState, let api else {
             resetAppleAttempt()
-            notice = "This sign-in attempt could not be verified. Start again."
+            appleLoginFailure = "This sign-in attempt could not be verified. Start again."
             await finishAction()
             return
         }
@@ -948,13 +1061,15 @@ final class SharedShoppingViewModel {
                 )
                 let result = try await api.loginWithApple(request)
                 try await credentials.saveSession(result)
+                appleLoginFailure = nil
                 session = result
+                await draft.activate(user: result.user.id, group: result.activeGroupID)
                 sessionIsVerified = true
                 notice = nil
                 await refreshSessionAndLists()
                 activationRefreshPending = isCurrentSubscriptionSession(result)
             } catch {
-                notice = SharedErrorMessage.message(for: error)
+                appleLoginFailure = SharedErrorMessage.message(for: error)
             }
         }
     }
@@ -1029,11 +1144,15 @@ final class SharedShoppingViewModel {
     }
 
     /// The visible editable summary is the confirmation surface for this explicit Add action.
-    func addDraftItems() async {
+    func addDraftItems(only ids: Set<UUID>? = nil) async {
         guard canAddSharedContent, group != nil else { return }
-        draft.reviewDraft()
-        guard draft.preparedItems != nil else { return }
-        let snapshot = ShoppingDraftSnapshot(text: draft.text, items: draft.items)
+        let rows = draft.items.filter { ids?.contains($0.id) ?? true }
+        guard !draft.recovering, !draft.storageBlocked, !rows.isEmpty else { return }
+        if ids == nil {
+            draft.reviewDraft()
+            guard draft.preparedItems != nil else { return }
+        }
+        let snapshot = ShoppingDraftSnapshot(text: draft.text, items: rows)
         await prepareInlineSubmission(snapshot)
         if canConfirmReview {
             await confirmReviewedBatch()
@@ -1042,7 +1161,7 @@ final class SharedShoppingViewModel {
 
     /// Only the manually entered row joins this operation; unrelated draft rows keep their own intent.
     func addManualItem() async {
-        guard canAddSharedContent, group != nil, let item = draft.saveEditor(closeEditor: false) else { return }
+        guard canAddSharedContent, !draft.storageBlocked, !draft.recovering, group != nil, let item = draft.saveEditor(closeEditor: false) else { return }
         await prepareInlineSubmission(ShoppingDraftSnapshot(items: [item]))
         if canConfirmReview {
             await confirmReviewedBatch()
@@ -1112,7 +1231,7 @@ final class SharedShoppingViewModel {
                 stores = fetchedStores
                 reviewedItems = prepared
                 reviewSnapshot = snapshot
-                reviewOwner = ReviewOwner(userID: session.user.id, groupID: group.id)
+                reviewOwner = AccountGroupKey(userID: session.user.id, groupID: group.id)
                 var seen = Set<String>()
                 storeChoices = prepared.compactMap { item in
                     guard seen.insert(item.store).inserted else { return nil }
@@ -1150,7 +1269,7 @@ final class SharedShoppingViewModel {
     }
 
     /// Match the backend's case-folded exact names, preserving accents and punctuation.
-    private static func storeNameKey(_ name: String) -> String? {
+    static func storeNameKey(_ name: String) -> String? {
         ShoppingDraftRules.normalized(name)?.folding(options: [.caseInsensitive], locale: Locale(identifier: "und"))
     }
 
@@ -1163,7 +1282,7 @@ final class SharedShoppingViewModel {
                 stores = try await api.stores(groupID: group.id, token: session.accessToken)
                 reviewedItems = prepared
                 reviewSnapshot = ShoppingDraftSnapshot(text: draft.text, items: draft.items)
-                reviewOwner = ReviewOwner(userID: session.user.id, groupID: group.id)
+                reviewOwner = AccountGroupKey(userID: session.user.id, groupID: group.id)
                 var seen = Set<String>()
                 storeChoices = prepared.compactMap { item in
                     seen.insert(item.store).inserted ? DraftStoreChoice(id: item.store) : nil
@@ -1193,11 +1312,13 @@ final class SharedShoppingViewModel {
                     }
                     return SharedNewItem(name: item.name, quantity: item.quantity, store: reference)
                 }
+                var source = reviewSnapshot
+                source.origin = draft.submissionOrigin
                 let operation = PendingSharedOperation.addItems(
                     userID: session.user.id,
                     groupID: group.id,
                     request: AddItemsRequest(operationId: UUID(), items: entries),
-                    sourceDraft: reviewSnapshot
+                    sourceDraft: source
                 )
                 try await credentials.saveOperation(operation)
                 pendingOperation = operation
@@ -1210,12 +1331,49 @@ final class SharedShoppingViewModel {
         }
     }
 
+    var delivery: DraftDelivery? {
+        guard case .addItems(let user, let destination, _, let source) = pendingOperation,
+              user == session?.user.id, group?.id == destination else { return nil }
+        return source.delivery
+    }
+
+    func reviewDelivery(confirm: Bool) async {
+        guard canRetryOperation, !confirm || canUseShopping, var plan = delivery, plan.needsApproval,
+              let session, let group, let part = plan.remaining.first else { return }
+        await performAction {
+            do {
+                if confirm {
+                    plan.needsApproval = false
+                    try await savePart(part, plan: plan, user: session.user.id, group: group.id)
+                    await performPendingOperation()
+                } else {
+                    try await credentials.saveOperation(nil)
+                    pendingOperation = nil
+                }
+            } catch { notice = SharedErrorMessage.message(for: error) }
+        }
+    }
+
+    private func savePart(_ part: DraftDelivery.Part, plan: DraftDelivery, user: UUID, group: UUID) async throws {
+        let operation = PendingSharedOperation.addItems(
+            userID: user, groupID: group, request: part.request,
+            sourceDraft: ShoppingDraftSnapshot(items: part.rows, delivery: plan, origin: plan.origin)
+        )
+        try await credentials.saveOperation(operation)
+        pendingOperation = operation
+    }
+
     func retryPendingOperation() async {
         guard canRetryOperation else { return }
+        if case .addItems(_, _, _, let source) = pendingOperation, source.delivery != nil {
+            guard delivery?.needsApproval == false else { return }
+        }
         if let retryNotBefore, Date() < retryNotBefore {
             notice = "The service has asked you to wait before retrying. The original submission is kept."
             return
         }
+        retryingPurchase = hasPendingPurchase
+        defer { retryingPurchase = false }
         await performAction {
             await performPendingOperation()
         }
@@ -1227,6 +1385,7 @@ final class SharedShoppingViewModel {
             return false
         }
         let submissionStores = stores
+        var added: [SharedItem] = []
         var additionNotice: LocalizedStringResource?
         var additionDestination: ShoppingNotice.StoreDestination?
         do {
@@ -1250,7 +1409,23 @@ final class SharedShoppingViewModel {
                     return false
                 }
             case .addItems(_, let groupID, let request, let sourceDraft):
-                let addedItems = try await api.addItems(request, groupID: groupID, token: session.accessToken)
+                var plan = sourceDraft.delivery
+                let addedItems: [SharedItem]
+                if let plan {
+                    guard !plan.needsApproval, plan.remaining.first?.request == request,
+                          plan.remaining.first?.rows == sourceDraft.items, groupID == group?.id else { return false }
+                }
+                if let receipt = plan?.receipt {
+                    addedItems = receipt
+                } else {
+                    addedItems = try await api.addItems(request, groupID: groupID, token: session.accessToken)
+                    if var checkpoint = plan, let part = checkpoint.remaining.first {
+                        checkpoint.receipt = addedItems
+                        try await savePart(part, plan: checkpoint, user: session.user.id, group: groupID)
+                        plan = checkpoint
+                    }
+                }
+                added = addedItems
                 let storeIDs = Set(addedItems.map(\.storeId))
                 if storeIDs.count == 1, let storeID = storeIDs.first {
                     additionDestination = ShoppingNotice.StoreDestination(
@@ -1263,23 +1438,40 @@ final class SharedShoppingViewModel {
                 additionNotice = SharedAdditionMessage.confirmed(
                     request: request, sourceDraft: sourceDraft, stores: submissionStores
                 )
-                guard await draft.consumeConfirmedItems(sourceDraft.items) else {
+                // Pending envelopes from v1 were written before group files existed.
+                let origin = sourceDraft.origin ?? DraftScope.device
+                guard origin.user == session.user.id || origin == .device,
+                      await draft.consumeConfirmedItems(sourceDraft.items, from: origin) else {
                     notice = "The server confirmed the batch, but the result still needs to be saved on this device. Retry to complete the same submission."
                     return false
+                }
+                if var plan {
+                    plan.confirmed += 1
+                    plan.remaining.removeFirst()
+                    plan.receipt = nil
+                    if let next = plan.remaining.first {
+                        try await savePart(next, plan: plan, user: session.user.id, group: groupID)
+                        return await performPendingOperation()
+                    }
+                    additionNotice = "All submissions confirmed."
                 }
             }
             try await credentials.saveOperation(nil)
             if case .purchase(_, _, let request, _) = operation {
-                purchaseSelections[request.storeId] = nil
                 let purchasedIDs = Set(request.items.map(\.id))
+                purchaseSelections[request.storeId]?.removeAll { purchasedIDs.contains($0.id) }
+                if purchaseSelections[request.storeId]?.isEmpty == true { purchaseSelections[request.storeId] = nil }
                 items.removeAll { purchasedIDs.contains($0.id) }
                 loadedStoreID = nil
             }
             if case .changeItem(_, let original, _) = operation {
+                purchaseSelections[original.storeId]?.removeAll { $0.id == original.id }
                 items.removeAll { $0.id == original.id }
                 loadedStoreID = nil
-                editingItem = nil
-                isItemEditorPresented = false
+                if editingItem?.id == original.id {
+                    editingItem = nil
+                    isItemEditorPresented = false
+                }
             }
             pendingOperation = nil
             reviewSnapshot = nil
@@ -1287,10 +1479,13 @@ final class SharedShoppingViewModel {
             storeChoices = []
             retryNotBefore = nil
             let refreshed = await refreshSessionAndLists()
-            if case .purchase = operation {
+            if case .purchase(_, _, let purchase, _) = operation {
                 if refreshed {
+                    if loadedStoreID == purchase.storeId { purchaseSuccess = UUID() }
+                    completedStorePurchase = loadedStoreID == purchase.storeId && storeItemsState == .loaded && items.isEmpty
                     notice = nil
                 } else {
+                    confirmedAwaitingRefresh = true
                     notice = "The purchase is confirmed, but the list could not be refreshed. Refresh before continuing."
                 }
             } else if case .changeItem = operation {
@@ -1299,6 +1494,9 @@ final class SharedShoppingViewModel {
                 }
             } else if let additionNotice {
                 notice = additionNotice
+                if refreshed, !added.isEmpty, added.allSatisfy({ $0.groupId == group?.id }) {
+                    recentAddition = ShoppingAddition(rows: added, notice: additionNotice)
+                }
                 if refreshed, let destination = additionDestination,
                    destination.userID == self.session?.user.id, destination.groupID == group?.id,
                    stores.contains(where: { $0.id == destination.storeID && $0.groupId == destination.groupID }) {
@@ -1309,9 +1507,19 @@ final class SharedShoppingViewModel {
             }
             return true
         } catch let error as SharedAPIError {
-            if case .server(let status, let code, _, let retryAfter) = error {
+            if case .server(let status, let code, _, let retryAfter, let conflicts) = error {
                 if let retryAfter {
                     retryNotBefore = Date().addingTimeInterval(Double(max(0, retryAfter)))
+                }
+                if status == 413, !error.isUncertain,
+                   case .addItems(let user, let destination, let request, let source) = operation,
+                   source.delivery == nil, let plan = DraftDelivery(request: request, rows: source.items, origin: source.origin),
+                   let first = plan.remaining.first {
+                    do {
+                        try await savePart(first, plan: plan, user: user, group: destination)
+                        notice = nil
+                    } catch { notice = SharedErrorMessage.message(for: error) }
+                    return false
                 }
                 // Authentication failure keeps the exact envelope for the original account.
                 if [400, 403, 404, 409, 410, 413].contains(status), !error.isUncertain {
@@ -1328,9 +1536,13 @@ final class SharedShoppingViewModel {
                             await refreshSessionAndLists()
                         }
                         if case .purchase = operation {
-                            let previousSelection = purchaseSelection
+                            if code == "item_conflict" {
+                                conflictEvidence = conflicts
+                                purchaseRejected = true
+                            }
                             let refreshed = await refreshSessionAndLists()
-                            if code == "item_conflict", refreshed, previousSelection != purchaseSelection, notice != nil {
+                            if refreshed, purchaseRejected, !purchaseRevisions.isEmpty || !departures.isEmpty {
+                                notice = nil
                                 return false
                             }
                         }
@@ -1342,12 +1554,10 @@ final class SharedShoppingViewModel {
                                 ].contains(code)
                             }
                             let refreshed = await refreshSessionAndLists()
-                            if code == "item_conflict", request.replacement != nil, refreshed,
-                               storeItemsState == .loaded, loadedStoreID == original.storeId, latestEditingItem == nil {
-                                editingItem = nil
-                                editNeedsReview = false
-                                isItemEditorPresented = false
-                                notice = "This product is no longer pending in this store. Your changes were not saved."
+                            if request.replacement != nil, isItemEditorPresented, refreshed,
+                               storeItemsState == .loaded, loadedStoreID == original.storeId,
+                               code == "item_conflict" || editStoreIssue != nil {
+                                notice = nil
                                 return false
                             }
                         }
@@ -1358,6 +1568,10 @@ final class SharedShoppingViewModel {
                 }
             }
             await handle(error)
+            if error.isUncertain && (pendingAddition != nil || hasPendingPurchase) {
+                submissionFailureID = UUID()
+                noticeHandledBySubmission = pendingAddition != nil
+            }
         } catch {
             // Cancellation and local storage failures cannot establish whether the server committed.
             notice = SharedErrorMessage.message(for: error)
@@ -1411,12 +1625,12 @@ final class SharedShoppingViewModel {
     }
 
     func canChangeStoreState(_ store: SharedStore, action: SharedStoreAction) -> Bool {
-        guard canMutate, storeManagementState == .loaded, store.groupId == group?.id else { return false }
+        guard canMutate, isAdministrator, storeManagementState == .loaded, store.groupId == group?.id else { return false }
         switch action {
         case .archive:
-            return stores.contains(store) && store.capabilities?.canArchive == true
+            return store.pendingItemCount == 0 && stores.contains(store) && store.capabilities?.canArchive == true
         case .restore:
-            return canUseShopping && archivedStores.contains(store) && store.capabilities?.canRestore == true
+            return canUseShopping && groupCapacity?.canCreateStore == true && archivedStores.contains(store) && store.capabilities?.canRestore == true
         }
     }
 
@@ -1562,11 +1776,12 @@ final class SharedShoppingViewModel {
             try await credentials.saveOperation(nil)
             pendingOperation = nil
             retryNotBefore = nil
-            notice = "The store action is confirmed. Current stores and capacity have been refreshed."
+            notice = nil
+            storeChangeSuccess = request.operationId
             return true
         } catch let error as SharedAPIError {
             storeManagementState = .failed
-            if !confirmed, case .server(let status, _, _, let retryAfter) = error {
+            if !confirmed, case .server(let status, _, _, let retryAfter, _) = error {
                 if let retryAfter {
                     retryNotBefore = Date().addingTimeInterval(Double(max(0, retryAfter)))
                 }
@@ -1654,6 +1869,7 @@ final class SharedShoppingViewModel {
     private func refreshSelectedStore() async {
         guard !isBusy, sessionIsVerified, groupsAreVerified, let api, let session,
               let group, let storeID = selectedStoreID, let context = groupContext else { return }
+        completedStorePurchase = false
         let loadID = UUID()
         groupLoadID = loadID
         defer {
@@ -1661,7 +1877,6 @@ final class SharedShoppingViewModel {
                 groupLoadID = nil
             }
         }
-        items = []
         loadedStoreID = nil
         storeItemsState = .loading
         do {
@@ -1683,11 +1898,26 @@ final class SharedShoppingViewModel {
         }
     }
 
+    func acknowledgeLostGroup() { lostGroupID = nil }
+
+    func shareableLink(for invitation: SharedInvitation, at date: Date) -> URL? {
+        guard canManageInvitations, invitation.groupId == group?.id, invitation.isActive(at: date),
+              invitations.contains(invitation) else { return nil }
+        return invitationLinks[invitation.id]
+    }
+
+    private func reconcileLinks() {
+        let active = Set(invitations.filter { $0.isActive(at: .now) }.map(\.id))
+        invitationLinks = invitationLinks.filter { active.contains($0.key) }
+        if let sharedInvitationID, !active.contains(sharedInvitationID) { shareURL = nil }
+    }
+
     func openInvitations() async {
         guard canMutate, canManageInvitations, let api, let session, let group else { return }
         await performAction {
             do {
                 invitations = try await api.invitations(groupID: group.id, token: session.accessToken)
+                reconcileLinks()
                 isInvitationsPresented = true
             } catch {
                 await handle(error)
@@ -1698,11 +1928,15 @@ final class SharedShoppingViewModel {
     func createInvitation() async {
         guard canAddSharedContent, canManageInvitations, let api, let session, let group else { return }
         await performAction {
-            shareURL = nil
             do {
                 let result = try await api.createInvitation(groupID: group.id, token: session.accessToken)
+                guard result.invitation.groupId == group.id else { throw SharedAPIError.invalidResponse }
+                invitations.removeAll { $0.id == result.invitation.id }
+                invitations.insert(result.invitation, at: 0)
+                invitationLinks[result.invitation.id] = result.url
+                sharedInvitationID = result.invitation.id
                 shareURL = result.url
-                invitations = try await api.invitations(groupID: group.id, token: session.accessToken)
+                notice = nil
             } catch {
                 await handle(error)
             }
@@ -1710,7 +1944,8 @@ final class SharedShoppingViewModel {
     }
 
     func revokeInvitation(_ invitation: SharedInvitation) async {
-        guard canMutate, canManageInvitations, let api, let session, let group else { return }
+        guard canMutate, canManageInvitations, let api, let session, let group,
+              invitation.groupId == group.id, invitations.contains(invitation), invitation.isActive(at: .now) else { return }
         await performAction {
             do {
                 try await api.revokeInvitation(
@@ -1718,8 +1953,11 @@ final class SharedShoppingViewModel {
                     invitationID: invitation.id,
                     token: session.accessToken
                 )
-                shareURL = nil
+                invitationLinks[invitation.id] = nil
+                if sharedInvitationID == invitation.id { shareURL = nil }
+                invitations.removeAll { $0.id == invitation.id }
                 invitations = try await api.invitations(groupID: group.id, token: session.accessToken)
+                reconcileLinks()
             } catch {
                 await handle(error)
             }
@@ -1793,6 +2031,7 @@ final class SharedShoppingViewModel {
         activationRefreshPending = false
         resetAppleAttempt()
         clearSessionPresentation()
+        await draft.activate(user: nil, group: nil)
         pendingOperation = nil
         pendingInvitation = nil
         do {
@@ -1812,6 +2051,7 @@ final class SharedShoppingViewModel {
                let recovery = try await recoveryCredentials.loadSubscriptionRecovery(), recovery.userID == userID {
                 try await recoveryCredentials.saveSubscriptionRecovery(nil)
             }
+            try await draft.deleteDrafts(for: userID)
             if includesDeviceDraft {
                 try await draft.clearForConfirmedAccountDeletion()
             }
@@ -1854,6 +2094,7 @@ final class SharedShoppingViewModel {
                 try await api.logout(token: session.accessToken)
                 try await credentials.saveSession(nil)
                 clearSessionPresentation()
+                await draft.activate(user: nil, group: nil)
             } catch {
                 notice = "Sign-out could not be confirmed. Your access is kept so you can retry."
             }
@@ -1862,6 +2103,17 @@ final class SharedShoppingViewModel {
 
     var presentedNotice: ShoppingNotice? {
         notice.map { ShoppingNotice(source: .group, message: $0, storeDestination: noticeStoreDestination) }
+    }
+
+    func setDraftVisible(_ visible: Bool, in window: UUID) {
+        if let active = windows.draftActivity(in: window, visible: visible) {
+            draft.setActive(active)
+        }
+    }
+
+    var hasSharedSheet: Bool {
+        isReviewPresentationActive || isItemEditorPresentationActive || draft.isEditorPresentationActive
+            || isInvitationsPresentationActive
     }
 
     var canPresentRootNotice: Bool {
@@ -1901,10 +2153,12 @@ final class SharedShoppingViewModel {
     @discardableResult
     private func refreshSessionAndLists(preferredGroupID: UUID? = nil) async -> Bool {
         guard let api, var current = session else { return false }
+        completedStorePurchase = false
         let accountID = current.user.id
         let accessToken = current.accessToken
         let generation = groupGeneration
         let previousGroupID = group?.id
+        let previousAccess = group?.capabilities?.canUseShopping
         let requestedStoreID = selectedStoreID
         groupsAreVerified = false
         administration = nil
@@ -1932,16 +2186,41 @@ final class SharedShoppingViewModel {
             try await credentials.saveSession(current)
             guard session?.user.id == accountID, session?.accessToken == accessToken else { return false }
             let nextGroupID = memberships.first { $0.id == current.activeGroupID }?.id
+            if let previous = group, nextGroupID != previousGroupID,
+               memberships.contains(where: { $0.id == previous.id }), purchaseSelectionOwner == accountID {
+                let key = AccountGroupKey(userID: accountID, groupID: previous.id)
+                shoppingContexts[key] = ShoppingContext(storeID: selectedStoreID, selections: purchaseSelections)
+            }
             if nextGroupID != previousGroupID {
                 clearGroupPresentation()
             }
             session = current
             groups = memberships
+            await draft.activate(user: current.user.id, group: nextGroupID, name: group?.name)
+            guard session?.user.id == accountID, session?.accessToken == accessToken,
+                  current.activeGroupID == session?.activeGroupID else { return false }
+            let accessible = Set(memberships.map { AccountGroupKey(userID: accountID, groupID: $0.id) })
+            shoppingContexts = shoppingContexts.filter { accessible.contains($0.key) }
+            if let previousGroupID, !memberships.contains(where: { $0.id == previousGroupID }),
+               preferredGroupID == nil {
+                lostGroupID = previousGroupID
+            }
+            if memberships.contains(where: { $0.id == lostGroupID }) { lostGroupID = nil }
             sessionIsVerified = true
             groupsAreVerified = true
             restorePurchaseSelection()
+            if let nextGroupID, nextGroupID != previousGroupID, pendingOperation == nil,
+               let saved = shoppingContexts.removeValue(forKey: AccountGroupKey(userID: accountID, groupID: nextGroupID)) {
+                selectedStoreID = saved.storeID
+                purchaseSelections = saved.selections
+            }
+            requiresClientUpdate = false
             readFailure = nil
             let loaded = await loadActiveGroup()
+            if loaded, group?.id == previousGroupID, let previousAccess,
+               let access = group?.capabilities?.canUseShopping, previousAccess != access {
+                shoppingPermissionChange = access
+            }
             await previewPendingInvitation()
             return loaded
         } catch {
@@ -1979,6 +2258,7 @@ final class SharedShoppingViewModel {
                 administration = latest
                 if !latest.capabilities.canManageInvitations {
                     invitations = []
+                    invitationLinks = [:]
                     shareURL = nil
                     isInvitationsPresented = false
                 }
@@ -1993,13 +2273,30 @@ final class SharedShoppingViewModel {
             let fetchedStores = try await api.stores(groupID: group.id, token: session.accessToken)
             guard groupContext == context else { return false }
             stores = fetchedStores
+            if pendingOperation == nil {
+                let available = Set(fetchedStores.filter { $0.groupId == group.id }.map(\.id))
+                purchaseSelections = purchaseSelections.filter { available.contains($0.key) }
+            }
             storesAreVerified = true
+            if let closedHomeStore, stores.contains(where: { $0.id == closedHomeStore.id }) {
+                self.closedHomeStore = nil
+            }
             if let selectedStoreID, !stores.contains(where: { $0.id == selectedStoreID }) {
                 self.selectedStoreID = nil
+                if pendingOperation == nil {
+                    let archived = try await api.archivedStores(groupID: group.id, token: session.accessToken)
+                    guard groupContext == context, self.selectedStoreID == nil else { return false }
+                    closedHomeStore = archived.first {
+                        $0.id == selectedStoreID && $0.groupId == group.id && $0.archivedAt != nil
+                    }
+                }
             }
             if let storeID = selectedStoreID {
                 let loaded = try await api.pendingItems(groupID: group.id, storeID: storeID, token: session.accessToken)
                 guard groupContext == context, selectedStoreID == storeID else { return false }
+                if hasListBaseline {
+                    highlights = ShoppingHighlights(previous: items, current: loaded)
+                }
                 items = loaded
                 loadedStoreID = storeID
                 storeItemsState = .loaded
@@ -2039,7 +2336,7 @@ final class SharedShoppingViewModel {
                 return
             }
             if let apiError = error as? SharedAPIError,
-               case .server(let status, _, _, _) = apiError, status == 404 || status == 410, !apiError.isUncertain {
+               case .server(let status, _, _, _, _) = apiError, status == 404 || status == 410, !apiError.isUncertain {
                 // An incoming URL may be saved, but cannot replace this invitation during the removal write.
                 isClearingInvitation = true
                 defer { isClearingInvitation = false }
@@ -2086,18 +2383,30 @@ final class SharedShoppingViewModel {
         switch error as? SharedAPIError {
         case .transport: category = "transport"
         case .invalidResponse: category = "validation"
-        case .server(let status, _, _, _): category = "http-\(status)"
+        case .server(let status, _, _, _, _): category = "http-\(status)"
         default: category = "local"
         }
         refreshLogger.error("Read failed stage=\(stage, privacy: .public) category=\(category, privacy: .public) pending=\(self.pendingOperation != nil, privacy: .public)")
+        if requireUpdateIfNeeded(error) { return }
         if (error as? SharedAPIError)?.isSessionInvalid == true {
             await handle(error)
-        } else {
+        } else if !requiresClientUpdate {
+            offlineRead = (error as? SharedAPIError) == .transport
             readFailure = SharedErrorMessage.readMessage(for: error)
         }
     }
 
+    private func requireUpdateIfNeeded(_ error: any Error) -> Bool {
+        guard case .server(426, "client_update_required", _, _, _) = error as? SharedAPIError else { return false }
+        requiresClientUpdate = true
+        sessionIsVerified = false
+        groupsAreVerified = false
+        readFailure = SharedErrorMessage.readMessage(for: error)
+        return true
+    }
+
     private func handle(_ error: any Error) async {
+        if requireUpdateIfNeeded(error) { return }
         if let apiError = error as? SharedAPIError, apiError.isSessionInvalid, let original = session,
            let deletionAPI = api as? any SharedAccountDeletionAPI {
             let deletionAccepted: Bool
@@ -2136,6 +2445,7 @@ final class SharedShoppingViewModel {
             do {
                 try await credentials.saveSession(nil)
                 clearSessionPresentation()
+                await draft.activate(user: nil, group: nil)
             } catch {
                 storageFailed = true
             }
@@ -2189,6 +2499,9 @@ final class SharedShoppingViewModel {
     }
 
     private func clearSessionPresentation() {
+        requiresClientUpdate = false
+        lostGroupID = nil
+        shoppingContexts.removeAll()
         clearGroupPresentation()
         readFailure = nil
         groupName = ""
@@ -2200,6 +2513,7 @@ final class SharedShoppingViewModel {
     }
 
     private func clearGroupPresentation() {
+        shoppingPermissionChange = nil
         groupGeneration = UUID()
         groupLoadID = nil
         draft.cancelInterpretation()
@@ -2207,14 +2521,18 @@ final class SharedShoppingViewModel {
         reviewedItems = []
         reviewSnapshot = nil
         reviewOwner = nil
+        isReviewPresented = false
         storeChoices = []
         noticeStoreDestination = nil
         closeStoreQuery()
         storeQuery.clear()
+        recentAddition = nil
         editingItem = nil
+        newProductAfterDismissal = nil
         isItemEditorPresented = false
         purchaseSelections = [:]
         purchaseSelectionOwner = nil
+        closedHomeStore = nil
         loadedStoreID = nil
         stores = []
         storesAreVerified = false
@@ -2223,6 +2541,7 @@ final class SharedShoppingViewModel {
         storeManagementState = .notLoaded
         items = []
         invitations = []
+        invitationLinks = [:]
         invitationPreview = nil
         shareURL = nil
         selectedStoreID = nil
@@ -2277,12 +2596,20 @@ final class SharedShoppingViewModel {
             && groupMembers.contains { $0.id == selectedSuccessorID && $0.id != session?.user.id }
     }
 
-    func memberNeedsIdentifier(_ member: SharedGroupMember) -> Bool {
-        guard let name = member.visibleName else { return true }
-        return member.id == session?.user.id || groupMembers.contains {
-            $0.id != member.id && $0.visibleName?.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-                == name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    func memberIdentifier(_ member: SharedGroupMember) -> String? {
+        let name = member.visibleName?.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        let peers = groupMembers.filter {
+            $0.id != member.id && $0.visibleName?.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) == name
         }
+        guard name == nil || !peers.isEmpty else { return nil }
+        let identifier = member.id.uuidString.lowercased()
+        for length in [6, 12, 18, 24] {
+            let suffix = identifier.suffix(length)
+            if !peers.contains(where: { $0.id.uuidString.lowercased().hasSuffix(suffix) }) {
+                return String(suffix)
+            }
+        }
+        return identifier
     }
 
     var groupSuccessorCandidates: [SharedGroupMember] {
@@ -2375,15 +2702,16 @@ final class SharedShoppingViewModel {
             pendingOperation = nil
             retryNotBefore = nil
             if case .leaveGroup = operation {
+                lostGroupID = nil
                 notice = "Your departure is confirmed. Your current group access has been refreshed."
             } else {
-                notice = "The transfer action is confirmed. Refresh group management to see its current state."
+                notice = nil
             }
             return true
         } catch let error as SharedAPIError {
             administration = nil
             groupManagementState = .failed
-            if !confirmed, case .server(let status, _, _, let retryAfter) = error {
+            if !confirmed, case .server(let status, _, _, let retryAfter, _) = error {
                 if let retryAfter {
                     retryNotBefore = Date().addingTimeInterval(Double(max(0, retryAfter)))
                 }
@@ -2463,6 +2791,8 @@ extension SharedShoppingViewModel {
         items = preview.items
         invitations = preview.invitations
         shareURL = preview.shareURL
+        sharedInvitationID = preview.sharedInvitationID
+        if let sharedInvitationID, let shareURL { invitationLinks[sharedInvitationID] = shareURL }
         hasLoaded = true
         isPerformingAction = false
         sessionIsVerified = preview.sessionIsVerified
@@ -2521,26 +2851,106 @@ extension SharedShoppingViewModel {
             selection.append(item)
         }
         purchaseSelections[item.storeId] = selection
+        if purchaseRevisions.isEmpty && departures.isEmpty { purchaseRejected = false }
+    }
+
+    var purchaseRevisions: [PurchaseRevision] {
+        guard selectedStoreID != nil, pendingOperation == nil else { return [] }
+        return purchaseSelection.compactMap { original in
+            guard let current = items.first(where: { $0.id == original.id }),
+                  current.version != original.version else { return nil }
+            return PurchaseRevision(original: original, current: current)
+        }
+    }
+
+    var canApplySelection: Bool {
+        canPerformShopping && storeItemsState == .loaded && loadedStoreID == selectedStoreID
+    }
+
+    @discardableResult
+    func applySelection(_ revisions: [PurchaseRevision], including ids: Set<UUID>) -> Bool {
+        guard canApplySelection, let selectedStoreID, !revisions.isEmpty, revisions == purchaseRevisions,
+              purchaseSelection.count > revisions.count || !ids.isEmpty,
+              ids.isSubset(of: Set(revisions.map(\.id))) else {
+            return false
+        }
+        purchaseSelections[selectedStoreID] = purchaseSelection.compactMap { row in
+            guard let revision = revisions.first(where: { $0.id == row.id }) else { return row }
+            return ids.contains(row.id) ? revision.current : nil
+        }
+        purchaseRejected = false
+        return true
+    }
+
+    func acknowledgeDepartures() {
+        departures = []
+        if purchaseRevisions.isEmpty { purchaseRejected = false }
     }
 
     private func reconcilePurchaseSelection() {
-        guard pendingOperation == nil, storeItemsState == .loaded,
-              let selectedStoreID, loadedStoreID == selectedStoreID else { return }
-        let previousSelection = purchaseSelection
-        purchaseSelections[selectedStoreID] = previousSelection.filter { selected in
-            items.contains {
-                $0.id == selected.id && $0.version == selected.version
-                    && $0.status == "pending" && $0.storeId == selectedStoreID && $0.groupId == group?.id
-            }
+        guard storeItemsState == .loaded, let selectedStoreID, loadedStoreID == selectedStoreID else { return }
+        hasListBaseline = true
+        if confirmedAwaitingRefresh {
+            notice = nil
+            confirmedAwaitingRefresh = false
         }
-        if previousSelection != purchaseSelection, notice == nil {
-            notice = "Changed or unavailable products have been deselected. Review the list and select any products you still want to buy."
+        guard pendingOperation == nil, !hasRestrictedGroup else { return }
+        let available = Set(items.filter {
+            $0.status == "pending" && $0.storeId == selectedStoreID && $0.groupId == group?.id
+        }.map(\.id))
+        departures.removeAll { available.contains($0.id) }
+        let previous = purchaseSelection
+        for row in previous where !available.contains(row.id) {
+            let evidence = conflictEvidence.first { $0.id == row.id }
+            departures.append(DepartedProduct(row, evidence: evidence, stores: stores))
         }
+        conflictEvidence = []
+        purchaseSelections[selectedStoreID] = previous.filter { available.contains($0.id) }
+        if purchaseRevisions.isEmpty && departures.isEmpty { purchaseRejected = false }
     }
 
     func finalizePurchase() async {
         guard canFinalizePurchase, let session, let group, let store = selectedStoreID else { return }
-        let selection = purchaseSelection
+        await submitPurchase(purchaseSelection, store: store, session: session, group: group)
+    }
+
+    struct CapacityInventory {
+        let products: [SharedItem]
+        fileprivate let store: SharedStore
+        fileprivate let owner: UUID
+        fileprivate let generation: UUID
+    }
+
+    func capacityInventory(for store: SharedStore) async throws -> CapacityInventory {
+        guard canPerformShopping, isAdministrator, let api, let session,
+              let context = groupContext, stores.contains(store), store.groupId == context.groupID else {
+            throw SharedAPIError.configuration
+        }
+        let rows = try await api.pendingItems(groupID: store.groupId, storeID: store.id, token: session.accessToken)
+        try Task.checkCancellation()
+        guard groupContext == context, stores.contains(store), canPerformShopping, isAdministrator,
+              Set(rows.map(\.id)).count == rows.count,
+              rows.allSatisfy({ $0.storeId == store.id && $0.groupId == store.groupId && $0.status == "pending" })
+        else { throw SharedAPIError.invalidResponse }
+        return CapacityInventory(products: rows, store: store, owner: session.user.id, generation: groupGeneration)
+    }
+
+    func resolveCapacityItems(_ inventory: CapacityInventory, ids: Set<UUID>, cancelling: Bool) async {
+        let store = inventory.store
+        guard canPerformShopping, isAdministrator, inventory.owner == session?.user.id,
+              inventory.generation == groupGeneration, store.groupId == group?.id, stores.contains(store),
+              (1...50).contains(ids.count), let session, let group else { return }
+        let selection = inventory.products.filter { ids.contains($0.id) }
+        guard selection.count == ids.count, !selection.contains(where: { $0.id == editingItem?.id }) else { return }
+        if cancelling {
+            guard selection.count == 1, let item = selection.first else { return }
+            await submitItemChange(item, replacement: nil)
+        } else {
+            await submitPurchase(selection, store: store.id, session: session, group: group)
+        }
+    }
+
+    private func submitPurchase(_ selection: [SharedItem], store: UUID, session: SharedSession, group: SharedGroup) async {
         let request = FinalizePurchaseRequest(
             operationId: UUID(),
             storeId: store,
@@ -2597,8 +3007,32 @@ extension SharedShoppingViewModel {
             && item.groupId == group?.id && items.contains(item)
     }
 
+
+    var editConflicts: [DraftField] {
+        guard let original = editingItem, let latest = latestEditingItem, original != latest else { return [] }
+        var fields: [DraftField] = []
+        if original.name != latest.name { fields.append(.name) }
+        if original.quantity != latest.quantity { fields.append(.quantity) }
+        return fields.filter { resolvedEditVersion != latest.version || !resolvedEditFields.contains($0) }
+    }
+
+    func resolveEdit(_ field: DraftField, using current: SharedItem, keepMine: Bool) {
+        guard canPerformShopping, latestEditingItem == current, editConflicts.contains(field) else { return }
+        if resolvedEditVersion != current.version {
+            resolvedEditVersion = current.version
+            resolvedEditFields = []
+        }
+        if !keepMine {
+            if field == .name { editName = current.name }
+            if field == .quantity { editQuantity = current.quantity ?? "" }
+        }
+        resolvedEditFields.append(field)
+        if editConflicts.isEmpty { reviewLatestItem() }
+    }
+
     func beginEditingItem(_ item: SharedItem) {
         guard canChangeItem(item) else { return }
+        resolvedEditFields = []
         editingItem = item
         editName = item.name
         editQuantity = item.quantity ?? ""
@@ -2609,8 +3043,37 @@ extension SharedShoppingViewModel {
         isItemEditorPresented = true
     }
 
+
+    func closeItemEdit(asNew: Bool = false) {
+        guard !isBusy else { return }
+        if asNew {
+            guard editItemMissing, canAddSharedContent, draft.canAddItem else { return }
+            let store = editStoreID.flatMap { id in stores.first { $0.id == id }?.name } ?? editNewStore
+            newProductAfterDismissal = ShoppingDraftItem(name: editName, quantity: editQuantity, store: store)
+        }
+        if pendingOperation == nil {
+            editingItem = nil
+            editNeedsReview = false
+        }
+        isItemEditorPresented = false
+    }
+
+    func verifyEditStores() async {
+        guard editingItem != nil, editStoreID == nil, canMutate, storeManagementState != .loaded else { return }
+        _ = await refreshStoreManagement()
+        await drainSubscriptionUpdates()
+        await resumeDeferredActivationRefresh()
+    }
+
     func itemEditorPresentationDidDismiss() {
         isItemEditorPresentationActive = false
+        if !editHasChanges && pendingOperation == nil { editingItem = nil }
+        if let product = newProductAfterDismissal {
+            newProductAfterDismissal = nil
+            guard draft.canAddItem, canAddSharedContent else { return }
+            draft.beginAddingItem()
+            draft.editorItem = product
+        }
     }
 
     var canSaveItemEdit: Bool {
@@ -2659,37 +3122,8 @@ extension SharedShoppingViewModel {
     }
 
     var editValidationMessage: LocalizedStringResource? {
-        if ShoppingDraftRules.normalized(editName)?.isEmpty != false {
-            return "Enter a product name."
-        }
-        if editStoreID == nil && ShoppingDraftRules.normalized(editNewStore)?.isEmpty != false {
-            return "Enter a store name."
-        }
-        let visibleFields = [editName, editQuantity] + (editStoreID == nil ? [editNewStore] : [])
-        if visibleFields.contains(where: { value in
-            value.unicodeScalars.contains { $0.properties.generalCategory == .control && !$0.properties.isWhitespace }
-        }) {
-            return "Remove unsupported control characters from the product details."
-        }
-        if let message = editLengthMessage(for: .name) ?? editLengthMessage(for: .quantity) ?? editLengthMessage(for: .store) {
-            return message
-        }
-        let destination = editStoreID.flatMap { id in stores.first { $0.id == id } }
-            ?? storeCandidates(for: editNewStore).first
-        if let destination, destination.id != editingItem?.storeId {
-            guard let capabilities = destination.capabilities else {
-                return "Refresh to verify store availability before adding products."
-            }
-            if !capabilities.canAddItems {
-                return "This store has reached its pending product limit. Buying or cancelling products frees capacity."
-            }
-        } else if destination == nil, editStoreID == nil {
-            guard let groupCapacity else { return "Refresh to verify store availability before adding products." }
-            if !groupCapacity.canCreateStore {
-                return "This group has reached its active store limit. Archive an empty store before adding another."
-            }
-        }
-        return nil
+        editFieldError(.name, required: true) ?? editFieldError(.quantity, required: false)
+            ?? editFieldError(.store, required: true) ?? editStoreIssue?.message
     }
 
     private var preparedItemEdit: SharedNewItem? {
@@ -2697,13 +3131,15 @@ extension SharedShoppingViewModel {
         guard let name = ShoppingDraftRules.normalized(editName), !name.isEmpty,
               let quantity = ShoppingDraftRules.normalized(editQuantity) else { return nil }
         let store: SharedStoreReference
-        if let editStoreID {
+        if let editStoreID = editStoreID ?? editMatch?.id {
             guard stores.contains(where: { $0.id == editStoreID }) else { return nil }
             store = .existing(editStoreID)
         } else {
             guard let name = ShoppingDraftRules.normalized(editNewStore), !name.isEmpty else { return nil }
             store = .newName(name)
         }
+        if let original = editingItem, name == original.name, quantity == (original.quantity ?? ""),
+           store == .existing(original.storeId) { return nil }
         return SharedNewItem(name: name, quantity: quantity.isEmpty ? nil : quantity, store: store)
     }
 

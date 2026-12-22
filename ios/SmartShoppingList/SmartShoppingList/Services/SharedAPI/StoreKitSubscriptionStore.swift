@@ -7,6 +7,25 @@ struct SharedSubscriptionProduct: Identifiable, Equatable {
     let displayPrice: String
     let period: SharedSubscriptionPeriod
     let subscriptionGroupID: String
+    var price: Decimal?
+    var currencyCode: String?
+    var storefrontID: String?
+
+    func annualSavings(comparedTo monthly: Self) -> Int? {
+        guard period == .annual, monthly.period == .monthly,
+              subscriptionGroupID == monthly.subscriptionGroupID,
+              let storefrontID, storefrontID == monthly.storefrontID,
+              let currencyCode, currencyCode == monthly.currencyCode,
+              let price, price > 0, let base = monthly.price, base > 0 else { return nil }
+        let yearly = base * 12
+        guard price < yearly else { return nil }
+        // Converting an unrounded, high-precision decimal directly to Int can lose the entire value.
+        var ratio = (yearly - price) * 100 / yearly
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &ratio, 0, .down)
+        let percent = NSDecimalNumber(decimal: rounded).intValue
+        return percent > 0 ? percent : nil
+    }
 }
 
 enum SharedSubscriptionPeriod: Equatable {
@@ -72,7 +91,9 @@ actor StoreKitSubscriptionStore: SharedSubscriptionStore {
 
     func products(ids: [String]) async throws -> [SharedSubscriptionProduct] {
         loadedProducts = [:]
+        let market = await Storefront.current?.id
         let products = try await Product.products(for: ids)
+        guard await Storefront.current?.id == market else { throw SharedSubscriptionStoreError.unavailable }
         guard Set(products.map(\.id)) == Set(ids),
               products.allSatisfy({ $0.type == .autoRenewable && $0.subscription != nil }),
               Set(products.compactMap { $0.subscription?.subscriptionGroupID }).count == 1 else {
@@ -94,7 +115,10 @@ actor StoreKitSubscriptionStore: SharedSubscriptionStore {
                 displayName: product.displayName,
                 displayPrice: product.displayPrice,
                 period: period,
-                subscriptionGroupID: subscription.subscriptionGroupID
+                subscriptionGroupID: subscription.subscriptionGroupID,
+                price: product.price,
+                currencyCode: product.priceFormatStyle.currencyCode,
+                storefrontID: market
             ))
         }
         guard result.filter({ $0.period == .monthly }).count == 1,

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SharedPurchaseSection: View {
+    @Environment(\.shoppingWindowID) private var windowID
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
     let viewModel: SharedShoppingViewModel
     let onRemove: (SharedItem) -> Void
@@ -31,6 +32,7 @@ struct SharedPurchaseSection: View {
                 ) {
                     viewModel.togglePurchaseItem(item)
                 } onEdit: {
+                    if let windowID { viewModel.windows.focus(windowID, locked: viewModel.hasSharedSheet) }
                     viewModel.beginEditingItem(item)
                 } onRemove: {
                     onRemove(item)
@@ -66,6 +68,7 @@ struct SharedPurchaseSection: View {
             ShoppingControlGroup {
                 if viewModel.editingItem != nil {
                     Button("Review product edit") {
+                        if let windowID { viewModel.windows.focus(windowID, locked: viewModel.hasSharedSheet) }
                         viewModel.isItemEditorPresented = true
                     }
                 }

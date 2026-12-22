@@ -67,12 +67,12 @@ Ejemplo de aceptación: «Comprar jabón, cerveza y yogures en Mercadona» produ
 
 Flujo:
 
-1. Speech transcribe el audio; al terminar el dictado con una transcripción no vacía, se inicia automáticamente la interpretación.
-2. Foundation Models interpreta el texto y propone productos, cantidades cuando se indiquen y tienda. Si los datos están completos, una alerta muestra esos detalles y ofrece «Confirmar» o «Editar».
-3. «Confirmar» envía únicamente el lote de esa interpretación, sin incorporar otros productos del borrador ni volver a interpretar los valores. Una coincidencia exacta de tienda no añade otra revisión; una ambigüedad real usa la elección explícita existente.
-4. «Editar» muestra el texto, las filas corregibles y la entrada manual. La persona puede corregir productos, cantidades y tienda o quitar una entrada antes de pulsar Añadir. En esta recuperación, el texto conserva su acción de interpretar.
-5. Si no se encuentran productos, el modelo rechaza la entrada o falla la captura/interpretación, se explica el resultado y se muestran los mismos controles de recuperación, conservando los datos.
-6. Sólo después de la confirmación del servidor aparece el aviso de alta; para una sola tienda ofrece «Ver lista» o «Cerrar aviso».
+1. Se puede escribir y dictar en la misma entrada. La voz sustituye la selección o se inserta en el cursor. Al terminar el dictado se interpreta el texto combinado.
+2. «Revisar» agrupa las propuestas por tienda. Se puede editar cada fila, cambiar la tienda desde el encabezado o cerrar sin enviar.
+3. «Solo nuevos» limita el envío a la última entrada. «Todo el borrador» incluye las anteriores. Es posible descartar la última entrada y deshacer. Vaciar todo requiere confirmación e incluye las filas ocultas.
+4. Si hay tiendas ambiguas se requiere elegir el destino. También se puede enviar lo ya resuelto.
+5. La entrada se conserva si falla la interpretación. Se puede corregir, reintentar o continuar manualmente.
+6. Tras la confirmación del servidor, «Ver» permite localizar los productos en sus listas. Ante un rechazo inequívoco por tamaño se puede revisar y autorizar una división en envíos independientes y reanudables. Una compra nunca se divide.
 
 Reglas:
 
@@ -83,16 +83,16 @@ Reglas:
 - Un mismo envío conserva su identificador al reintentarse. Un timeout o una doble pulsación no genera productos duplicados.
 - Dos altas voluntarias son distintas de un reintento del mismo envío; la deduplicación semántica queda fuera del MVP.
 - Sólo se comunica «guardado» cuando existe confirmación del servidor.
-- Tras añadir a una sola tienda, el aviso permite «Ver lista» para abrir Comprar con esa tienda seleccionada, también si acaba de crearse. Es opcional: cerrar el aviso mantiene la pantalla actual. El atajo requiere un destino confirmado y disponible en el grupo actual; los envíos a varias tiendas conservan el aviso sin elegir una por el usuario.
+- «Ver» permite localizar los productos confirmados. Con una tienda se abre esa lista. Con varias se ofrece el detalle de cada una sin elegir por el usuario. La navegación requiere un destino disponible en el grupo activo.
 - Un error conserva el borrador y permite reintentar. La transcripción y la interpretación no autorizan por sí mismas cambios en los datos compartidos.
 - La entrada manual permite indicar producto, cantidad opcional y tienda sin depender de la IA. Con grupo activo, «Añadir producto» envía únicamente ese producto directamente, sin una segunda revisión y sin incluir otros borradores. Sin grupo, se conserva como borrador local. Editar una propuesta existente solo corrige el borrador hasta su alta explícita. Esta alternativa no sustituye la validación de voz e IA.
 - Una coincidencia exacta única de tienda se resuelve automáticamente; un nombre nuevo visible en el formulario o propuesta expresa su creación al confirmar el alta. Solo una ambigüedad real pide elegir. Se conservan acentos y puntuación según el contrato.
 - Las nuevas altas y ediciones admiten hasta 60 puntos de código Unicode en el nombre del producto y 40 en una tienda nueva; la cantidad conserva su límite de 80. Se comprueban texto recibido y normalizado. La ayuda de longitud aparece bajo el campo afectado, en rojo y con explicación textual, sólo mientras se excede su límite. No se recortan los datos guardados ni se invalidan recibos ya confirmados bajo el contrato anterior.
-- Si la IA no está disponible, Añadir prioriza la entrada manual y oculta los controles que dependen del modelo. Un texto con icono de información explica si el dispositivo no es compatible, Apple Intelligence está desactivada, el modelo aún no está listo, el idioma no es compatible o hay una indisponibilidad temporal. No se muestra un botón genérico de comprobar disponibilidad. Una transcripción conservada sigue siendo legible y editable en su propia sección. La consulta por voz de tiendas en Comprar no depende de Apple Intelligence.
+- Si la interpretación no está disponible, se explica el motivo junto a los controles de entrada y se ofrece el alta manual. La consulta por voz de tiendas funciona de forma independiente de Apple Intelligence.
 
-### Organización visual acordada el 25 de septiembre (#28)
+### Organización visual de Comprar (#58)
 
-Añadir y Comprar comparten el nombre real del grupo como título y un acceso a Ajustes. Cuenta, identificación con Apple, creación de grupo e invitaciones se presentan en Ajustes, incluido cerrar sesión. La recepción de una invitación dirige a ese espacio y conserva las protecciones de presentación y recuperación existentes.
+La pantalla única de Comprar reúne la lista, la entrada y el acceso al borrador del grupo. En el primer acceso se puede iniciar sesión con Apple y crear un grupo. En [Ajustes](validation/ui-polish-58-p7.md), Mi cuenta separa el cierre de sesión de la eliminación de la cuenta. Las opciones del grupo activo se adaptan a los permisos. Mis grupos distingue la selección local del grupo gratuito y permite recuperar borradores locales tras perder el acceso a un grupo.
 
 Los controles de micrófono, editar y quitar usan iconos con nombre accesible; las acciones explícitas usan cápsulas primary. Se aplican los tokens del sistema de diseño en sus cuatro apariencias, preservando controles y alertas nativas. Se reserva espacio para la lista y el formulario, sin repetir «Grupo / Tu grupo / nombre» en las pantallas principales.
 
@@ -106,8 +106,11 @@ Esta simplificación no incorpora un micrófono universal para añadir, consulta
 - Se muestran los productos pendientes incorporados por todos los miembros.
 - La tienda reconocida permanece visible y puede corregirse sin volver a hablar.
 - La pantalla permite editar productos pendientes, seleccionarlos mediante checks y confirmar los seleccionados con «Confirmar compra».
-- Editar y Quitar aparecen al deslizar la fila hacia la izquierda, con una ayuda breve bajo la lista y acciones nativas para VoiceOver. El gesto completo no ejecuta ninguna acción; Quitar mantiene la confirmación existente. Los nombres disponen del ancho liberado por los iconos de acción.
-- Un producto seleccionado sigue visible, diferenciado del resto, hasta confirmar. El contador situado sobre «Confirmar compra» muestra cuántos productos se enviarán; la etiqueta accesible del botón también conserva esa cantidad.
+- Editar y Quitar aparecen al deslizar la fila hacia la izquierda y mediante acciones accesibles. El gesto completo no ejecuta ninguna acción. Quitar mantiene la confirmación existente.
+- El editor agrupa nombre, cantidad opcional y tienda. Solo permite guardar cambios válidos. La × y el gesto de cierre requieren confirmar el descarte de cambios. Las coincidencias de tienda activa se resuelven antes de comprobar el límite de creación. Verificar de nuevo un destino nunca guarda el producto.
+- Si la versión cambia durante la edición, se revisan nombre y cantidad por separado. Tras verificar que el producto dejó de estar pendiente, «Usar como nuevo» permite revisar una nueva alta.
+- En Tiendas, archivar exige una tienda vacía y autorización vigente. La restauración requiere capacidad. Hasta disponer del intercambio atómico, archivar y guardar o restaurar son decisiones independientes.
+- Un producto seleccionado sigue visible hasta confirmar. El botón de compra conserva el contador en su etiqueta accesible.
 - Se actualiza al entrar, tras las operaciones propias y mediante refresco explícito. No se promete presencia ni actualización instantánea entre dispositivos.
 
 ## 5. Compra, cancelación e historial
@@ -118,7 +121,7 @@ Esta simplificación no incorpora un micrófono universal para añadir, consulta
 - Los productos confirmados pasan a comprados y salen de pendientes, conservando sus registros. Se guarda quién confirmó la compra y cuándo; puede ser una persona distinta de quien los añadió.
 - Los productos no seleccionados permanecen pendientes para la próxima visita. Para el MVP se adopta la simplificación permitida por el usuario: mantenerlos automáticamente, sin preguntar en cada compra si se eliminan.
 - Sin productos seleccionados no se envía una finalización vacía.
-- Decisión del 25 de septiembre: al refrescar correctamente, se desmarcan automáticamente solo los productos seleccionados que cambiaron de versión o ya no están pendientes en esa tienda. Un aviso invita a revisar y volver a marcar los que se quieran comprar; no hay un paso obligatorio de deselección. Los demás checks se conservan. Esto no modifica la intención de un envío con resultado incierto.
+- [#58 · P6](validation/ui-polish-58-p6.md) actualiza la decisión del 25 de septiembre. Al refrescar correctamente, los seleccionados que cambiaron de versión siguen marcados para revisar y se bloquea la compra. «Aplicar selección» adopta las versiones actuales elegidas sin comprar. Los que dejan de estar pendientes en la tienda salen de la selección. Los demás checks se conservan. Una operación incierta mantiene la selección y versiones originales para reintentar.
 - La finalización conserva un identificador estable para reintentos del mismo envío. Una doble pulsación o una respuesta perdida no registra dos compras.
 - Un reintento repite exactamente la selección enviada. Modificarla no permite reutilizar el identificador anterior; si su resultado aún se desconoce, debe resolverse antes de iniciar una finalización distinta.
 - Un error de envío conserva la selección y permite reintentar. La pantalla sólo presenta la compra como confirmada cuando el servidor lo acredita.
@@ -145,7 +148,8 @@ El [contrato técnico](contracts/mvp-api.md) define el modelo lógico para las m
 
 - Las operaciones compartidas requieren conexión y confirmación del backend.
 - Puede consultarse la última lista recuperada, indicando que puede estar desactualizada.
-- Se conservan los borradores de entrada ante errores.
+- Los borradores se separan por cuenta y grupo. El anterior sin propietario se mantiene en el dispositivo y se traslada solo con confirmación. Si la lectura falla se protege el original y se avisa de que la entrada nueva sigue en memoria. Al recuperarlo se conservan ambos contenidos sin truncar ni sumar cantidades incompatibles.
+- El progreso de envíos divididos se guarda por parte, con identidad estable para reintentar tras una interrupción. Las partes confirmadas no se vuelven a proponer.
 - Los checks de una compra son un borrador local, separado del estado compartido. Marcar productos no promete reservarlos ni avisar a otros miembros; la sincronización ocurre al confirmar y recuperar datos del servidor.
 - No se implementa una cola general de modificaciones offline ni sincronización automática posterior de cualquier cambio.
 - Una operación fallida no se presenta como completada. Las actualizaciones optimistas, si se utilizan, deben reflejar el error y recuperar un estado coherente.

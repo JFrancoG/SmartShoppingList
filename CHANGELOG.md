@@ -10,6 +10,16 @@
 
 ### Added
 
+- 2026-12-22 | ✨ feat(ui): simplify shopping, drafts and settings ([#58](https://github.com/JFrancoG/SmartShoppingList/issues/58))
+
+- 2026-12-22 | 🐛 fix(ios) · Keep store actions and native confirmations stable after unlocking, revalidate permissions before archiving and preserve the draft editor selection ([#58](https://github.com/JFrancoG/SmartShoppingList/issues/58#issuecomment-7970513492)).
+
+- 2026-12-22 | ✨ feat(ios) · Resume draft editing, explain blocked store actions and move the pending submission close button to the leading edge ([#58](https://github.com/JFrancoG/SmartShoppingList/issues/58#issuecomment-7947620915)).
+
+- 2026-12-21 | ✨ feat(ios) · Undo the last draft removal, confirm unsaved edits and retry the original pending submission from a read-only sheet ([#58](https://github.com/JFrancoG/SmartShoppingList/issues/58#issuecomment-7925765616)).
+
+- 2026-12-21 | ✨ feat(ui) · Integrate shopping, draft review and settings in a single adaptive flow, with local Safari document tests in Spanish and English ([#58](https://github.com/JFrancoG/SmartShoppingList/issues/58)).
+
 - 2026-12-15 | ✨ feat(quotas): raise free pending items per store to 50
 
 - 2026-11-09 | ✨ feat(account)!: add persistent account deletion

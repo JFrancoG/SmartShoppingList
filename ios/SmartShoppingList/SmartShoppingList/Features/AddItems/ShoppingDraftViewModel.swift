@@ -14,6 +14,8 @@ final class ShoppingDraftViewModel {
     var text: String {
         didSet {
             guard hasLoaded, text != oldValue else { return }
+            failedInput = false
+            insertedRange = nil
             cancelInterpretation()
             if captureID == nil && finishingID == nil {
                 showsRecoveryControls = true
@@ -46,12 +48,30 @@ final class ShoppingDraftViewModel {
 
     @ObservationIgnored private let interpreter: any DraftInterpreting
     @ObservationIgnored private let speech: any SpeechCapturing
-    @ObservationIgnored private let persistence: any DraftPersisting
+    @ObservationIgnored private var persistence: any DraftPersisting
+    @ObservationIgnored private let library: FileDraftPersistence?
+    private(set) var scope = DraftScope.device
+    var submissionOrigin: DraftScope? { library == nil ? nil : scope }
+    private(set) var lastInputIDs: [UUID] = []
+    private(set) var recoveredIDs: [UUID] = []
+    private(set) var overflow: [ShoppingDraftItem] = []
+    private(set) var discarded: [ShoppingDraftItem] = []
+    private(set) var availableDrafts: [DraftSource] = []
+    private(set) var recovering = false
+    @ObservationIgnored private var groupLabel: String?
+    @ObservationIgnored private var unsaved: [DraftScope: (snapshot: ShoppingDraftSnapshot, blocked: Bool)] = [:]
+    @ObservationIgnored private var transition = UUID()
+    private(set) var inputReviewID: UUID?
+    private(set) var failedInput = false
+    private(set) var needsMicrophoneSettings = false
+    private(set) var insertedRange: Range<Int>?
+    private(set) var inputRevision = UUID()
     @ObservationIgnored private var interpretedText: String?
     @ObservationIgnored private var revisableInterpretedItems: [ShoppingDraftItem] = []
     @ObservationIgnored private var interpretationID: UUID?
     @ObservationIgnored private var interpretationTask: Task<Void, Never>?
     @ObservationIgnored private var captureID: UUID?
+    @ObservationIgnored private var dictationStore: String?
     @ObservationIgnored private var textBeforeDictation: String?
     private var currentTranscript: String?
     @ObservationIgnored private var replacesDictatedText = false
@@ -60,7 +80,7 @@ final class ShoppingDraftViewModel {
     @ObservationIgnored private var pendingSnapshot: ShoppingDraftSnapshot?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    @ObservationIgnored private var storageBlocked = false
+    private(set) var storageBlocked = false
     @ObservationIgnored private var intentRequestIDs: [UUID]
 
     init(
@@ -72,8 +92,13 @@ final class ShoppingDraftViewModel {
         self.interpreter = interpreter
         self.speech = speech
         self.persistence = persistence
+        library = persistence as? FileDraftPersistence
         text = initialDraft?.text ?? ""
         items = initialDraft?.items ?? []
+        lastInputIDs = initialDraft?.lastInputIDs ?? []
+        discarded = initialDraft?.discarded ?? []
+        recoveredIDs = initialDraft?.recoveredIDs ?? []
+        overflow = initialDraft?.overflow ?? []
         interpretedText = initialDraft?.interpretedText
         intentRequestIDs = initialDraft?.intentRequestIDs ?? []
         showsRecoveryControls = !(initialDraft?.items.isEmpty ?? true)
@@ -174,6 +199,10 @@ final class ShoppingDraftViewModel {
             if let snapshot = try await persistence.load() {
                 text = snapshot.text
                 items = snapshot.items
+                lastInputIDs = snapshot.lastInputIDs ?? []
+                discarded = snapshot.discarded ?? []
+                recoveredIDs = snapshot.recoveredIDs ?? []
+                overflow = snapshot.overflow ?? []
                 interpretedText = snapshot.interpretedText
                 intentRequestIDs = Array((snapshot.intentRequestIDs ?? []).suffix(100))
                 clearedCompletedText = clearCompletedText()
@@ -250,10 +279,33 @@ final class ShoppingDraftViewModel {
         isEditorPresented = false
     }
 
+    func unify(keeping keep: ShoppingDraftItem, removing remove: ShoppingDraftItem) {
+        guard !isReceivingIntent, !recovering, activity == .idle, keep.id != remove.id,
+              DraftMatch.pairs(self).contains(where: {
+                  ($0.original == keep && $0.new == remove) || ($0.original == remove && $0.new == keep)
+              }) else { return }
+        // The rejected quantity can be in the other list. Never move or send the chosen row.
+        overflow.removeAll { $0.id == remove.id }
+        recoveredIDs.removeAll { $0 == remove.id }
+        lastInputIDs.removeAll { $0 == remove.id }
+        removeItem(id: remove.id)
+    }
+
+    private var removedPosition: (id: UUID, index: Int)?
+
+    func discardItem(id: UUID) {
+        guard !isReceivingIntent, !recovering,
+              let index = items.firstIndex(where: { $0.id == id }) else { return }
+        removedPosition = (id, index)
+        discarded = [items[index]]
+        removeItem(id: id)
+    }
+
     func removeItem(id: UUID) {
         guard !isReceivingIntent else { return }
         cancelInterpretation()
         items.removeAll { $0.id == id }
+        if items.isEmpty { items = overflow; overflow = [] }
         preparedItems = nil
         queuePersistence()
     }
@@ -329,7 +381,7 @@ final class ShoppingDraftViewModel {
     }
 
     @discardableResult
-    func interpretText() -> Task<Void, Never> {
+    func interpretText(defaultStore: String? = nil) -> Task<Void, Never> {
         refreshAvailability()
         guard canInterpret else { return Task {} }
         interpretationProposal = nil
@@ -349,11 +401,16 @@ final class ShoppingDraftViewModel {
                 )
                 let retained = items.filter { originals[$0.id] != $0 }
                 guard retained.count + suggestions.count <= 50 else { throw DraftInterpretationError.tooManyProducts }
-                let additions = suggestions.map {
-                    ShoppingDraftItem(name: $0.name, quantity: $0.quantity ?? "", store: $0.store ?? "")
+                let additions = suggestions.map { suggestion in
+                    let explicit = suggestion.store?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return ShoppingDraftItem(
+                        name: suggestion.name, quantity: suggestion.quantity ?? "",
+                        store: explicit?.isEmpty == false ? explicit ?? "" : defaultStore ?? ""
+                    )
                 }
                 items = retained + additions
                 revisableInterpretedItems = additions
+                inputReviewID = id
                 interpretedText = input
                 preparedItems = nil
                 queuePersistence()
@@ -369,6 +426,7 @@ final class ShoppingDraftViewModel {
             } catch {
                 guard interpretationID == id, !Task.isCancelled else { return }
                 showsRecoveryControls = true
+                failedInput = error as? DraftInterpretationError == .noProducts
                 notice = Self.interpretationMessage(error)
                 refreshAvailability()
             }
@@ -382,19 +440,22 @@ final class ShoppingDraftViewModel {
     }
 
     @discardableResult
-    func startDictation(replacingText: Bool = false) -> Task<Void, Never> {
+    func startDictation(replacingText: Bool = false, defaultStore: String? = nil, selection: Range<Int>? = nil) -> Task<Void, Never> {
         guard hasLoaded, !isReceivingIntent, activity == .idle else { return Task {} }
         cancelInterpretation()
         if !replacingText {
             revisableInterpretedItems = []
         }
         let id = UUID()
+        dictationStore = defaultStore
         let prefix = replacingText || text == interpretedText ? "" : text.trimmingCharacters(in: .whitespacesAndNewlines)
         captureID = id
+        let original = text
         textBeforeDictation = text
         currentTranscript = nil
         replacesDictatedText = replacingText
         activity = .preparingSpeech
+        needsMicrophoneSettings = false
         notice = nil
         let task = Task {
             do {
@@ -407,12 +468,20 @@ final class ShoppingDraftViewModel {
                         activity = .recording
                     case .transcript(let transcript):
                         currentTranscript = transcript
-                        text = prefix.isEmpty ? transcript : prefix + "\n" + transcript
+                        if let selection {
+                            let insertion = DictationInsertion(transcript, in: original, replacing: selection)
+                            text = insertion.text
+                            insertedRange = insertion.range
+                            inputRevision = UUID()
+                        } else {
+                            text = prefix.isEmpty ? transcript : prefix + "\n" + transcript
+                        }
                     }
                 }
             } catch {
                 guard captureID == id, !Task.isCancelled else { return }
                 showsRecoveryControls = true
+                needsMicrophoneSettings = (error as? SpeechCaptureError) == .permissionDenied
                 notice = Self.speechMessage(error)
             }
             guard captureID == id else { return }
@@ -441,6 +510,7 @@ final class ShoppingDraftViewModel {
             } catch {
                 guard finishingID == id else { return }
                 showsRecoveryControls = true
+                needsMicrophoneSettings = (error as? SpeechCaptureError) == .permissionDenied
                 notice = Self.speechMessage(error)
             }
             await task?.value
@@ -462,7 +532,7 @@ final class ShoppingDraftViewModel {
                 interpretedText = nil
                 queuePersistence()
             }
-            await interpretText().value
+            await interpretText(defaultStore: dictationStore).value
             if interpretationProposal == nil && hasUninterpretedText {
                 showsRecoveryControls = true
             }
@@ -504,7 +574,7 @@ final class ShoppingDraftViewModel {
     /// Reuses the UI's save queue. A failed save keeps the entry visible for recovery with the same request identity.
     @discardableResult
     func addItemFromIntent(_ item: ShoppingDraftItem) async throws -> Bool {
-        guard !isReceivingIntent else { throw DraftIntentError.busy }
+        guard !isReceivingIntent, !recovering else { throw DraftIntentError.busy }
         isReceivingIntent = true
         defer { isReceivingIntent = false }
         await load()
@@ -545,6 +615,10 @@ final class ShoppingDraftViewModel {
         interpretedText = nil
         revisableInterpretedItems = []
         intentRequestIDs = []
+        lastInputIDs = []
+        recoveredIDs = []
+        overflow = []
+        discarded = []
         editorItem = ShoppingDraftItem()
         editorError = nil
         isEditorPresented = false
@@ -559,7 +633,21 @@ final class ShoppingDraftViewModel {
     }
 
     /// Remove only unchanged rows acknowledged by the server before clearing its retry envelope.
-    func consumeConfirmedItems(_ confirmed: [ShoppingDraftItem]) async -> Bool {
+    func consumeConfirmedItems(_ confirmed: [ShoppingDraftItem], from origin: DraftScope? = nil) async -> Bool {
+        if let library, let origin, origin != scope {
+            let store = library.scoped(origin)
+            do {
+                guard var snapshot = try await store.load() else { return true }
+                snapshot.items.removeAll { confirmed.contains($0) }
+                if snapshot.items.isEmpty && snapshot.text == snapshot.interpretedText {
+                    snapshot.text = ""
+                    snapshot.interpretedText = nil
+                }
+                try await store.save(snapshot)
+                await findDrafts()
+                return true
+            } catch { return false }
+        }
         await load()
         await flushPersistence()
         guard !storageBlocked else { return false }
@@ -567,6 +655,10 @@ final class ShoppingDraftViewModel {
         cancelInterpretation()
         revisableInterpretedItems = []
         items.removeAll { originals[$0.id] == $0 }
+        if items.isEmpty { items = overflow; overflow = [] }
+        lastInputIDs.removeAll { originals[$0] != nil }
+        recoveredIDs.removeAll { originals[$0] != nil }
+        discarded = []
         preparedItems = nil
         clearCompletedText()
         queuePersistence()
@@ -599,18 +691,32 @@ final class ShoppingDraftViewModel {
 
     private func queuePersistence() {
         guard hasLoaded, !storageBlocked else { return }
-        pendingSnapshot = ShoppingDraftSnapshot(
+        pendingSnapshot = localSnapshot
+        startSaving()
+    }
+
+    private var localSnapshot: ShoppingDraftSnapshot {
+        ShoppingDraftSnapshot(
             text: text,
             items: items,
             interpretedText: interpretedText,
-            intentRequestIDs: intentRequestIDs.isEmpty ? nil : intentRequestIDs
+            intentRequestIDs: intentRequestIDs.isEmpty ? nil : intentRequestIDs,
+            lastInputIDs: lastInputIDs.isEmpty ? nil : lastInputIDs,
+            discarded: discarded.isEmpty ? nil : discarded,
+            recoveredIDs: recoveredIDs.isEmpty ? nil : recoveredIDs,
+            overflow: overflow.isEmpty ? nil : overflow,
+            groupName: groupLabel
         )
+    }
+
+    private func startSaving() {
         guard saveTask == nil else { return }
         saveTask = Task {
             while let snapshot = pendingSnapshot {
                 pendingSnapshot = nil
                 do {
                     try await persistence.save(snapshot)
+                    unsaved[scope] = nil
                     persistenceNotice = nil
                 } catch {
                     persistenceNotice = "The draft could not be saved on this device. Keep the app open; we will retry with your next change."
@@ -654,5 +760,243 @@ final class ShoppingDraftViewModel {
         case .microphoneUnavailable: "No microphone is available. You can continue manually."
         default: "Recording was interrupted. The recognized text is kept; you can continue manually or dictate again."
         }
+    }
+}
+
+struct DraftSource: Identifiable {
+    let id: DraftScope
+    let label: String?
+    let count: Int
+}
+
+extension ShoppingDraftViewModel {
+    func activate(user: UUID?, group: UUID?, name: String? = nil) async {
+        guard let library else { await load(); return }
+        let target = DraftScope(user: user, group: user == nil ? nil : group)
+        if target == scope && hasLoaded {
+            if let name { groupLabel = name }
+            return
+        }
+        let token = UUID()
+        transition = token
+        cancelInterpretation()
+        await stopDictation(discardTranscript: false).value
+        await loadTask?.value
+        await flushPersistence()
+        guard token == transition else { return }
+        if persistenceNotice != nil && hasLoaded { unsaved[scope] = (localSnapshot, storageBlocked) }
+        hasLoaded = false
+        scope = target
+        groupLabel = name
+        persistence = library.scoped(target)
+        notice = nil
+        persistenceNotice = nil
+        storageBlocked = false
+        availableDrafts = []
+        inputReviewID = nil
+        needsMicrophoneSettings = false
+        preparedItems = nil
+        interpretedText = nil
+        revisableInterpretedItems = []
+        discarded = []
+        editorItem = ShoppingDraftItem()
+        isEditorPresented = false
+        editorError = nil
+        failedInput = false
+        insertedRange = nil
+        apply(ShoppingDraftSnapshot())
+        if let pending = unsaved[target] {
+            apply(pending.snapshot)
+            hasLoaded = true
+            storageBlocked = pending.blocked
+            persistenceNotice = storageBlocked ? "Draft unavailable" : "Unsaved draft"
+        } else {
+            await load()
+        }
+        guard token == transition else { return }
+        await findDrafts()
+    }
+
+    private func apply(_ snapshot: ShoppingDraftSnapshot) {
+        text = snapshot.text
+        items = snapshot.items
+        overflow = snapshot.overflow ?? []
+        recoveredIDs = snapshot.recoveredIDs ?? []
+        lastInputIDs = snapshot.lastInputIDs ?? []
+        discarded = snapshot.discarded ?? []
+        interpretedText = snapshot.interpretedText
+        intentRequestIDs = snapshot.intentRequestIDs ?? []
+        showsRecoveryControls = !items.isEmpty || hasUninterpretedText
+    }
+
+    func deleteDrafts(for user: UUID) async throws {
+        guard let library else { return }
+        await flushPersistence()
+        try await library.deleteAccount(user)
+        unsaved = unsaved.filter { $0.key.user != user }
+    }
+
+    func findDrafts() async {
+        guard let library, let user = scope.user else { return }
+        let token = transition
+        do {
+            let sources = try await library.recoverableScopes(user: user, excluding: scope.group)
+            var found: [DraftSource] = []
+            for key in [DraftScope.device] + sources {
+                guard let snapshot = try? await library.scoped(key).load(),
+                      !snapshot.items.isEmpty || !snapshot.text.isEmpty else { continue }
+                found.append(DraftSource(id: key, label: snapshot.groupName, count: snapshot.items.count + (snapshot.overflow?.count ?? 0)))
+            }
+            if transition == token { availableDrafts = found }
+        } catch {
+            if transition == token { notice = "Draft unavailable" }
+        }
+    }
+
+    func discardSavedDraft(_ source: DraftScope) async {
+        guard let library, let user = scope.user, source != scope, source == .device || source.user == user,
+              availableDrafts.contains(where: { $0.id == source }), !recovering, activity == .idle else { return }
+        recovering = true
+        defer { recovering = false }
+        let token = transition
+        do {
+            try await library.scoped(source).save(ShoppingDraftSnapshot())
+            unsaved[source] = nil
+            if token == transition { await findDrafts() }
+        } catch {
+            if token == transition { notice = "Draft unavailable" }
+        }
+    }
+
+    func retryStorage(importing source: DraftScope? = nil) async {
+        guard hasLoaded, !recovering, activity == .idle, !isReceivingIntent else { return }
+        recovering = true
+        defer { recovering = false }
+        let token = transition
+        await flushPersistence()
+        guard token == transition else { return }
+        if source == nil && !storageBlocked {
+            queuePersistence()
+            await flushPersistence()
+            return
+        }
+        let reader: any DraftPersisting
+        if let source {
+            guard let library, !storageBlocked, source != scope, source == .device || source.user == scope.user,
+                  availableDrafts.contains(where: { $0.id == source }) else { return }
+            reader = library.scoped(source)
+        } else {
+            reader = persistence
+        }
+        do {
+            let original = try await reader.load() ?? ShoppingDraftSnapshot()
+            guard transition == token else { return }
+            let existing = items + overflow
+            let additions = (original.items + (original.overflow ?? [])).filter { !existing.contains($0) }.map { row in
+                var copy = row
+                if existing.contains(where: { $0.id == row.id }) { copy.id = UUID() }
+                return copy
+            }
+            guard existing.count + additions.count <= 100 else { notice = "Review the current draft first."; return }
+            let previous = original.text == original.interpretedText ? "" : original.text
+            if !previous.isEmpty && previous != text && !text.hasSuffix("\n" + previous) {
+                text = [hasUninterpretedText ? text : "", previous].filter { !$0.isEmpty }.joined(separator: "\n")
+            }
+            let all = existing + additions
+            recoveredIDs = additions.map(\.id)
+            if all.count > 50 {
+                let split = existing.count <= 50 && additions.count <= 50 ? existing.count : 50
+                items = Array(all.prefix(split))
+                overflow = Array(all.dropFirst(split))
+            } else {
+                items = all
+                overflow = []
+            }
+            intentRequestIDs = Array((intentRequestIDs + (original.intentRequestIDs ?? [])).suffix(100))
+            storageBlocked = false
+            preparedItems = nil
+            notice = nil
+            queuePersistence()
+            await flushPersistence()
+            guard transition == token, persistenceNotice == nil else { return }
+            unsaved[scope] = nil
+            if source != nil {
+                try await reader.save(ShoppingDraftSnapshot())
+                await findDrafts()
+            }
+        } catch {
+            if token == transition { notice = "Draft unavailable" }
+        }
+    }
+
+    func finishInputReview() {
+        if !revisableInterpretedItems.isEmpty {
+            lastInputIDs = revisableInterpretedItems.map(\.id)
+            if let proposal = interpretationProposal { editInterpretationProposal(id: proposal.id) }
+            revisableInterpretedItems = []
+            interpretedText = nil
+            text = ""
+            discarded = []
+            queuePersistence()
+        }
+    }
+
+    func moveRows(_ ids: Set<UUID>, to store: String) {
+        guard !isReceivingIntent, !recovering else { return }
+        notice = nil
+        for index in items.indices where ids.contains(items[index].id) { items[index].store = store }
+        preparedItems = nil
+        queuePersistence()
+    }
+
+    func discardInput() {
+        removedPosition = nil
+        discarded = items.filter { lastInputIDs.contains($0.id) }
+        items.removeAll { lastInputIDs.contains($0.id) }
+        preparedItems = nil
+        queuePersistence()
+    }
+
+    func undoDiscard() {
+        guard !isReceivingIntent, !recovering, !discarded.isEmpty else { return }
+        if items.count + discarded.count <= 50 {
+            if let position = removedPosition, discarded.count == 1, discarded.first?.id == position.id {
+                items.insert(discarded[0], at: min(position.index, items.count))
+            } else {
+                items += discarded
+            }
+        } else if overflow.isEmpty {
+            overflow = items
+            items = discarded
+        } else {
+            return
+        }
+        preparedItems = nil
+        removedPosition = nil
+        discarded = []
+        queuePersistence()
+    }
+
+    func emptyDraft() {
+        cancelInterpretation()
+        items = []
+        discarded = []
+        lastInputIDs = []
+        recoveredIDs = []
+        overflow = []
+        revisableInterpretedItems = []
+        preparedItems = nil
+        interpretedText = nil
+        text = ""
+        queuePersistence()
+    }
+
+    func swapRecovered() {
+        guard !overflow.isEmpty else { return }
+        let previous = items
+        items = overflow
+        overflow = previous
+        preparedItems = nil
+        queuePersistence()
     }
 }

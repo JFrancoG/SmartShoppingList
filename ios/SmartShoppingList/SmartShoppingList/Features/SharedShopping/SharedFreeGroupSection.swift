@@ -1,8 +1,7 @@
 import SwiftUI
 
 struct SharedFreeGroupSection: View {
-    @ScaledMetric(relativeTo: .body) private var choiceSpacing = 12.0
-    @ScaledMetric(relativeTo: .footnote) private var footerSpacing = 8.0
+    @State private var info = false
     let viewModel: SharedShoppingViewModel
     @State private var proposedGroup: SharedGroup?
     @State private var confirmsChange = false
@@ -43,79 +42,62 @@ struct SharedFreeGroupSection: View {
             .listRowBackground(Color.surface)
         case let .multiple(selected, premiumActive, transitionEnd, nextChange, alternatives):
             Section {
+                HStack {
+                    if premiumActive {
+                        Text("If Premium ends").font(.headline)
+                    } else {
+                        Text("Group for shopping").font(.headline)
+                    }
+                    Spacer()
+                    Button("More information", systemImage: "info.circle") { info = true }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).frame(minWidth: 44, minHeight: 44)
+                }
                 if let selected {
-                    VStack(alignment: .leading) {
-                        Text("Your free group: \(viewModel.groupConfirmationName(selected))")
-                            .font(.headline)
-                        if viewModel.groupNeedsIdentifier(selected) {
-                            Text("Created \(selected.createdAt, format: .dateTime.day().month().year().hour().minute())")
-                                .font(.subheadline)
-                                .foregroundStyle(.textSecondary)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                } else {
-                    Text("Choose your free group").font(.headline)
+                    HStack {
+                        Text(viewModel.groupConfirmationName(selected))
+                        Spacer()
+                        Image(systemName: "checkmark").foregroundStyle(.appPrimary).accessibilityHidden(true)
+                    }.foregroundStyle(.appPrimary).accessibilityAddTraits(.isSelected)
                 }
-                if premiumActive {
-                    Text("Premium gives you access to all your groups. Choose which one to keep using if your subscription ends.")
-                } else if let transitionEnd {
-                    Text("Premium has ended. You can keep shopping in your existing groups until \(transitionEnd, format: .dateTime.day().month(.wide).year().hour().minute()).")
-                    Text("After that, you can shop in your free group. Your other groups and their data remain available to consult.")
-                    Text("Store and product limits already follow each administrator’s current plan.")
-                        .foregroundStyle(.textSecondary)
-                } else {
-                    Text("With the free plan you can shop in your free group. Your other groups and their data remain available to consult.")
-                }
-                if selected == nil {
-                    Text("If you do not choose, we keep your previous valid choice or use the group you joined first.")
-                        .foregroundStyle(.textSecondary)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .listRowBackground(Color.surface)
-
-            Section {
                 ForEach(alternatives) { group in
-                    VStack(alignment: .leading, spacing: choiceSpacing) {
-                        VStack(alignment: .leading) {
-                            Text(viewModel.groupConfirmationName(group)).font(.headline)
-                            if viewModel.groupNeedsIdentifier(group) {
-                                Text("Created \(group.createdAt, format: .dateTime.day().month().year().hour().minute())")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.textSecondary)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                        Button {
-                            proposedGroup = group
-                            confirmsChange = true
-                        } label: {
-                            Text("Choose as free group")
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .buttonStyle(ShoppingActionButtonStyle(widthFraction: 1, isProminent: false, usesCapsule: true))
-                        .disabled(!viewModel.canSelectFreeGroup)
-                        .accessibilityLabel("Choose as free group: \(viewModel.groupConfirmationName(group))")
-                        .accessibilityHint("Changes the account's free group on all devices. Your active shopping group stays selected.")
+                    Button {
+                        proposedGroup = group
+                        confirmsChange = true
+                    } label: {
+                        Text(viewModel.groupConfirmationName(group)).frame(minHeight: 44)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-            } header: {
-                if selected != nil {
-                    Text("Choose a different group")
-                } else {
-                    Text("Choose your free group")
+                    .disabled(!viewModel.canSelectFreeGroup)
+                    .accessibilityLabel("Choose as free group: \(viewModel.groupConfirmationName(group))")
                 }
             } footer: {
-                VStack(alignment: .leading, spacing: footerSpacing) {
-                    if let nextChange {
-                        Text("You can change your free group again on \(nextChange, format: .dateTime.day().month(.wide).year().hour().minute()).")
-                    }
-                    Text("You can change your choice once every 30 days. If you leave this group or it closes, you can choose a replacement. Changing your free group does not switch the group you are viewing.")
+                if let nextChange {
+                    Label("Available \(nextChange, format: .dateTime.day().month(.wide).hour().minute())", systemImage: "calendar")
+                } else {
+                    Text("You can change it every 30 days.")
                 }
             }
             .listRowBackground(Color.surface)
+            .sheet(isPresented: $info) {
+                ShoppingSheet(title: "Free group") {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Label("Group for shopping", systemImage: "cart").font(.headline).foregroundStyle(.appPrimary)
+                        if premiumActive {
+                            Text("Premium gives you access to all your groups. Choose which one to keep using if your subscription ends.")
+                        } else {
+                            Text("With the free plan you can shop in your free group. Your other groups and their data remain available to consult.")
+                        }
+                        if let transitionEnd {
+                            Text("Premium has ended. You can keep shopping in your existing groups until \(transitionEnd, format: .dateTime.day().month(.wide).year().hour().minute()).")
+                            Text("Store and product limits already follow each administrator’s current plan.")
+                        }
+                        if selected == nil {
+                            Text("If you do not choose, we keep your previous valid choice or use the group you joined first.")
+                        }
+                        Label("Changing your group", systemImage: "calendar").font(.headline).foregroundStyle(.appPrimary)
+                        Text("You can change your choice once every 30 days. If you leave this group or it closes, you can choose a replacement. Changing your free group does not switch the group you are viewing.")
+                    }
+                }
+            }
             .shoppingAlert(Text("Change free group?"), isPresented: $confirmsChange, presenting: proposedGroup) { group in
                 ShoppingAlertActions(primaryTitle: Text("Choose as free group")) {
                     Task {

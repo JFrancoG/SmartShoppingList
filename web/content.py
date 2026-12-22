@@ -17,16 +17,16 @@ ES = {
     "discover": "Descubrir Smart List",
     "help": "Escribir a soporte", "back": "Volver arriba",
     "pages": [
-        ("soporte", "Ayuda y contacto", "Resuelve dudas sobre tu cuenta, tus grupos y Premium.", [
-            ("¿Cómo contacto con soporte?", [
-                "Escribe a soporte@jesusfranco.dev. Cuéntanos qué hiciste, qué ocurrió y qué esperabas. Incluye las versiones de Smart List e iOS y dinos si ves «Datos de prueba».",
+        ("soporte", "Ayuda y soporte", "", [
+            ("¿Qué información debo incluir?", [
+                "Cuéntanos qué hiciste, qué ocurrió y qué esperabas. Incluye las versiones de Smart List e iOS y dinos si ves «Datos de prueba».",
                 "Oculta nombres y productos en las capturas. Evita enviar contraseñas, códigos de Apple, invitaciones, datos bancarios o documentos de identidad."
             ]),
             ("¿Cómo salgo de un grupo?", [
                 "Conservarás tu cuenta. Si administras el grupo y quedan más miembros, primero traspasa la administración. Si eres la última persona, revisa el aviso de cierre antes de salir."
             ]),
             ("¿Cómo elimino mi cuenta?", [
-                "En Smart List, abre Ajustes → Eliminar cuenta. Revisa qué pasará con cada grupo y con tus datos. Verifica tu identidad con Apple y confirma la eliminación solo si quieres continuar.",
+                "En Smart List, abre Ajustes → Mi cuenta → Eliminar cuenta. Revisa qué pasará con cada grupo y con tus datos. Verifica tu identidad con Apple y confirma la eliminación solo si quieres continuar.",
                 "Si no recibes confirmación, recupera la conexión y abre Ajustes → Ver detalles → Comprobar estado. Consulta esa misma solicitud. Si el servicio ya la aceptó, la eliminación continuará aunque intentes cancelarla. Si el problema persiste, escribe a soporte e indica el aviso que ves.",
                 "Una cuenta nueva no recupera los datos eliminados. Eliminar la cuenta tampoco cancela tu suscripción de Apple."
             ]),
@@ -113,16 +113,16 @@ EN = {
     "discover": "Explore Smart List",
     "help": "Email support", "back": "Back to top",
     "pages": [
-        ("support", "Help and contact", "Find answers about your account, groups and Premium.", [
-            ("How can I contact support?", [
-                "Email soporte@jesusfranco.dev. Tell us what you did, what happened and what you expected. Include your Smart List and iOS versions and tell us if you see “Test data”.",
+        ("support", "Help and support", "", [
+            ("What information should I include?", [
+                "Tell us what you did, what happened and what you expected. Include your Smart List and iOS versions and tell us if you see “Test data”.",
                 "Hide names and items in screenshots. Leave out passwords, Apple codes, invitations, bank details and identity documents."
             ]),
             ("How do I leave a group?", [
                 "You keep your account. If you manage the group and other members remain, transfer administration first. If you are the last member, review the closure warning before leaving."
             ]),
             ("How do I delete my account?", [
-                "In Smart List, open Settings → Delete account. Review what will happen to each group and your data. Verify your identity with Apple and confirm only if you wish to proceed.",
+                "In Smart List, open Settings → My account → Delete account. Review what will happen to each group and your data. Verify your identity with Apple and confirm only if you wish to proceed.",
                 "If the result is uncertain, reconnect and open Settings → View details → Check status. Check the same request. Once the service accepts it, deletion continues even if you try to cancel. If the problem persists, tell support what the message says.",
                 "A new account cannot recover deleted data. Deleting your account does not cancel your Apple subscription."
             ]),

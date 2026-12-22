@@ -26,6 +26,7 @@ final class SharedAccountDeletionViewModel {
     private(set) var pending: PendingAccountDeletion?
     private(set) var isBusy = false
     private(set) var notice: LocalizedStringResource?
+    private(set) var statusOffline = false
     private(set) var hasAuthorization = false
     private(set) var isVerifyingIdentity = false
     private(set) var hasLoaded = false
@@ -115,6 +116,7 @@ final class SharedAccountDeletionViewModel {
         if isBusy {
             return String(localized: "Updating deletion request…")
         }
+        if statusOffline && needsStatusRefresh && notice == nil { return String(localized: "No connection") }
         if let notice {
             return String(localized: notice)
         }
@@ -204,7 +206,7 @@ final class SharedAccountDeletionViewModel {
         } catch {
             notice = acceptedUserID != nil
                 ? nil
-                : "Deletion could not be prepared. Check your connection and retry. Nothing has been confirmed."
+                : "Couldn’t load the summary. Nothing has been confirmed."
         }
     }
 
@@ -227,6 +229,11 @@ final class SharedAccountDeletionViewModel {
     }
 
     func receiveAppleAuthorization(_ result: Result<ASAuthorization, any Error>) {
+        if case .failure(let error) = result, (error as? ASAuthorizationError)?.code == .canceled {
+            resetAuthorization()
+            notice = nil
+            return
+        }
         guard case .success(let response) = result,
               let credential = response.credential as? ASAuthorizationAppleIDCredential,
               let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }),
@@ -291,6 +298,7 @@ final class SharedAccountDeletionViewModel {
             try await record(api.deletionStatus(pending.receipt))
             try await clearCancelledPreparation()
         } catch {
+            statusOffline = (error as? SharedAPIError) == .transport
             notice = unconfirmedResultNotice
         }
     }
@@ -343,6 +351,7 @@ final class SharedAccountDeletionViewModel {
         guard pending.lastStatus?.status.wasAccepted != true || result.status.wasAccepted else {
             throw SharedAPIError.invalidResponse
         }
+        statusOffline = false
         pending.lastStatus = result
         // A prepared observation cannot disprove acceptance still in flight after a lost response.
         pending.submitted = result.status == .cancelled ? false : pending.submitted || result.status.wasAccepted
@@ -358,7 +367,7 @@ final class SharedAccountDeletionViewModel {
         do {
             try await prepareChallenge(session: session)
         } catch let error as SharedAPIError {
-            guard case .server(409, "deletion_in_progress", _, _) = error,
+            guard case .server(409, "deletion_in_progress", _, _, _) = error,
                   let receipt = pending?.receipt, let api else { throw error }
             try await record(api.deletionStatus(receipt))
             guard pending?.lastStatus?.status == .cancelled else {

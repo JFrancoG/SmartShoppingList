@@ -2,117 +2,201 @@ import SwiftUI
 
 struct SharedItemEditorView: View {
     @Bindable var viewModel: SharedShoppingViewModel
+    @Environment(\.dynamicTypeSize) private var size
+    @FocusState private var focused: DraftField?
+    @State private var previousStore: UUID?
+    @State private var touched: Set<DraftField> = []
+    @State private var discard = false
+    @State private var previousFocus: DraftField?
+    @State private var saving = false
+    @State private var height: CGFloat = 0
+    @State private var headerHeight: CGFloat = 60
+
+    private var locked: Bool { saving || viewModel.isBusy || viewModel.pendingOperation != nil }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Product details") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        TextField("Product name", text: $viewModel.editName, axis: .vertical)
-                        if let message = viewModel.editLengthMessage(for: .name) {
-                            Text(message)
-                                .font(.footnote)
-                                .foregroundStyle(.danger)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+        VStack(spacing: 0) {
+            header
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(spacing: 0) {
+                        field(.name, title: "Name", value: $viewModel.editName)
+                        Divider()
+                        field(.quantity, title: "Quantity", value: $viewModel.editQuantity)
+                        Divider()
+                        destination
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        TextField("Quantity (optional)", text: $viewModel.editQuantity, axis: .vertical)
-                        if let message = viewModel.editLengthMessage(for: .quantity) {
-                            Text(message)
-                                .font(.footnote)
-                                .foregroundStyle(.danger)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Picker("Store", selection: $viewModel.editStoreID) {
-                        ForEach(viewModel.stores) { store in
-                            Text(store.name).tag(Optional(store.id))
-                        }
-                        Text("New store").tag(nil as UUID?)
-                    }
-                    .tint(.appPrimary)
-                    if viewModel.editStoreID == nil {
-                        VStack(alignment: .leading, spacing: 6) {
-                            TextField("New store name", text: $viewModel.editNewStore, axis: .vertical)
-                            if let message = viewModel.editLengthMessage(for: .store) {
-                                Text(message)
-                                    .font(.footnote)
-                                    .foregroundStyle(.danger)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                    .padding(.horizontal, 16).padding(.vertical, 8).shoppingCard()
+                    .disabled(saving || viewModel.pendingOperation != nil)
+                    if viewModel.pendingOperation != nil {
+                        SharedOperationSection(viewModel: viewModel)
+                    } else {
+                        ShoppingEditRecovery(model: viewModel)
                     }
                 }
-                .listRowBackground(Color.surface)
-                .disabled(!viewModel.canMutate)
-                Section {
-                    if let message = viewModel.editValidationMessage, !viewModel.editHasLengthIssue {
-                        Text(message)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if viewModel.storeItemsState == .loading {
-                        ProgressView("Loading pending products…")
-                    } else if viewModel.storeItemsState != .loaded {
-                        Text("Refresh the list before reviewing this product.")
-                    } else if viewModel.itemEditRequiresReview {
-                        if let current = viewModel.latestEditingItem {
-                            Text("The product has changed. Review its current details before saving your proposal.")
-                            Text(current.name)
-                            if let quantity = current.quantity {
-                                Text(quantity)
-                            }
-                            Button("I have reviewed the current product") {
-                                viewModel.reviewLatestItem()
-                            }
-                            .tint(.appPrimary)
-                            .disabled(!viewModel.canMutate)
-                        } else {
-                            Text("This product is no longer in this store. Close the editor and refresh the list.")
-                        }
-                    }
-                    Button("Save") {
-                        Task {
-                            await viewModel.saveItemEdit()
-                        }
-                    }
-                    .buttonStyle(ShoppingActionButtonStyle())
-                    .disabled(!viewModel.canSaveItemEdit)
-                }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                SharedOperationSection(viewModel: viewModel)
+                .padding(.vertical, 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .modifier(ShoppingFormStyle())
-            .navigationTitle("Edit product")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") {
-                        viewModel.isItemEditorPresented = false
-                    }
-                    .labelStyle(.iconOnly)
-                    .disabled(viewModel.isBusy)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .padding(.horizontal, 16)
+        .background(.canvas)
+        .tint(.appPrimary)
+        .presentationDetents(height > 0 ? [.height(height + headerHeight), .large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled(viewModel.editHasChanges || locked)
+        .background(ShoppingDismissGuard(blocking: viewModel.editHasChanges || locked, attempt: close))
+        .onChange(of: focused) { old, _ in
+            if let old { touched.insert(old) }
+        }
+        .onChange(of: viewModel.editStoreID, initial: true) { _, id in
+            if let id { previousStore = id }
+        }
+        .shoppingAlert(Text("Unsaved changes"), isPresented: $discard) {
+            ShoppingAlertActions(
+                primaryTitle: Text("Discard changes"), primaryRole: .destructive,
+                secondaryTitle: Text("Keep editing")
+            ) {
+                viewModel.closeItemEdit()
+            } cancel: {
+                focused = previousFocus
+            }
+        } message: { EmptyView() }
+        .modifier(ShoppingNoticeModifier(
+            notice: viewModel.alertNotice,
+            isEnabled: viewModel.isItemEditorPresented && !discard && viewModel.pendingOperation == nil,
+            dismiss: viewModel.dismissPresentedNotice
+        ))
+    }
+
+    private func close() {
+        guard !saving, !viewModel.isBusy else { return }
+        if viewModel.editHasChanges && viewModel.pendingOperation == nil {
+            previousFocus = focused
+            discard = true
+        } else {
+            viewModel.closeItemEdit()
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 4) {
+            Button("Close", systemImage: "xmark", action: close)
+                .buttonStyle(ShoppingIconButtonStyle())
+                .disabled(saving || viewModel.isBusy)
+                .accessibilityIdentifier("edit.close")
+            Text("Edit product").shoppingHeading().frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
+            if focused != nil && size.isAccessibilitySize {
+                Button("Hide keyboard", systemImage: "keyboard.chevron.compact.down") { focused = nil }
+                    .buttonStyle(ShoppingIconButtonStyle())
+            }
+            Button {
+                guard viewModel.canSaveItemEdit, !saving else { return }
+                focused = nil
+                saving = true
+                Task {
+                    await viewModel.saveItemEdit()
+                    saving = false
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Refresh", systemImage: "arrow.clockwise") {
-                        Task {
-                            await viewModel.refresh()
+            } label: {
+                Group {
+                    if saving { ProgressView().tint(.onPrimary) }
+                    else { Image(systemName: "checkmark").shoppingSymbol() }
+                }
+                .frame(width: 44, height: 44)
+                .foregroundStyle(.onPrimary)
+                .background(viewModel.canSaveItemEdit || saving ? Color.appPrimary : .textSecondary, in: Circle())
+            }
+            .accessibilityLabel("Save")
+            .accessibilityIdentifier("edit.save")
+            .disabled(!viewModel.canSaveItemEdit || saving)
+        }
+        .labelStyle(.iconOnly)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.top, 16)
+    }
+
+    private func field(_ key: DraftField, title: LocalizedStringKey, value: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            let stacked = size.isAccessibilitySize
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text(title).font(.subheadline).foregroundStyle(.textSecondary).accessibilityHidden(true)
+                TextField(title, text: value, prompt: key == .quantity ? Text("Optional") : Text(""),
+                          axis: stacked ? .vertical : .horizontal)
+                    .multilineTextAlignment(stacked ? .leading : .trailing)
+                    .focused($focused, equals: key)
+                    .submitLabel(key == .name ? .next : .done)
+                    .onSubmit { focused = key == .name ? .quantity : nil }
+                    .frame(minHeight: 44)
+                    .onChange(of: value.wrappedValue) { old, new in
+                        touched.insert(key)
+                        if stacked && new == old + "\n" {
+                            value.wrappedValue = old
+                            focused = key == .name ? .quantity : nil
                         }
                     }
-                    .labelStyle(.iconOnly)
-                    .disabled(viewModel.isBusy)
-                }
+                    .accessibilityIdentifier(key == .name ? "edit.name" : key == .quantity ? "edit.quantity" : "edit.store")
             }
-            .interactiveDismissDisabled(viewModel.isBusy)
-            .modifier(ShoppingNoticeModifier(
-                notice: viewModel.presentedNotice,
-                isEnabled: viewModel.isItemEditorPresented,
-                dismiss: viewModel.dismissPresentedNotice
-            ))
+            if let error = viewModel.editFieldError(key, required: touched.contains(key)) {
+                Text(error).font(.footnote).foregroundStyle(.danger).padding(.bottom, 8)
+            }
+        }
+    }
+
+    @ViewBuilder private var destination: some View {
+        if let id = viewModel.editStoreID {
+            Menu {
+                ForEach(viewModel.stores) { store in
+                    Button { viewModel.editStoreID = store.id } label: {
+                        if id == store.id { Label(store.name, systemImage: "checkmark") }
+                        else { Text(verbatim: store.name) }
+                    }
+                }
+                Divider()
+                Button("New store", systemImage: "plus") {
+                    viewModel.editNewStore = ""
+                    touched.remove(.store)
+                    viewModel.editStoreID = nil
+                    Task { await viewModel.verifyEditStores() }
+                }
+            } label: {
+                let name = viewModel.stores.first { $0.id == id }?.name ?? String(localized: "Choose store")
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text("Store").foregroundStyle(.textSecondary)
+                        Spacer(minLength: 8)
+                        Text(verbatim: name).fixedSize()
+                        Image(systemName: "chevron.down")
+                    }
+                    VStack(alignment: .leading) {
+                        Label("Store", systemImage: "chevron.down").foregroundStyle(.textSecondary)
+                        Text(verbatim: name).multilineTextAlignment(.leading)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("edit.menu")
+        } else {
+            HStack {
+                field(.store, title: "New store", value: $viewModel.editNewStore)
+                    .onAppear { focused = .store }
+                Button("Choose existing store", systemImage: "xmark.circle.fill") {
+                    focused = nil
+                    viewModel.editStoreID = previousStore ?? viewModel.editingItem?.storeId
+                }
+                .labelStyle(.iconOnly).buttonStyle(ShoppingIconButtonStyle())
+            }
+            if let match = viewModel.editMatch {
+                Text("Using \(match.name)").font(.subheadline).foregroundStyle(.textSecondary)
+            }
         }
     }
 }
+
 
 #Preview("Edit pending product", traits: .sharedShopping) {
     @Previewable @Environment(SharedShoppingViewModel.self) var viewModel
@@ -133,6 +217,33 @@ struct SharedItemEditorView: View {
                 viewModel.editName = "Wholemeal hamburger buns with sesame seeds for the weekend barbecue"
                 viewModel.editStoreID = nil
                 viewModel.editNewStore = "The supermarket near the station in the city centre"
+            }
+        }
+}
+
+#Preview("Editor · Hoja", traits: .sharedShopping(.group)) {
+    @Previewable @Environment(SharedShoppingViewModel.self) var model
+    SharedRootView(viewModel: model)
+        .task {
+            if let item = model.items.first {
+                model.beginEditingItem(item)
+                model.editQuantity = "3 briks"
+            }
+        }
+}
+
+#Preview("Editor · AX5", traits: .sharedShopping(.group)) {
+    @Previewable @Environment(SharedShoppingViewModel.self) var model
+    Color.canvas
+        .sheet(isPresented: .constant(true)) {
+            SharedItemEditorView(viewModel: model)
+                .environment(\.dynamicTypeSize, .accessibility5)
+                .preferredColorScheme(.dark)
+        }
+        .task {
+            if let item = model.items.first {
+                model.beginEditingItem(item)
+                model.editQuantity = "3 briks"
             }
         }
 }
