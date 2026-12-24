@@ -1,0 +1,46 @@
+import FluentSQL
+import Testing
+
+/// Compare every old column of every seeded row, including identifiers, timestamps and opaque session material.
+/// Keep the values in memory. Report only the table name on failure.
+struct LegacySnapshot {
+    private let rows: [String: [String]]
+
+    static func capture(_ sql: any SQLDatabase) async throws -> Self {
+        var baseline: [String: [String]] = [:]
+        for table in [
+            "users", "apple_grants", "app_sessions", "groups", "group_memberships", "group_administration_transfers",
+            "stores", "items", "invitations", "mutation_receipts", "account_premium_access", "app_store_subscriptions",
+            "app_store_transactions"
+        ] {
+            let values = try await snapshot(table, on: sql)
+            try #require(!values.isEmpty, "Missing legacy fixture in \(table)")
+            baseline[table] = values
+        }
+        return Self(rows: baseline)
+    }
+
+    func requirePreserved(_ sql: any SQLDatabase) async throws {
+        for (table, before) in rows {
+            let unchanged = try await Self.snapshot(table, on: sql) == before
+            try #require(unchanged, "Unexpected change to legacy rows in \(table)")
+        }
+    }
+
+    private static func snapshot(_ table: String, on sql: any SQLDatabase) async throws -> [String] {
+        let added: [String] = switch table {
+        case "users": ["deleting_at"]
+        case "apple_grants": ["validation_id", "validation_deadline", "validation_uncertain"]
+        case "groups": ["pending_administration"]
+        case "stores": ["created_by", "name_redacted"]
+        case "items": ["name_author_user_id", "quantity_author_user_id", "name_redacted"]
+        case "mutation_receipts": ["result_removed"]
+        case "app_store_subscriptions": ["detached_at"]
+        default: []
+        }
+        let result = try await sql.raw("""
+            SELECT (to_jsonb(t) - \(bind: added)::text[])::text AS value FROM \(ident: table) AS t ORDER BY value
+            """).all()
+        return try result.map { try $0.decode(column: "value", as: String.self) }
+    }
+}
