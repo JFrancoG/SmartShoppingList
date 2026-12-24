@@ -822,3 +822,50 @@ extension SmartShoppingListServerTests {
         await databases.shutdownAsync()
     }
 }
+
+extension SmartShoppingListServerTests {
+    @Test(
+        "Archive a synthetic database and independently checkpoint a later accepted deletion",
+        .enabled(if: Environment.get("SL_REHEARSAL") == "1")
+    )
+    func localRecoverySource() async throws {
+        let fixture = try await DeletionServiceFixture.make()
+        let survivor = try await ShoppingFixture.user()
+        let pending = try await DeletionServiceFixture.make()
+        for user in [fixture.user, survivor, pending.user] {
+            let group = try await ShoppingFixture.group(user)
+            _ = try await StoreQuotaFixture.add(
+                user,
+                group: group,
+                store: "Test",
+                count: 3
+            )
+        }
+        let sql = try shoppingSQL(database)
+        try await sql.raw("""
+            CREATE TABLE rehearsal_control AS SELECT id FROM users WHERE id = \(bind: survivor.id)
+            """).run()
+        let request = try await pending.prepare()
+        _ = try await pending.service.accept(user: pending.user.id, body: request.body())
+        let preparation = try await fixture.prepare()
+        try recoveryStep("snapshot")
+        try #require(try await AccountDeletionWorker(service: pending.service).runNext())
+        try #require(try await pending.userExists() == false)
+        _ = try await fixture.service.accept(user: fixture.user.id, body: preparation.body())
+        try #require(try await AccountDeletionWorker(service: fixture.service).runNext())
+        try #require(try await fixture.userExists() == false)
+        try recoveryStep("cut")
+        try await sql.raw("DROP TABLE rehearsal_control").run()
+        try await sql.raw("DROP SCHEMA local_history CASCADE").run()
+    }
+
+    private func recoveryStep(_ step: String) throws {
+        let python = try #require(Environment.get("SL_PYTHON"))
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: python)
+        process.arguments = ["recovery/rehearsal.py", step]
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+    }
+}
