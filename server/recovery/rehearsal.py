@@ -19,10 +19,11 @@ def check(ok, label):
         raise RuntimeError(label)
 
 
-def cli(*args, fail=False):
+def cli(*args, refusal=None):
     result = subprocess.run([sys.executable, HERE / "local.py", *args], capture_output=True, text=True)
-    if fail:
-        check(result.returncode != 0 and result.stderr.startswith("ALERT local-recovery"), "expected refusal")
+    if refusal is not None:
+        expected = f"ALERT local-recovery {args[0]} blocked ({refusal})"
+        check(result.returncode == 1 and result.stderr.strip() == expected, f"expected {expected}")
     elif result.returncode:
         raise RuntimeError(result.stderr)
     return result.stdout.strip()
@@ -35,7 +36,7 @@ def snapshot():
         with db.transaction(force_rollback=True):
             db.execute("UPDATE account_deletion_jobs SET accepted_at = now() WHERE state = 'prepared'")
             check(db.execute("SELECT count(*) FROM local_history.acceptances").fetchone() == (1,), "trigger")
-    cli("monitor", fail=True)
+    cli("monitor", refusal="missing daily backup")
     filename = cli("daily")
     cli("monitor")
     check(cli("cutoff").endswith(":0"), "unexpected initial cursor")
@@ -44,7 +45,7 @@ def snapshot():
 
 
 def cut():
-    cli("monitor", fail=True)
+    cli("monitor", refusal="unconfirmed cutoff")
     cutoff = cli("cutoff")
     check(cutoff.endswith(":1"), "missing acceptance")
     cli("checkpoint")
@@ -52,7 +53,7 @@ def cut():
     (ROOT / "cut").write_text(cutoff)
     with Cluster().connect(os.environ["SL_SOURCE"]) as db:
         db.execute("ALTER TABLE account_deletion_jobs DISABLE TRIGGER local_acceptance")
-        cli("daily", fail=True)
+        cli("daily", refusal="missing journal trigger")
         db.execute("ALTER TABLE account_deletion_jobs ENABLE TRIGGER local_acceptance")
         # Test expiry in a separate store. The retained export above is the disaster recovery input.
         with tempfile.TemporaryDirectory(dir=ROOT) as history, patch.dict(os.environ, SL_HISTORY=history):
@@ -61,30 +62,31 @@ def cut():
             check(db.execute("SELECT floor_id, last_id FROM local_history.cursor_state").fetchone() == (1, 1),
                   "wrong retention floor")
             check(not db.execute("SELECT 1 FROM local_history.acceptances").fetchone(), "expired row retained")
-            cli("monitor", fail=True)
+            cli("monitor", refusal="missing coverage")
         db.execute("UPDATE local_history.cursor_state SET last_id = last_id + 1")
-        cli("checkpoint", fail=True)
+        cli("checkpoint", refusal="journal truncated")
 
 
 def verify():
     filename = (ROOT / "name").read_text()
     cutoff = (ROOT / "cut").read_text()
     command = ("restore", filename, cutoff)
-    cli("restore", filename, f"{uuid.uuid4()}:1", fail=True)
-    cli("restore", "../" + filename, cutoff, fail=True)
     key = Path(os.environ["SL_KEYS"]) / "recovery.key"
-    cli(*command, fail=True)
+    cli(*command, refusal="FileNotFoundError")
     cli("keygen")
-    cli(*command, fail=True)
+    cli(*command, refusal="InvalidTag")
     key.unlink()
     (ROOT / "escrow" / "recovery.key").rename(key)
+    # Verify the inputs with the original key present, otherwise a missing key masks both checks.
+    cli("restore", filename, f"{uuid.uuid4()}:1", refusal="unconfirmed cutoff")
+    cli("restore", "../" + filename, cutoff, refusal="invalid snapshot name")
     for artifact in (BACKUPS / filename, HISTORY):
         original = artifact.read_bytes()
         artifact.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
-        cli(*command, fail=True)
+        cli(*command, refusal="InvalidTag")
         if artifact == HISTORY:
             artifact.write_bytes((ROOT / "old").read_bytes())
-            cli(*command, fail=True)
+            cli(*command, refusal="unconfirmed cutoff")
         artifact.write_bytes(original)
     cluster = Cluster()
     with cluster.connect("postgres") as db:
@@ -92,16 +94,21 @@ def verify():
               "invalid input reached restore")
     name = cli(*command)
     with cluster.connect(name) as db:
-        for table, field in [("users", "id"), ("app_sessions", "user_id"),
-                             ("apple_grants", "user_id"), ("items", "created_by")]:
+        for table, field, expected in [
+            ("users", "id", 1),
+            ("app_sessions", "user_id", 1),
+            ("apple_grants", "user_id", 1),
+            ("group_memberships", "user_id", 1),
+            ("groups", "administrator_user_id", 1),
+            ("items", "created_by", 3),
+        ]:
             total, retained = db.execute(f"""
                 SELECT count(*), count(*) FILTER (WHERE {field} IN (SELECT id FROM rehearsal_control))
                 FROM {table}
             """).fetchone()
-            check(total == retained and (total == 3 if table == "items" else total > 0), table)
-        check(db.execute("SELECT count(*) FROM groups").fetchone() == (1,), "group")
+            check(total == retained == expected, f"unexpected rows in {table} after deletion replay")
         check(db.execute("SELECT to_regnamespace('local_history') IS NULL").fetchone() == (True,), "history copied")
-    print("PASS isolated restore, post-snapshot deletion, survivor, missing/wrong key, tamper, stale history and gaps")
+    (ROOT / "verified").touch(exist_ok=False)
 
 
 if __name__ == "__main__":
