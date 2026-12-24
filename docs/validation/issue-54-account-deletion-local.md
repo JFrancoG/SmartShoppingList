@@ -40,6 +40,10 @@ Los tests recorren HTTP/PostgreSQL, migraciones y reversiones, reconstrucción/p
 
 Durante la validación se corrigieron un acceso incorrecto a índices de `ArraySlice` al decodificar CBOR, las carreras de autenticación con eliminación, errores de contrato mal clasificados en iOS y la pérdida prematura de la credencial al no poder comprobar una eliminación remota. La última corrección de prueba limita la caducidad simulada a concesiones con un lease existente; no altera producción.
 
+## Ensayo posterior de migración · 24 de diciembre de 2026
+
+La [#54-B](issue-54-migration-rehearsal.md) añade una prueba local con datos anteriores al contrato 0.6. Documenta el fallo parcial de la actualización, la restauración en otra base y los criterios para mantener detenidas las escrituras. Sigue pendiente comprobar el esquema y el volumen del entorno elegido.
+
 ## Pendiente antes de activar
 
 El [ensayo Sandbox/TestFlight](issue-54-account-deletion-rehearsal.md) concreta recursos, identidades, copia, distribución, pasos y criterios de parada. Está preparado, no ejecutado.
