@@ -9,7 +9,9 @@ cd "$(dirname "$0")/.."
 export SL_LAB SL_PYTHON SL_PORT SL_SOCKET_DIR SL_PASSWORD SL_SOURCE=sl54a_local_testing
 SL_PYTHON=$(command -v python3)
 "$SL_PYTHON" -c 'import psycopg, cryptography'
-[[ $(pg_dump --version) == *" 18."* ]]
+for tool in initdb pg_ctl createdb pg_dump pg_restore; do
+  [[ $("$tool" --version) == *" 18."* ]] || { echo "PostgreSQL 18 required" >&2; exit 1; }
+done
 [[ -x .build/debug/SmartShoppingListServer ]]
 SL_LAB=$(mktemp -d /tmp/sl54a.XXXXXXXX)
 cleanup() {
@@ -47,3 +49,6 @@ rm "$SL_KEYS/recovery.key"
 unset SL_SOURCE
 start target "''"
 "$SL_PYTHON" recovery/rehearsal.py verify
+# A successful process exit alone does not establish that the restore assertions ran.
+test -f "$SL_LAB/verified"
+echo "PASS isolated restore, post-snapshot deletion, survivor, missing/wrong key, tamper, stale history and gaps"

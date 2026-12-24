@@ -11,9 +11,11 @@ python3 -m venv recovery/.venv
 source recovery/.venv/bin/activate
 python3 -m pip install --only-binary=:all: -r recovery/requirements.txt
 swift build --build-tests --force-resolved-versions --jobs 4
-python3 -m unittest discover -s recovery
+python3 recovery/check_archive_tests.py
 ./recovery/rehearse.sh
 ```
+
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos las nueve pruebas de archivos y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba y el ensayo anterior de Docker. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -21,8 +23,8 @@ El ensayo requiere que pase la prueba Swift `localRecoverySource` y que al final
 2. Instalar el registro en el origen de prueba. Verificar que la reversión de una aceptación no deja un hueco. Generar la primera copia y comprobarla.
 3. Ejecutar el trabajador de la baja pendiente. Aceptar la segunda baja y purgarla con el servicio y trabajador reales y un doble de Apple. Detectar el desfase del historial y exportarlo. Guardar el corte observado directamente en el origen.
 4. Simular la desactivación del disparador, la caducidad de registros y la pérdida de una posición. Apagar el origen y eliminar la clave activa.
-5. Con credenciales nuevas, rechazar clave ausente o errónea, archivos alterados, historial anterior al corte, origen ajeno y rutas arbitrarias antes de crear la base. Recuperar la clave de la copia de custodia y restaurar en otra instancia.
-6. Comprobar que solo quedan la cuenta de control, su sesión, su autorización, su grupo y sus tres productos. La tabla `rehearsal_control` identifica al superviviente exclusivamente en la prueba. El purgador obtiene las bajas de la instantánea y del historial.
+5. Con credenciales nuevas, rechazar la clave ausente y la errónea. Recuperar la clave de custodia antes de probar el corte de otro origen, la ruta inválida, los archivos alterados y el historial anterior al corte. Exigir el motivo previsto para cada rechazo y comprobar que el destino sigue vacío. Restaurar en la segunda instancia.
+6. Comprobar que solo quedan la cuenta de control, su sesión, su autorización, su pertenencia al grupo, el grupo que administra y sus tres productos. Solo entonces se genera la marca temporal de éxito. La tabla `rehearsal_control` identifica al superviviente exclusivamente en la prueba. El purgador obtiene las bajas de la instantánea y del historial.
 
 ## Contrato de la herramienta
 

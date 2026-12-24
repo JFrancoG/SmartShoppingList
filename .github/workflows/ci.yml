@@ -2,7 +2,8 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    # Also validate the stacked recovery work before #62 reaches main.
+    branches: [main, codex/issue-54a-backup-recovery]
   push:
     branches: [main]
   workflow_dispatch:
@@ -80,6 +81,50 @@ jobs:
           path: server/ci-logs/*.log
           if-no-files-found: ignore
           retention-days: 7
+
+  recovery:
+    name: Offline recovery (Linux amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: swift:6.4.0-noble@sha256:64bab762bc73a3fda6d9ebc559258bd6d7660c10a705bb25ecacad2f99d066f9
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare isolated recovery workspace
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            bison build-essential bzip2 curl flex passwd pkg-config python3-venv util-linux zlib1g-dev
+          # initdb refuses root. Keep the runner checkout and its credentials out of the lab.
+          useradd --create-home --user-group --shell /bin/bash recovery
+          install -d -o recovery -g recovery /home/recovery/server
+          cp -R server/{Package.swift,Package.resolved,Sources,Tests,recovery} /home/recovery/server/
+          chown -R recovery:recovery /home/recovery/server
+      - name: Check archive integrity, retention and monitoring
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery PATH="$PATH" bash -eu -c '
+            python3 -m venv ../venv
+            ../venv/bin/python -m pip install --only-binary=:all: -r recovery/requirements.txt
+            ../venv/bin/python -m pip check
+            ../venv/bin/python recovery/check_archive_tests.py
+          '
+      - name: Build PostgreSQL 18.6 and the locked Swift test suite
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery PATH="$PATH" bash -eu -c '
+            bash recovery/build_postgres.sh
+            swift build --build-tests --force-resolved-versions --jobs 4
+          '
+      - name: Restore without the source or active key and check deletion replay
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh
 
   server-image:
     name: Server runtime image (Linux amd64)
