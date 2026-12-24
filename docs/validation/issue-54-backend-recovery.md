@@ -1,6 +1,6 @@
 # Smart List · Validación local de servidor y recuperación · #54
 
-15 de diciembre de 2026. Solo datos sintéticos. Ningún comando de esta guía requiere credenciales de Apple ni acceso al proveedor.
+Actualizado el 24 de diciembre de 2026. Solo datos sintéticos. Ningún comando de esta guía requiere credenciales de Apple ni acceso al proveedor.
 
 ## Diagnósticos
 
@@ -8,7 +8,15 @@ El arranque limita el detalle de los registradores a info o superior. Las petici
 
 Los identificadores de invitación, grupo, tienda y producto siguen viajando en las rutas. No introducir secretos en URL. Al desplegar en Sandbox, enviar marcadores sintéticos distintos por campo, revisar por separado salida del proceso, HTTP del proveedor, proxy y PostgreSQL, y registrar dónde aparecen y durante cuánto tiempo. El filtro de Vapor solo cubre la aplicación.
 
-## Ensayo reproducible
+## Recuperación con el origen apagado · #54-A
+
+El [laboratorio de recuperación](../../server/recovery/README.md) permite conservar las copias cifradas y exportar el historial de bajas por separado. Incluye la preparación del entorno, los comandos de operación, una propuesta de programación y los criterios para detener la restauración.
+
+En el ensayo local con PostgreSQL 18.6 se apagó el origen, se retiró la clave activa y se recuperó la clave de custodia. La segunda instancia eliminó una cuenta pendiente en la instantánea y otra aceptada después. Se conservaron la cuenta de control, su sesión, su autorización, su grupo y sus tres productos. Se comprobaron también los rechazos por manipulación, clave incorrecta, historial incompleto o anterior al corte y pérdida de cobertura al caducar los registros.
+
+El alcance es local. La copia de custodia y el historial se ensayan en directorios separados de la misma máquina. Siguen pendientes la separación física, la cobertura de las bajas si se pierde el origen antes de exportar, el proveedor y la entrega real de alertas. La base restaurada permanece aislada.
+
+## Ensayo inicial con Docker
 
 Desde la raíz, con Swift y Docker local, ejecutar lo siguiente.
 

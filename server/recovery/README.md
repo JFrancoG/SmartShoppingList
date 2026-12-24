@@ -1,0 +1,63 @@
+# Recuperación local de Smart List · #54-A
+
+Este laboratorio usa datos ficticios y dos clústeres desechables de PostgreSQL 18. El segundo solo escucha en un socket Unix privado. El cliente de recuperación exige un socket local incluso para el origen. Nunca se llama al proveedor de identidad, se arranca la aplicación restaurada ni se habilita tráfico.
+
+## Repetir el ensayo
+
+Desde `server/`, con Swift 6.4, Python 3.11 o posterior y los binarios de PostgreSQL 18 en `PATH`, ejecutar como usuario normal.
+
+```bash
+python3 -m venv recovery/.venv
+source recovery/.venv/bin/activate
+python3 -m pip install --only-binary=:all: -r recovery/requirements.txt
+swift build --build-tests --force-resolved-versions --jobs 4
+python3 -m unittest discover -s recovery
+./recovery/rehearse.sh
+```
+
+El ensayo requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba y el ensayo anterior de Docker. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
+
+1. Preparar las migraciones reales, tres cuentas y tres grupos con tres productos cada uno. Una baja ya está aceptada pero pendiente de purga. Otra cuenta prepara su baja sin aceptarla todavía.
+2. Instalar el registro en el origen de prueba. Verificar que la reversión de una aceptación no deja un hueco. Generar la primera copia y comprobarla.
+3. Ejecutar el trabajador de la baja pendiente. Aceptar la segunda baja y purgarla con el servicio y trabajador reales y un doble de Apple. Detectar el desfase del historial y exportarlo. Guardar el corte observado directamente en el origen.
+4. Simular la desactivación del disparador, la caducidad de registros y la pérdida de una posición. Apagar el origen y eliminar la clave activa.
+5. Con credenciales nuevas, rechazar clave ausente o errónea, archivos alterados, historial anterior al corte, origen ajeno y rutas arbitrarias antes de crear la base. Recuperar la clave de la copia de custodia y restaurar en otra instancia.
+6. Comprobar que solo quedan la cuenta de control, su sesión, su autorización, su grupo y sus tres productos. La tabla `rehearsal_control` identifica al superviviente exclusivamente en la prueba. El purgador obtiene las bajas de la instantánea y del historial.
+
+## Contrato de la herramienta
+
+Para un laboratorio persistente, utilizar únicamente un clúster local de prueba de confianza. La cuenta `vapor_test` necesita permisos para instalar el esquema auxiliar en origen y crear bases en destino. Los permisos amplios del laboratorio se limitan a esos clústeres. Los comandos se ejecutan mediante `python3 recovery/local.py` desde `server/`.
+
+| Configuración | Valor requerido |
+| --- | --- |
+| `SL_SOCKET_DIR`, `SL_PORT`, `SL_PASSWORD` | Directorio privado del socket, puerto y contraseña de la instancia local correspondiente. Inyectar la contraseña fuera del repositorio. |
+| `SL_SOURCE` | Base ya migrada con nombre `sl54a_<nombre>_testing`. Usar de 1 a 24 letras minúsculas o dígitos en el nombre. Se omite al restaurar. |
+| `SL_KEYS`, `SL_BACKUPS`, `SL_HISTORY` | Tres directorios preexistentes y distintos fuera de Git, sin anidamiento, propiedad del operador y con permisos 0700. Una raíz de origen por conjunto de directorios. |
+
+- `keygen` genera una clave de 256 bits en `recovery.key` con permisos 0600. No sobrescribe la existente. Guardar una copia separada y verificar su recuperación. Ante una pérdida, recuperar la clave original.
+- `install` se ejecuta una vez antes de la primera copia. Crea un identificador de origen, un contador transaccional y un disparador sobre la aceptación de bajas. No reconstruye bajas históricas ni modifica las migraciones normales.
+- `daily` crea una copia PostgreSQL en formato personalizado. El contador y `pg_dump` comparten la misma instantánea exportada. Excluye los datos del registro de bajas. Actualiza el historial antes y después, verifica la cobertura y devuelve el nombre de la copia.
+- `checkpoint` exporta el historial cifrado a `history.enc`. El registro guarda posición, UUID de cuenta y hora de captura. El fichero exportado contiene las posiciones y UUID necesarios, origen, límites y hora de exportación. Se valida la continuidad antes de reemplazarlo.
+- `monitor` comprueba la integridad y cobertura de todas las copias retenidas frente al origen. Falla si hay desfase, si la última copia cumple 25 horas o si el historial cumple dos horas. Un desfase exige repetir `checkpoint` y verificar de nuevo.
+- `cutoff` lee el origen y su última posición. Tras detener escritores, exportar un último `checkpoint`, ejecutar `monitor` y registrar el resultado de `cutoff` en un control independiente y protegido. Si falta una referencia fiable hasta el último cambio aceptado, detener la recuperación. Un historial antiguo y su propio contador no demuestran cobertura.
+- `restore <archivo.snapshot> <origen:posición>` usa el socket y la contraseña de **destino**. Autentica ambos archivos y exige un historial de menos de 24 horas que alcance exactamente el corte. Crea una base aleatoria `slrestore_…_testing` desde `template0`, restaura en una transacción y aplica las bajas pendientes y posteriores mediante `AccountDataPurger` bajo bloqueo exclusivo. Devuelve el nombre de la base aislada. Ante un fallo intenta eliminar únicamente la base que acaba de crear. Comprobar y retirar los restos tras interrupciones. No usar volcados de terceros.
+
+## Frecuencia, alertas y retención
+
+Ejemplo de cron para un laboratorio con rutas absolutas y variables inyectadas por su supervisor. Los horarios de ejemplo son UTC. No se instala ninguna tarea. Redirigir el estado de salida y el error estándar al canal de alertas del operador, omitiendo los secretos y la salida estándar.
+
+```cron
+10 2 * * * /opt/lab/venv/bin/python /opt/lab/server/recovery/local.py daily >/dev/null
+0 * * * * /opt/lab/venv/bin/python /opt/lab/server/recovery/local.py checkpoint >/dev/null
+5 * * * * /opt/lab/venv/bin/python /opt/lab/server/recovery/local.py monitor >/dev/null
+```
+
+Un fallo devuelve código distinto de cero. Los errores operativos llevan la marca `ALERT local-recovery` y una categoría sin datos del usuario. El supervisor externo debe detectar también la ausencia de ejecuciones. Comprobar entrega y escalado antes de confiar en las alertas. El bloqueo local evita dos escrituras simultáneas sobre el mismo historial.
+
+Las copias usan AES-256-GCM con nonce aleatorio y nombre y versión autenticados. Las escrituras se publican de forma atómica. Se rechazan copias de 14 días o más. En cada exportación se retiran los archivos gestionados que hayan caducado y el prefijo contiguo de bajas de esa antigüedad. La retención de 14 días es una decisión del laboratorio dentro del máximo de 30 días. Si caduca parte del historial necesario se bloquea la recuperación. Si se detienen los trabajos, la eliminación física también se detiene. Medir aparte la eliminación efectiva en réplicas, versiones, instantáneas y registros.
+
+## Límites de la evidencia
+
+El proceso mantiene el volcado en memoria y está dimensionado para datos sintéticos pequeños. Las carpetas del ensayo comparten máquina. Falta demostrar custodia de claves y almacenamiento independientes, protección contra retrocesos, exportación de cada aceptación hasta el último corte incluso si se pierde el origen, supervisión real, tiempos de recuperación y pérdida máxima admisible en el proveedor elegido. Una exportación horaria deja una ventana de pérdida.
+
+La base restaurada sigue en cuarentena. Faltan la conciliación de trabajos de borrado y revocaciones de Apple, sesiones revocadas, compras, cesiones y otros cambios posteriores. Seguir el [procedimiento de validación](../../docs/validation/issue-54-backend-recovery.md) antes de cualquier decisión de reapertura.
