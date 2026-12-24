@@ -1,0 +1,2 @@
+// Explicit opt-in for internal subscription tests. Never selects a backend.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) SMART_LIST_PREMIUM

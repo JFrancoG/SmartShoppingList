@@ -61,6 +61,7 @@ struct SandboxRefundCandidate {
     }
 }
 
+#if SMART_LIST_PREMIUM
 extension StoreKitSubscriptionStore: SandboxRefundStore {
     func refundableTransactionID(appAccountToken: UUID, productIDs: [String]) async -> UInt64? {
         var candidates: [SandboxRefundCandidate] = []
@@ -86,4 +87,5 @@ extension StoreKitSubscriptionStore: SandboxRefundStore {
         )
     }
 }
+#endif
 #endif

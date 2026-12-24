@@ -2,6 +2,18 @@ import Foundation
 import JWTKit
 import Vapor
 
+/// Deployment policy is independent of Apple's verification environment.
+enum AppStoreMode: String, Sendable {
+    case standard
+    case free
+
+    static func load(environment value: (String) -> String? = Environment.get) throws -> Self {
+        guard let raw = value("SMART_LIST_PURCHASE_MODE") else { return .standard }
+        guard let mode = Self(rawValue: raw) else { throw AppStoreGatewayError.invalidConfiguration }
+        return mode
+    }
+}
+
 enum AppStoreEnvironment: String, Codable, Sendable {
     case production = "Production"
     case sandbox = "Sandbox"

@@ -1,11 +1,11 @@
-Smart List organises shopping lists by store. The app supports English and Spanish. Microphone access and Apple Intelligence are optional.
+Smart List is a shared shopping list for iPhone and iPad. This version is free and has no in-app purchases. Each account can create or join one group. A group can have three active shops with up to 50 pending items per shop. The app uses the verified AppTransaction environment to separate test and live data.
 
-1. Open Add. On a device with Apple Intelligence enabled, type “Bread and tomatoes from the supermarket” and tap Interpret text. Review the suggested items. Without Apple Intelligence, use Add manually and enter an item and store. You can save a local draft before signing in.
+1. Before signing in, try adding bread and tomatoes from the supermarket to a local draft. On a device with Apple Intelligence enabled, type “Bread and tomatoes from the supermarket” and review the suggestions. You can also add items manually. Microphone access is optional.
 
-2. To test shared lists, open Settings and use Sign in with Apple. Create a group named Review. Add bread and tomatoes to the same store. Confirm the suggested products or add them individually.
+2. To test shared lists, open Settings and use Sign in with Apple. Create a group named Review. Add the bread and tomatoes to the same shop and confirm the items.
 
-3. Open Shop, select the store and tap Refresh. Tick only the bread, then tap Confirm purchase. This records a shopping-list action. It does not charge the reviewer. Refresh to see the tomatoes still on the list.
+3. Select the supermarket on the shopping screen. Tick only the bread, then tap Confirm purchase. This records the items picked up at the shop. There is no charge. Refresh the list to see the tomatoes still pending.
 
-4. To test collaboration, create and share an invitation from Settings. Open it on a second device with a different eligible account, then accept the invitation in Settings. Refresh the same store on both devices after making a change.
+4. To test collaboration, share an invitation from Settings. Open it on a second device using a different eligible account that does not already belong to a group. Accept the invitation and refresh the same shop on both devices after making a change.
 
-5. To review account deletion, open Settings > Delete account. Review the impact on the group. Apple identity verification precedes the final destructive confirmation. Only complete this step with a disposable review account, after all other tests.
+5. To review account deletion, open Settings, select the account and tap Delete account. Review the impact on the group. Apple identity verification precedes the final confirmation. Only complete this step with a disposable review account after all other tests.

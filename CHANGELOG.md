@@ -9,6 +9,7 @@
 - 2026-11-16 | 📦 build(ios): prepare internal TestFlight build 9
 
 ### Added
+- 2026-12-24 | ✨ feat(release): prepare the purchase-free edition ([#54](https://github.com/JFrancoG/SmartShoppingList/issues/54))
 
 - 2026-12-15 | ✨ feat(quotas): raise free pending items per store to 50
 

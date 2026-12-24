@@ -21,6 +21,7 @@ func configure(
     app.logger.logLevel = max(app.logger.logLevel, .info)
     app.http.server.configuration.logger.logLevel = max(app.http.server.configuration.logger.logLevel, .info)
 
+    let mode: AppStoreMode = app.environment == .testing ? .standard : try AppStoreMode.load()
     let appStoreGateway: any AppStoreGateway
     if let suppliedGateway {
         appStoreGateway = suppliedGateway
@@ -83,7 +84,8 @@ func configure(
         app,
         databases: databases,
         accountCapacity: effectiveCapacity,
-        appStoreGateway: appStoreGateway
+        appStoreGateway: appStoreGateway,
+        appStoreMode: mode
     )
 }
 

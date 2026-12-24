@@ -1,8 +1,8 @@
 # Smart List 1.0 · Ficha de App Store para España
 
-Borrador interno del 15 de diciembre de 2026 · [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54). Sin envío ni cambios en App Store Connect. Los archivos de texto contienen únicamente el valor propuesto para cada campo.
+Borrador interno del 23 de diciembre de 2026 · [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54). Sin envío ni cambios en App Store Connect. Los archivos de texto contienen únicamente el valor propuesto para cada campo.
 
-**Tu lista, en una frase.** La primera línea demuestra el beneficio con la cena y el cuaderno de mañana. El subtítulo explica que la lista se comparte. La descripción concreta cómo repartirse los recados y cuándo hay que actualizar.
+**Tu lista, en una frase.** La primera línea combina la compra del súper y un cuaderno de la papelería. El subtítulo explica que la lista se comparte. La descripción concreta cómo repartirse los recados y cuándo hay que actualizar.
 
 | Campo | Español de España | Inglés británico |
 |---|---|---|
@@ -36,9 +36,9 @@ Rutas tomadas del generador local de la web. Verificar por HTTPS, sin sesión, e
 
 El [plan de lanzamiento](lanzamiento-gratuito.md) recoge los precios de referencia y el aumento acordado del límite gratuito. Verificar que el servidor desplegado aplica el máximo de 50 pendientes por tienda antes de publicar.
 
-**Si se lanza sin compras**, usar la descripción base tras verificar que la versión candidata funciona sin ofertas de pago, precios ni llamadas a contratar. El borrador local de la web todavía menciona Premium. Alinear app, web, condiciones y notas de revisión. No prometer gratuidad indefinida.
+**Si se lanza sin compras**, usar las descripciones preparadas con los límites de 1/3/50 tras verificar que la versión candidata funciona sin ofertas de pago, precios ni llamadas a contratar. El borrador local de la web todavía menciona Premium. Alinear app, web, condiciones y notas de revisión. No prometer gratuidad indefinida.
 
-**Si se lanza con Premium**, añadir el anexo del idioma correspondiente al final de la descripción con una línea en blanco. Validar enlaces, licencia aplicable, renovación y restauración en la app. Comprobar el precio localizado y los dos productos en la misma oferta de servicio. Presentar las primeras suscripciones con la versión y sus evidencias de revisión. No incluir precios estimados en la ficha.
+**Si se lanza con Premium**, identificar expresamente los límites del plan gratuito, retirar la frase de ausencia de compras tanto de la descripción como de las notas de revisión y añadir el anexo del idioma correspondiente. Validar enlaces, licencia aplicable, renovación y restauración en la app. Comprobar el precio localizado y los dos productos en la misma oferta de servicio. Presentar las primeras suscripciones con la versión y sus evidencias de revisión. No incluir precios estimados en la ficha.
 
 | Propuesta condicionada | ES | EN |
 |---|---|---|

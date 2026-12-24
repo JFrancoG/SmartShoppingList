@@ -6,6 +6,105 @@ import Vapor
 import VaporTesting
 
 extension SmartShoppingListServerTests {
+    @Test("Free launch rejects commercial writes even with valid Apple evidence")
+    func freeLaunchRejectsCommercialWrites() async throws {
+        let user = try await ShoppingFixture.user()
+        let sql = try shoppingSQL(database)
+        let now = try await databaseClock(sql)
+        let value = SubscriptionServiceFixture.transaction(user: user.id, now: now, expiry: 86_400)
+        let gateway = SubscriptionServiceGateway(
+            transaction: value,
+            snapshots: [SubscriptionServiceFixture.snapshot(value)],
+            notification: SubscriptionServiceFixture.notification(transaction: value)
+        )
+        try await SubscriptionServiceFixture.withFreeLaunch(gateway) {
+            let path = "/v1/account/subscription"
+            let unauthorized = try await app.sendRequest(.POST, path + "/transactions")
+            #expect(unauthorized.status == .unauthorized)
+            let read = try await ShoppingFixture.request(.GET, path, user)
+            let status = try ShoppingFixture.object(read)
+            #expect(read.status == .ok)
+            #expect(status["isConfigured"] == .bool(false))
+            #expect(status["productIDs"] == .array([]))
+            let responses = [
+                try await SubscriptionServiceFixture.submit(user),
+                try await SubscriptionServiceFixture.notify(),
+                try await ShoppingFixture.request(.POST, path + "/recovery-challenges", user),
+                try await ShoppingFixture.request(.POST, path + "/recovery", user)
+            ]
+            for response in responses {
+                #expect(response.status == .serviceUnavailable)
+                #expect(try ShoppingFixture.object(response)["code"] == .string("subscription_unavailable"))
+            }
+            #expect(try await PremiumAccessFixture.capabilities(user)["premiumActive"] == .bool(false))
+        }
+        let writes = try await sql.raw("""
+            SELECT 1 FROM app_store_subscriptions UNION ALL SELECT 1 FROM app_store_transactions
+            UNION ALL SELECT 1 FROM app_store_notifications UNION ALL SELECT 1 FROM account_premium_access
+            UNION ALL SELECT 1 FROM subscription_recovery_jobs UNION ALL SELECT 1 FROM subscription_recovery_challenges
+            """).all()
+        #expect(writes.isEmpty)
+    }
+
+    @Test("Free launch keeps one group, three stores and fifty shared pending items per store")
+    func freeLaunchEnforcesSharedLimits() async throws {
+        let user = try await ShoppingFixture.user()
+        try await SubscriptionServiceFixture.withFreeLaunch(UnconfiguredAppStoreGateway()) {
+            let group = try await ShoppingFixture.group(user)
+            let duplicate = try await ShoppingFixture.request(
+                .POST,
+                "/v1/groups",
+                user,
+                .object(["operationId": .string(UUID().uuidString.lowercased()), "name": .string("Second")])
+            )
+            #expect(try StoreQuotaFixture.code(duplicate) == "group_limit_reached")
+            let capacity = try await StoreQuotaFixture.capacity(user, group: group)
+            #expect(capacity["limits"] == StoreQuotaFixture.freeLimits)
+            try await checkSharedStoreBoundary(owner: user, group: group)
+            _ = try await StoreQuotaFixture.add(
+                user,
+                group: group,
+                store: "Third",
+                count: 1
+            )
+            let fourth = try await ShoppingFixture.request(
+                .POST,
+                "/v1/groups/\(group)/item-batches",
+                user,
+                ShoppingFixture.batch(names: ["Extra"], stores: ["Fourth"])
+            )
+            #expect(try StoreQuotaFixture.code(fourth) == "store_limit_reached")
+            #expect(try await StoreQuotaFixture.stores(user, group: group).count == 3)
+        }
+    }
+
+    @Test("Free launch reads the stored deadline without ingesting a new Apple state")
+    func freeLaunchKeepsPreviousAccess() async throws {
+        let user = try await ShoppingFixture.user()
+        let now = try await databaseClock(shoppingSQL(database))
+        let value = SubscriptionServiceFixture.transaction(user: user.id, now: now, expiry: 86_400)
+        let gateway = SubscriptionServiceGateway(
+            transaction: value,
+            snapshots: [SubscriptionServiceFixture.snapshot(value)]
+        )
+        try await SubscriptionServiceFixture.withRoutes(gateway) {
+            try #require(try await SubscriptionServiceFixture.submit(user).status == .ok)
+        }
+        let before = try await SubscriptionServiceFixture.ledger(user)
+        let revoked = SubscriptionServiceFixture.transaction(user: user.id, now: now, expiry: 86_400, revoked: true)
+        let revokedState = SubscriptionServiceFixture.snapshot(revoked, status: 5)
+        await gateway.replace(transaction: revoked, snapshots: [revokedState])
+        try await SubscriptionServiceFixture.withFreeLaunch(gateway) {
+            let read = try await ShoppingFixture.request(.GET, "/v1/account/subscription", user)
+            let status = try ShoppingFixture.object(read)
+            #expect(status["isConfigured"] == .bool(false))
+            #expect(status["state"] == .string("subscribed"))
+            #expect(status["expiresAt"] == .string(APIEncoding.timestamp(try #require(value.expiresDate))))
+            #expect(try await PremiumAccessFixture.capabilities(user)["premiumActive"] == .bool(true))
+            #expect(try await SubscriptionServiceFixture.ledger(user) == before)
+        }
+    }
+
     @Test("Submitting an expired historical purchase acknowledges it while Apple's current state controls access")
     func historicalPurchaseUsesCurrentAppleState() async throws {
         let user = try await ShoppingFixture.user()
@@ -461,6 +560,30 @@ private enum SubscriptionServiceFixture {
         )
     }
 
+    static func withFreeLaunch(
+        _ gateway: any AppStoreGateway,
+        perform: @Sendable () async throws -> Void
+    ) async throws {
+        let application = try await Application.make(.testing)
+        application.middleware.use(APIErrorMiddleware(), at: .end)
+        do {
+            try routes(
+                application,
+                databases: testDatabases,
+                appStoreGateway: gateway,
+                appStoreMode: try AppStoreMode.load { _ in "free" }
+            )
+            try await application.asyncBoot()
+            try await $_application.withValue(application) {
+                try await perform()
+            }
+        } catch {
+            try await application.asyncShutdown()
+            throw error
+        }
+        try await application.asyncShutdown()
+    }
+
     static func withRoutes(
         _ gateway: any AppStoreGateway,
         perform: @Sendable () async throws -> Void
@@ -629,4 +752,17 @@ extension SmartShoppingListServerTests {
             )
         }
     }
+}
+
+@Test("Unknown purchase modes cannot accidentally activate sales", arguments: ["", "Free", "free ", "true"])
+func invalidPurchaseMode(_ value: String) {
+    #expect(throws: AppStoreGatewayError.invalidConfiguration) {
+        try AppStoreMode.load { _ in value }
+    }
+}
+
+@Test("Omitting the launch switch preserves the existing distribution")
+func defaultPurchaseMode() throws {
+    #expect(try AppStoreMode.load { _ in nil } == .standard)
+    #expect(try AppStoreMode.load { $0 == "SMART_LIST_PURCHASE_MODE" ? "standard" : nil } == .standard)
 }

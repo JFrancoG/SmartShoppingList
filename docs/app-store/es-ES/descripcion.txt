@@ -6,6 +6,8 @@ Yo llevo el pan. ¿Tú pasas por la papelería?
 
 Crea un grupo, invita a quien quieras y repartíos los recados. Al entrar en una tienda, abre su lista y actualízala para ver qué queda por comprar.
 
+Puedes crear un grupo o unirte a uno. En él podéis organizar hasta tres tiendas activas y tener hasta 50 productos pendientes por tienda. Esta versión es gratuita y no incluye compras dentro de la app.
+
 ¿Solo has encontrado parte de lo que buscabas? Marca lo que llevas y pulsa Confirmar compra. Cuando los demás actualicen la lista, verán lo que sigue pendiente.
 
 Si te acuerdas de algo mientras cocinas, puedes pedirle a Siri que lo añada a una tienda de tu lista. También puedes dejarlo en el borrador y revisarlo después.
