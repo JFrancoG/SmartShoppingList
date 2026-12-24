@@ -5,7 +5,8 @@ func routes(
     _ app: Application,
     databases: Databases,
     accountCapacity: AccountCapacityPolicy = .init(),
-    appStoreGateway: any AppStoreGateway = UnconfiguredAppStoreGateway()
+    appStoreGateway: any AppStoreGateway = UnconfiguredAppStoreGateway(),
+    appStoreMode: AppStoreMode = .standard
 ) throws {
     app.get { req async in
         "It works!"
@@ -46,7 +47,8 @@ func routes(
         app.lifecycle.use(AccountDeletionLifecycle(worker: AccountDeletionWorker(service: deletion)))
     }
     let recovery: SubscriptionRecoveryService?
-    if app.environment != .testing, let configuration = try AppAttestConfiguration.load() {
+    let attestation = app.environment == .testing ? nil : try AppAttestConfiguration.load()
+    if appStoreMode == .standard, let configuration = attestation {
         recovery = SubscriptionRecoveryService(
             databases: databases,
             gateway: appStoreGateway,
@@ -55,10 +57,18 @@ func routes(
     } else {
         recovery = nil
     }
+    // A configured gateway refreshes and writes on GET. Free launches can only read the stored ledger.
+    let gatewayForStatus: any AppStoreGateway = appStoreMode == .free ? UnconfiguredAppStoreGateway() : appStoreGateway
+    let subscriptions = SubscriptionService(
+        databases: databases,
+        gateway: gatewayForStatus,
+        accountCapacity: accountCapacity
+    )
     try app.register(collection: AppStoreRoutes(
-        service: SubscriptionService(databases: databases, gateway: appStoreGateway, accountCapacity: accountCapacity),
+        service: subscriptions,
         authentication: authentication,
-        recovery: recovery
+        recovery: recovery,
+        mode: appStoreMode
     ))
     try app.register(collection: InvitationWebsite(
         teamID: app.environment == .testing ? "NWN8JUE438" : Environment.get("APPLE_TEAM_ID"),

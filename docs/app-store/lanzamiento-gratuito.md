@@ -1,6 +1,33 @@
 # Smart List · Lanzamiento gratuito y futura incorporación de Premium
 
-Estudio del 15 de diciembre de 2026 para [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54). La modalidad comercial sigue pendiente de decisión. No se ha cambiado la distribución ni la infraestructura.
+Trabajo local del 23 de diciembre de 2026 para [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54), a partir del estudio del 15 de diciembre. El titular ha autorizado preparar la variante sin compras en paralelo con [#58](https://github.com/JFrancoG/SmartShoppingList/issues/58). La distribución, las ventas y la infraestructura siguen sin cambios.
+
+[Resultados de la validación local y límites de la evidencia](../validation/issue-54-free-launch.md)
+
+## Cómo probar las dos ediciones
+
+La [factoría de la app](../../ios/SmartShoppingList/SmartShoppingList/App/SharedAppFactory.swift) selecciona la edición al compilar. El esquema habitual de esta rama usa la gratuita por defecto. Los archivos de configuración se aplican al invocar Xcode y conservan los ajustes heredados. La combinación de ambas condiciones detiene la compilación.
+
+| Archivo de compilación | Uso | Efecto |
+|---|---|---|
+| [FreeLaunch.xcconfig](../../ios/SmartShoppingList/Configurations/FreeLaunch.xcconfig) | Pruebas sin compras | Define `SMART_LIST_FREE`. Omite el adaptador de StoreKit y su extensión de reembolsos. La factoría no conecta una tienda y bloquea el tráfico a la familia de rutas de suscripción. |
+| [Premium.xcconfig](../../ios/SmartShoppingList/Configurations/Premium.xcconfig) | Regresión interna | Define `SMART_LIST_PREMIUM`. Compila el adaptador y permite al servidor verificar las transacciones en el entorno que corresponda. |
+
+Desde la raíz, elegir un simulador exclusivo de iOS 27 o posterior. Las dos ediciones usan el mismo identificador y se sustituyen en ese simulador. El [script](../../scripts/check_launch_editions.sh) ejecuta Fast e Integration por separado, compila Release para simulador sin firma e inspecciona el ejecutable de cada edición. Los resultados incluyen los archivos xcresult y los símbolos de StoreKit. Usar un directorio de resultados nuevo en cada ejecución.
+
+```sh
+bash scripts/check_launch_editions.sh "$SIMULATOR_UDID"
+```
+
+La comprobación de símbolos exige que ambas ediciones mantengan la lectura de AppTransaction. Comprueba que solo Premium enlaza el catálogo, la compra, la sincronización, las actualizaciones y las transacciones vigentes y pendientes. El ensayo no valida un archivo firmado ni la experiencia visual. Hasta integrar la interfaz pueden seguir apareciendo controles y textos comerciales en la gratuita. No distribuir esta rama.
+
+### Selección del servidor
+
+`SMART_LIST_PURCHASE_MODE` es un ajuste de arranque del servidor independiente de la edición iOS y del entorno de Apple. Su ausencia o el valor exacto `standard` conservan la configuración anterior. El valor `free` activa el modo sin compras. Cualquier otro valor, incluido el vacío, falla al arrancar. Se mantienen las comprobaciones de credenciales parciales y entorno incorrecto. No enviar esta opción desde el cliente.
+
+- En modo gratuito, la consulta autenticada de estado devuelve el historial vigente según la base del entorno, sin catálogo ni actualización desde Apple. Las operaciones de verificación, desafíos de recuperación, recuperación y notificaciones responden con `503 subscription_unavailable` antes de escribir datos comerciales. Las rutas de cuenta mantienen autenticación y contrato 0.6. Una notificación rechazada sigue pendiente de entrega.
+- Los cupos, la elección de grupo gratuito, las listas, el acceso con Apple y la baja conservan su funcionamiento. El modo no revoca, amplía ni concilia derechos. Una renovación o una revocación posterior quedaría sin procesar. **No activarlo con compradores existentes ni como mecanismo para suspender ventas.**
+- Mantener Sandbox comercial para las pruebas internas. Antes de plantear un cambio en producción, completar el [inventario](#inventario-previo-de-suscripciones) y la revisión externa. Para preparar futuras ventas, restablecer `standard` con configuración completa, verificar la recepción de notificaciones y conciliar operaciones pendientes antes de abrir la contratación. Cambiar solo el servidor nunca habilita compras en el binario gratuito.
 
 ## Actualización del titular · 15 de diciembre
 
@@ -22,18 +49,13 @@ Partir de la primera opción con el aumento acordado. Invitar a otra persona no 
 
 ## Oferta y textos preparados
 
-Para la ficha usar la [descripción española](es-ES/descripcion.txt) y la [inglesa](en-GB/descripcion.txt) sin los anexos opcionales. Añadir, tras el párrafo de colaboración, el alcance siguiente si se aprueba.
-
-- ES · «Puedes crear un grupo o unirte a uno. En él podéis organizar hasta tres tiendas activas y tener hasta cincuenta productos pendientes en cada una. Esta versión no incluye compras dentro de la app.»
-- EN · “You can create or join one group. Together you can use up to three active shops and keep up to fifty items on each shopping list. This version has no in-app purchases.”
-
-Para [App Review](app-review.txt), tras comprobar el binario, añadir “This version is free and offers no in-app purchases. Each account can create or join one group. Each group supports three active stores with up to fifty pending items per store. The app reads the verified AppTransaction environment to separate test and live data.”
+La [descripción española](es-ES/descripcion.txt), la [inglesa](en-GB/descripcion.txt) y las [notas para App Review](app-review.txt) ya incluyen los límites y la ausencia de compras como borradores para esta edición. Comprobarlos con la interfaz final en ambos idiomas antes de enviarlos. Reservar los anexos opcionales para una futura oferta comercial.
 
 Revisar la web, soporte, privacidad, términos, avisos de edad y borrado en los dos idiomas. Retirar ofertas, instrucciones de compra y renovación y condiciones comerciales ajenas a esta versión. Describir con exactitud los tratamientos que sí continúen, incluidos los datos de pruebas si procede. Conservar los borradores comerciales internos para la siguiente versión. No prometer que siempre será gratis ni anunciar algo que todavía no se puede contratar.
 
-## Diseño técnico para la implementación posterior al pulido de UI
+## Diseño y trabajo pendiente de integración
 
-Separar la oferta del binario del entorno de datos. Propuesta de compilación con una condición explícita de Swift, por ejemplo SMART_LIST_PREMIUM, ausente de forma predeterminada en el candidato gratuito. Incluirla solo en la variante interna que ensaya compras y, más adelante, en el candidato con suscripciones. Usar el mismo identificador de app y una sola rama de producto. No crear una segunda ficha ni activar ventas mediante una fecha, parámetro remoto, error de red o detección de App Review.
+Separar la oferta del binario del entorno de datos. La condición de Swift `SMART_LIST_PREMIUM` está ausente por defecto. Incluirla solo en la variante interna que ensaya compras y, más adelante, en el candidato con suscripciones. Usar el mismo identificador de app y una sola rama de producto. No crear una segunda ficha ni activar ventas mediante una fecha, parámetro remoto, error de red o detección de App Review.
 
 | Compilación | Datos | Comportamiento |
 |---|---|---|
@@ -44,7 +66,7 @@ Separar la oferta del binario del entorno de datos. Propuesta de compilación co
 
 ### Cliente
 
-- [SharedAppFactory](../../ios/SmartShoppingList/SmartShoppingList/App/SharedAppFactory.swift) crea hoy el adaptador de compras siempre. En la variante gratuita pasar nil y excluir las entradas comerciales y el adaptador de compra en compilación. Mantener el contrato de datos compartido y el código fuente de Premium en Git. No basta con pasar nil mientras haya botones o tareas que lo presupongan.
+- El adaptador de compra queda fuera de la compilación gratuita. Falta retirar la navegación y la presentación comerciales de la nueva interfaz. Mantener el contrato de datos compartido y el código fuente de Premium en Git.
 - [AppEnvironmentResolver](../../ios/SmartShoppingList/SmartShoppingList/App/AppEnvironmentResolver.swift) usa AppTransaction.shared en Release. Conservar esa parte de StoreKit y la parada ante evidencia sin verificar. No forzar producción. Mantener almacenamiento por entorno y credenciales de Apple.
 - [SharedShoppingViewModel](../../ios/SmartShoppingList/SmartShoppingList/Features/SharedShopping/SharedShoppingViewModel.swift) ya condiciona parte del refresco y del observador al adaptador opcional. Comprobar arranque, primer plano, refresco, reintentos y cambio de cuenta. Excluir catálogo, compra, escucha de transacciones de suscripción, restauración, AppStore.sync, recuperación y reembolso. No borrar ni finalizar verificaciones pendientes al cambiar la edición. Respetar la limpieza de cuenta y el aislamiento de [Keychain](../../ios/SmartShoppingList/SmartShoppingList/Services/SharedAPI/SharedKeychainStore.swift).
 - [Ajustes](../../ios/SmartShoppingList/SmartShoppingList/Features/SharedShopping/SharedSettingsView.swift) presenta Premium y Grupo gratuito con sesión. Mantener acceso a capacidad, grupos e invitaciones con textos neutrales. Revisar SharedFreeGroupSection, SharedGroupSelector, SharedErrorMessage, avisos y accesibilidad. Al superar el límite, explicar cómo liberar espacio sin sugerir una renovación.
@@ -58,6 +80,20 @@ Separar la oferta del binario del entorno de datos. Propuesta de compilación co
 - [routes.swift](../../server/Sources/SmartShoppingListServer/routes.swift) registra rutas de compras y trata App Attest por separado. [SubscriptionService](../../server/Sources/SmartShoppingListServer/Subscriptions/SubscriptionService.swift) consulta estados guardados incluso sin gateway. Antes de decidir configuración, inventariar sin datos personales los permisos, cadenas, trabajos y notificaciones existentes por entorno. Si existen titulares reales, detener la hipótesis de lanzamiento sin ventas y diseñar continuidad.
 - Solo si se confirma producción sin compradores, prever allí la desactivación explícita de nuevas compras y recuperación comercial, con rechazo controlado antes de escrituras. No retirar secretos de acceso con Apple, revocación ni borrado. No modificar URLs o credenciales de Sandbox. Mantener migraciones y tablas, incluida la desvinculación en [AccountDataPurger](../../server/Sources/SmartShoppingListServer/AccountDeletion/AccountDataPurger.swift). No desplegar ni desconfigurar servicios como parte de este estudio.
 - La compilación gratuita no debe abrir compras ni con un servidor de pruebas que las admite. Usar cuentas nuevas para las cuotas, y una cuenta sintética con derechos previos para descartar pérdida de datos o reducción forzosa. Mantener pruebas de 0.6, migración, restauración y aislamiento.
+
+### Inventario previo de suscripciones
+
+Ejecutar el [inventario de solo lectura](../../scripts/free_launch_inventory.sql) desde la raíz en una sesión nueva de PostgreSQL con el esquema 0.6 en `public`. Seleccionar previamente la conexión de lectura del despliegue que se va a revisar. Repetir por separado para cada base. Evitar credenciales en la línea de comandos.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -f scripts/free_launch_inventory.sql
+```
+
+Cada base devuelve una fila para Production y otra para Sandbox, incluso vacías. La etiqueta corresponde al entorno de verificación de Apple almacenado. Comprobar que coincide con el despliegue. Ante un error, una fila Unexpected o actividad del otro entorno, investigar antes de seguir.
+
+- `active_access` cuenta accesos con vigencia futura dentro de `access_rows`. Revisar también el historial, incluidas las cadenas desvinculadas tras una baja (`detached`) y las transacciones.
+- `unresolved_jobs` incluye reservas, cuarentenas, solicitudes en curso y actualizaciones inciertas. Revisar también los desafíos y las notificaciones. Los recuentos se solapan y no representan compradores únicos.
+- Si hay actividad en Production, aclarar su origen y preservar la continuidad de derechos y recuperaciones. Incluso con todos los contadores a cero, contrastar con App Store Connect y volver a comprobar antes de cambiar la configuración. Esta consulta solo refleja la base seleccionada en el momento de la lectura.
 
 ## Comprobaciones antes de enviar
 
@@ -81,8 +117,8 @@ Separar la oferta del binario del entorno de datos. Propuesta de compilación co
 ## Fuentes y alcance
 
 - [Acuerdos de distribución y de pago](https://developer.apple.com/help/app-store-connect/manage-agreements/sign-and-update-agreements/) y [precio de la app](https://developer.apple.com/help/app-store-connect/manage-app-pricing/set-a-price/).
-- [Revisión de Apple, apartados 2.3 y 2.5.19](https://developer.apple.com/app-store/review/guidelines/). La separación en compilación es una elección técnica propuesta para evitar funciones ocultas y presentar una experiencia coherente.
+- [Revisión de Apple, apartados 2.3 y 2.5.19](https://developer.apple.com/app-store/review/guidelines/). La separación en compilación permite comprobar qué operaciones comerciales incluye cada edición.
 - [Primera presentación de compras y suscripciones](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-in-app-purchase/) y [evaluación de comerciante en la UE](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements).
 - [Arquitectura de distribución](../architecture/distribution-environments.md), [configuración de Premium](../setup/premium-subscriptions.md) y [ficha provisional](README.md).
 
-Revisión estática del árbol local, incluidos cambios aún sin integrar. Pendiente comprobar el estado de la cuenta de Apple y del alojamiento, implementar y ensayar las variantes. No hay un candidato gratuito validado.
+Pendiente comprobar la cuenta de Apple, el alojamiento y el archivo de distribución con la interfaz integrada. No hay un candidato gratuito validado.

@@ -1,0 +1,2 @@
+// Also fail the build if a commercial condition leaked in through inherited settings.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) SMART_LIST_FREE

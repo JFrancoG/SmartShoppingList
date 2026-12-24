@@ -5,11 +5,17 @@ struct AppStoreRoutes: RouteCollection, Sendable {
     let service: SubscriptionService
     let authentication: any SessionAuthenticating
     var recovery: SubscriptionRecoveryService? = nil
+    var mode: AppStoreMode = .standard
+
+    private func requirePurchases() throws {
+        guard mode == .standard else { throw SubscriptionService.problem("subscription_unavailable") }
+    }
 
     func boot(routes: any RoutesBuilder) throws {
         let version = routes.grouped("v1").grouped(APIErrorMiddleware())
         version.post("account", "subscription", "recovery-challenges") { request async throws -> Response in
             let user = try await authentication.authenticate(request)
+            try requirePurchases()
             guard let recovery else { throw SubscriptionService.problem("subscription_unavailable") }
             let body = try APIObject.body(
                 request,
@@ -28,6 +34,7 @@ struct AppStoreRoutes: RouteCollection, Sendable {
         }
         version.post("account", "subscription", "recovery") { request async throws -> Response in
             let user = try await authentication.authenticate(request)
+            try requirePurchases()
             guard let recovery else { throw SubscriptionService.problem("subscription_unavailable") }
             let body = try APIObject.body(
                 request,
@@ -63,10 +70,12 @@ struct AppStoreRoutes: RouteCollection, Sendable {
             "transactions"
         ) { request async throws -> Response in
             let user = try await authentication.authenticate(request)
+            try requirePurchases()
             let body = try APIObject.body(request, allowed: ["signedTransaction"], required: ["signedTransaction"])
             return try await APIEncoding.response(service.submit(user: user, signed: body.string("signedTransaction")))
         }
         version.post("app-store", "notifications") { request async throws -> Response in
+            try requirePurchases()
             let body = try APIObject.body(request, allowed: ["signedPayload"], required: ["signedPayload"])
             try await service.notification(signed: body.string("signedPayload"))
             return Response(status: .noContent)

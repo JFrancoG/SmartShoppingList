@@ -9,8 +9,12 @@ extension SmartShoppingListServerTests {
     @Test("Free members share fifty slots per store and a confirmed purchase releases one")
     func freeStoreFiftyItemBoundary() async throws {
         let owner = try await ShoppingFixture.user()
-        let member = try await ShoppingFixture.user()
         let group = try await ShoppingFixture.group(owner)
+        try await checkSharedStoreBoundary(owner: owner, group: group)
+    }
+
+    func checkSharedStoreBoundary(owner: ShoppingFixture.User, group: String) async throws {
+        let member = try await ShoppingFixture.user()
         try await ShoppingFixture.join(member, group: group)
         let items = try await StoreQuotaFixture.add(
             owner,

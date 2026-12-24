@@ -60,6 +60,7 @@ extension SharedSubscriptionStore {
     func recoveryTransactions() async throws -> [SharedStoreTransaction] { [] }
 }
 
+#if SMART_LIST_PREMIUM
 /// StoreKit verifies device transactions; only the server decides membership rights and quota limits.
 actor StoreKitSubscriptionStore: SharedSubscriptionStore {
     nonisolated let expectedEnvironment: SharedStoreEnvironment
@@ -210,3 +211,4 @@ actor StoreKitSubscriptionStore: SharedSubscriptionStore {
         }
     }
 }
+#endif

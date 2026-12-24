@@ -6,6 +6,8 @@ I’ll get the bread. Can you pick up the notebook?
 
 Create a group, invite someone and split the errands. When you get to a shop, open its list and refresh to see what’s left.
 
+You can create or join one group. Together you can use up to three active shops and keep up to 50 items on each shopping list. This version is free and has no in-app purchases.
+
 Only found some of the items? Tick what’s in your basket and tap Confirm purchase. When the others refresh the list, they’ll see what’s still missing.
 
 Remember something while you’re cooking? Ask Siri to add it to an existing shop on your list, or save it as a draft to check later.
