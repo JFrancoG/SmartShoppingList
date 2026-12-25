@@ -58,6 +58,8 @@ Las pruebas nunca heredan `DATABASE_*` como conexión. Rechazan nombres sin sufi
 
 La suite cubre operaciones HTTP con persistencia real, commit y rollback por fallo de restricción, propagación de errores de migración, guardas de configuración, sesiones, invitaciones concurrentes, compra, edición, cancelación, aislamiento e idempotencia. Las pruebas de identidad usan tokens y concesiones sintéticos, sin acceso a cuentas Apple. Los comandos anteriores compilan y ejecutan Debug; para Release, usar el [procedimiento validado del 27 de septiembre](../docs/validation/server-release-2026-09-27.md#compilación-y-pruebas), que compila el producto y ejecuta `swift test -c release --enable-testable-imports` por separado.
 
+El [ensayo de baja tras interrupciones](../docs/validation/issue-54-deletion-resilience.md) se ejecuta por separado con `python3 rehearse-deletion.py` tras compilar los tests. Requiere las herramientas locales de PostgreSQL, crea un clúster temporal propio y detiene deliberadamente dos procesos de prueba.
+
 ## Ejecución nativa
 
 ```bash
