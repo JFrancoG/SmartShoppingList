@@ -1,6 +1,6 @@
 # Smart List · Validación local de servidor y recuperación · #54
 
-Actualizado el 24 de diciembre de 2026. Solo datos sintéticos. Ningún comando de esta guía requiere credenciales de Apple ni acceso al proveedor.
+Actualizado el 25 de diciembre de 2026. Solo datos sintéticos. Ningún comando de esta guía requiere credenciales de Apple ni acceso al proveedor.
 
 ## Diagnósticos
 
@@ -14,7 +14,7 @@ El [laboratorio de recuperación](../../server/recovery/README.md) permite conse
 
 En el ensayo local con PostgreSQL 18.6 se apagó el origen, se retiró la clave activa y se recuperó la clave de custodia. La segunda instancia eliminó una cuenta pendiente en la instantánea y otra aceptada después. Se conservaron la cuenta de control, su sesión, su autorización, su grupo y sus tres productos. Se comprobaron también los rechazos por manipulación, clave incorrecta, historial incompleto o anterior al corte y pérdida de cobertura al caducar los registros.
 
-El alcance es local. La copia de custodia y el historial se ensayan en directorios separados de la misma máquina. Siguen pendientes la separación física, la cobertura de las bajas si se pierde el origen antes de exportar, el proveedor y la entrega real de alertas. La base restaurada permanece aislada.
+El alcance es local. La copia de custodia y el historial se ensayan en directorios separados de la misma máquina. El [ensayo de pérdida total de #54-G](issue-54-independent-recovery.md) cubre una baja antes de la siguiente exportación mediante un suscriptor síncrono. Siguen pendientes la separación física, la validación en el proveedor y la entrega real de alertas. La base restaurada permanece aislada.
 
 ## Ensayo inicial con Docker
 

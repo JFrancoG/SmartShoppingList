@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A
+# Recuperación local de Smart List · #54-A y #54-G
 
-Este laboratorio usa datos ficticios y dos clústeres desechables de PostgreSQL 18. El segundo solo escucha en un socket Unix privado. El cliente de recuperación exige un socket local incluso para el origen. Nunca se llama al proveedor de identidad, se arranca la aplicación restaurada ni se habilita tráfico.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. Nunca se llama al proveedor de identidad, se arranca la aplicación restaurada ni se habilita tráfico.
 
 ## Repetir el ensayo
 
@@ -13,11 +13,12 @@ python3 -m pip install --only-binary=:all: -r recovery/requirements.txt
 swift build --build-tests --force-resolved-versions --jobs 4
 python3 recovery/check_archive_tests.py
 ./recovery/rehearse.sh
+./recovery/rehearse.sh --loss
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos las nueve pruebas de archivos y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 15 pruebas de archivos y custodia y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
-El ensayo requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba y el ensayo anterior de Docker. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
+El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba y el ensayo anterior de Docker. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
 1. Preparar las migraciones reales, tres cuentas y tres grupos con tres productos cada uno. Una baja ya está aceptada pero pendiente de purga. Otra cuenta prepara su baja sin aceptarla todavía.
 2. Instalar el registro en el origen de prueba. Verificar que la reversión de una aceptación no deja un hueco. Generar la primera copia y comprobarla.
@@ -25,6 +26,18 @@ El ensayo requiere que pase la prueba Swift `localRecoverySource` y que al final
 4. Simular la desactivación del disparador, la caducidad de registros y la pérdida de una posición. Apagar el origen y eliminar la clave activa.
 5. Con credenciales nuevas, rechazar la clave ausente y la errónea. Recuperar la clave de custodia antes de probar el corte de otro origen, la ruta inválida, los archivos alterados y el historial anterior al corte. Exigir el motivo previsto para cada rechazo y comprobar que el destino sigue vacío. Restaurar en la segunda instancia.
 6. Comprobar que solo quedan la cuenta de control, su sesión, su autorización, su pertenencia al grupo, el grupo que administra y sus tres productos. Solo entonces se genera la marca temporal de éxito. La tabla `rehearsal_control` identifica al superviviente exclusivamente en la prueba. El purgador obtiene las bajas de la instantánea y del historial.
+
+## Pérdida completa del servidor de origen · #54-G
+
+El modo `--loss` exige `PASS total loss`. Crea otra instancia para recibir el registro de bajas. Usa replicación lógica nativa mediante el socket privado con un usuario temporal. Solo modifica la configuración de los clústeres recién creados en el laboratorio. Requiere que PostgreSQL 18 incluya soporte de replicación lógica.
+
+1. Preparar la misma instantánea en la posición cero. Guardar dos versiones idénticas cifradas en depósitos distintos y comprobar ambas por lectura. Envolver la clave activa con AES Key Wrap de `cryptography` y una clave aleatoria de 256 bits. Guardar el sobre y la clave de envoltura por separado.
+2. Replicar solo `local_history.cursor_state` y `local_history.acceptances`. Esperar a que ambas tablas estén listas y el suscriptor sea síncrono. Desconectarlo y observar una escritura sin cambio de valor en espera `SyncRep`. Volver a conectarlo y exigir que la escritura termine.
+3. Purgar la primera cuenta. Aceptar la baja de la segunda y terminar el caso Swift antes de la segunda purga, sin exportar ni consultar el corte final del origen. Después de la limpieza habitual del marco de pruebas se detiene el clúster en modo inmediato y se eliminan sus datos, credenciales, archivos de trabajo, clave activa y primer depósito.
+4. Crear un destino vacío con contraseña nueva. Rechazar un testigo distinto y comprobar la identidad y el arranque del testigo original. Desactivar la suscripción y leer su contador y sus filas en una misma transacción de solo lectura. El escenario conoce de forma independiente que hubo exactamente una aceptación posterior.
+5. Recuperar la clave con ambos elementos de custodia. Exigir el rechazo del historial original válido pero atrasado y de otro con una posición ausente. Comprobar que no se ha creado ninguna base de restauración. Cifrar el historial recuperado del testigo y restaurar desde el segundo depósito. Exigir las mismas comprobaciones de supervivencia que en #54-A.
+
+Consultar el [procedimiento de custodia y recuperación](../../docs/validation/issue-54-independent-recovery.md) para interpretar los resultados, la pérdida simultánea de componentes y las condiciones pendientes de operación.
 
 ## Contrato de la herramienta
 
@@ -60,6 +73,6 @@ Las copias usan AES-256-GCM con nonce aleatorio y nombre y versión autenticados
 
 ## Límites de la evidencia
 
-El proceso mantiene el volcado en memoria y está dimensionado para datos sintéticos pequeños. Las carpetas del ensayo comparten máquina. Falta demostrar custodia de claves y almacenamiento independientes, protección contra retrocesos, exportación de cada aceptación hasta el último corte incluso si se pierde el origen, supervisión real, tiempos de recuperación y pérdida máxima admisible en el proveedor elegido. Una exportación horaria deja una ventana de pérdida.
+El proceso mantiene el volcado en memoria y está dimensionado para datos sintéticos pequeños. Las carpetas del ensayo comparten máquina. Una exportación horaria deja una ventana de pérdida. #54-G cubre una aceptación en esa ventana con un suscriptor de confianza. Quedan pendientes el almacenamiento y la custodia físicamente independientes, la protección contra retrocesos del propio testigo, la supervisión real y la medición de tiempos y pérdida máxima en el proveedor elegido.
 
 La base restaurada sigue en cuarentena. Faltan la conciliación de trabajos de borrado y revocaciones de Apple, sesiones revocadas, compras, cesiones y otros cambios posteriores. Seguir el [procedimiento de validación](../../docs/validation/issue-54-backend-recovery.md) antes de cualquier decisión de reapertura.

@@ -173,6 +173,8 @@
 
 ### Tests
 
+- 2026-12-25 | ✅ test(server): rehearse recovery after total server loss
+
 - 2026-12-24 | ✅ test(server): rehearse offline recovery
 
 - 2026-12-15 | ✅ test(server): rehearse encrypted recovery

@@ -2,8 +2,8 @@ name: CI
 
 on:
   pull_request:
-    # Also validate the stacked recovery work before #62 reaches main.
-    branches: [main, codex/issue-54a-backup-recovery]
+    # Temporary targets for the recovery stack on #62 and #64.
+    branches: [main, codex/issue-54a-backup-recovery, codex/issue-54c-recovery-ci]
   push:
     branches: [main]
   workflow_dispatch:
@@ -125,6 +125,11 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh
+      - name: Recover after total loss of the publisher, active key and first vault
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh --loss
 
   server-image:
     name: Server runtime image (Linux amd64)
