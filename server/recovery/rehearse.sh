@@ -6,6 +6,7 @@ if [[ ${1:-} != --clean ]]; then
 fi
 shift
 case ${1:-} in
+  --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
   --loss) export SL_LOSS=1 ;;
   "") export SL_LOSS=0 ;;
   *) exit 2 ;;
@@ -53,6 +54,13 @@ else
 fi
 env -i PATH="$PATH" PGPASSWORD="$SL_PASSWORD" createdb -h "$SL_SOCKET_DIR" -p "$SL_PORT" -U vapor_test "$SL_SOURCE"
 "$SL_PYTHON" recovery/local.py keygen
+if [[ ${SL_MONITOR:-0} == 1 ]]; then
+  mkdir "$SL_LAB"/{supervisor,primary,secondary}
+  "$SL_PYTHON" recovery/rehearse_monitor.py
+  test -f "$SL_LAB/monitored"
+  echo "PASS local monitoring, external watchdog, delivery and worker retention"
+  exit 0
+fi
 if [[ $SL_LOSS == 0 ]]; then
   cp -p "$SL_KEYS/recovery.key" "$SL_LAB/escrow/"
 fi
