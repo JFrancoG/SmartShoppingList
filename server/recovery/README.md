@@ -1,4 +1,4 @@
-# Recuperación local de Smart List · #54-A y #54-G
+# Recuperación local de Smart List · #54-A, #54-G y #54-H
 
 Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. Nunca se llama al proveedor de identidad, se arranca la aplicación restaurada ni se habilita tráfico.
 
@@ -14,9 +14,10 @@ swift build --build-tests --force-resolved-versions --jobs 4
 python3 recovery/check_archive_tests.py
 ./recovery/rehearse.sh
 ./recovery/rehearse.sh --loss
+./recovery/rehearse.sh --monitor
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 15 pruebas de archivos y custodia y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 28 pruebas de archivos, custodia, monitorización y retención y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba y el ensayo anterior de Docker. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -38,6 +39,12 @@ El modo `--loss` exige `PASS total loss`. Crea otra instancia para recibir el re
 5. Recuperar la clave con ambos elementos de custodia. Exigir el rechazo del historial original válido pero atrasado y de otro con una posición ausente. Comprobar que no se ha creado ninguna base de restauración. Cifrar el historial recuperado del testigo y restaurar desde el segundo depósito. Exigir las mismas comprobaciones de supervivencia que en #54-A.
 
 Consultar el [procedimiento de custodia y recuperación](../../docs/validation/issue-54-independent-recovery.md) para interpretar los resultados, la pérdida simultánea de componentes y las condiciones pendientes de operación.
+
+## Monitorización, alertas y retención · #54-H
+
+El modo `--monitor` exige `PASS local monitoring`. Arranca el servidor Debug en loopback sobre una base temporal recién migrada. Ejecuta las comprobaciones en otro proceso, provoca fallos en los componentes de prueba y verifica los avisos y la limpieza efectiva de registros vencidos. Los mensajes quedan en buzones locales desechables.
+
+El [procedimiento de monitorización](../../docs/validation/issue-54-monitoring-retention.md) detalla las señales, el escalado y cómo validar un inventario agregado sin conectarse a ningún proveedor. El ensayo no programa tareas.
 
 ## Contrato de la herramienta
 

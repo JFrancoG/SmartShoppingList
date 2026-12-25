@@ -8,5 +8,5 @@ if __name__ == "__main__":
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     if not result.wasSuccessful() or result.skipped or result.expectedFailures:
         raise SystemExit("Recovery tests must pass without omissions")
-    if result.testsRun < 15:
-        raise SystemExit("Expected at least 15 archive and custody tests")
+    if result.testsRun < 28:
+        raise SystemExit("Expected at least 28 archive, custody and monitoring tests")

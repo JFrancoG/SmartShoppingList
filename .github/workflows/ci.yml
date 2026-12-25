@@ -2,8 +2,8 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62 and #64.
-    branches: [main, codex/issue-54a-backup-recovery, codex/issue-54c-recovery-ci]
+    # Temporary targets for the recovery stack on #62, #64 and #67.
+    branches: [main, codex/issue-54a-backup-recovery, codex/issue-54c-recovery-ci, codex/issue-54g-independent-recovery]
   push:
     branches: [main]
   workflow_dispatch:
@@ -130,6 +130,11 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh --loss
+      - name: Check local monitoring, alert delivery and retention with the deletion worker
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh --monitor
 
   server-image:
     name: Server runtime image (Linux amd64)
