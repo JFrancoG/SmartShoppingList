@@ -7,6 +7,7 @@ import Vapor
 import VaporTesting
 
 struct LegacyShoppingData {
+    let baseline: MigrationBaseline
     let owner: ShoppingFixture.User
     let member: ShoppingFixture.User
     let outsider: ShoppingFixture.User
@@ -15,10 +16,11 @@ struct LegacyShoppingData {
     let completed = UUID()
     let queued = UUID()
 
-    static func seed(_ db: any Database) async throws -> Self {
+    static func seed(_ db: any Database, baseline: MigrationBaseline) async throws -> Self {
         try await db.transaction { transaction in
             try await $_database.withValue(transaction) {
                 let fixture = try await Self(
+                    baseline: baseline,
                     owner: ShoppingFixture.user(),
                     member: ShoppingFixture.user(),
                     outsider: ShoppingFixture.user()
@@ -30,23 +32,12 @@ struct LegacyShoppingData {
     }
 
     private func insert(on sql: any SQLDatabase) async throws {
-        try await sql.raw("""
-            INSERT INTO groups(id,name,creator_user_id,administrator_user_id,created_at)
-            VALUES (\(bind: group),'Casa',\(bind: owner.id),\(bind: owner.id),'2026-10-10T12:00:00Z')
-            """).run()
-        for user in [owner, member] {
-            try await sql.raw("""
-                INSERT INTO group_memberships(group_id,user_id) VALUES (\(bind: group),\(bind: user.id))
-                """).run()
-            try await sql.raw("""
-                UPDATE users SET group_id = \(bind: group), free_group_id = \(bind: group) WHERE id = \(bind: user.id)
-                """).run()
+        switch baseline {
+        case .production:
+            try await insertProductionGroup(on: sql)
+        case .preDeletion:
+            try await insertPreDeletionGroup(on: sql)
         }
-        try await sql.raw("""
-            INSERT INTO stores(id,group_id,name,normalized_key,archived_at) VALUES
-                (\(bind: store),\(bind: group),'Mercado','mercado',NULL),
-                (gen_random_uuid(),\(bind: group),'Antigua','antigua',now())
-            """).run()
         try await sql.raw("""
             INSERT INTO items(id,group_id,store_id,name,quantity,status,version,created_by,purchased_by,purchased_at)
             VALUES (gen_random_uuid(),\(bind: group),\(bind: store),'Café','2','pending',3,
@@ -58,12 +49,6 @@ struct LegacyShoppingData {
             INSERT INTO invitations(id,group_id,secret_hash,created_at,expires_at)
             VALUES (gen_random_uuid(),\(bind: group),'synthetic-invitation',now(),now()+interval '1 day')
             """).run()
-        try await sql.raw("""
-            INSERT INTO group_administration_transfers(id,group_id,proposer_user_id,recipient_user_id,
-                status,created_at,expires_at)
-            VALUES (gen_random_uuid(),\(bind: group),\(bind: owner.id),\(bind: member.id),
-                'pending',now(),now()+interval '1 day')
-            """).run()
         // Encode the historical request independently of the current service's idempotency implementation.
         try await sql.raw("""
             INSERT INTO mutation_receipts(user_id,operation_id,operation_type,group_id,fingerprint,status,body)
@@ -71,6 +56,7 @@ struct LegacyShoppingData {
                 encode(sha256(convert_to('{"group":null,"operation":"createGroup","payload":{"name":"Casa"}}',
                     'UTF8')), 'hex'),201,\(bind: historicalReply))
             """).run()
+        guard baseline == .preDeletion else { return }
         // These are synthetic ledger labels on one private socket. No Apple gateway is configured.
         try await sql.raw("""
             INSERT INTO account_premium_access(user_id,verification_environment,premium_until,transition_allowed)
@@ -89,13 +75,72 @@ struct LegacyShoppingData {
             """).run()
     }
 
+    private func insertProductionGroup(on sql: any SQLDatabase) async throws {
+        try await sql.raw("""
+            INSERT INTO groups(id,name,creator_user_id,created_at)
+            VALUES (\(bind: group),'Casa',\(bind: owner.id),'2026-10-10T12:00:00Z')
+            """).run()
+        try await sql.raw("""
+            UPDATE users SET group_id = \(bind: group) WHERE id IN (\(bind: owner.id), \(bind: member.id))
+            """).run()
+        try await sql.raw("""
+            INSERT INTO stores(id,group_id,name,normalized_key)
+            VALUES (\(bind: store),\(bind: group),'Mercado','mercado')
+            """).run()
+    }
+
+    private func insertPreDeletionGroup(on sql: any SQLDatabase) async throws {
+        try await sql.raw("""
+            INSERT INTO groups(id,name,creator_user_id,administrator_user_id,created_at)
+            VALUES (\(bind: group),'Casa',\(bind: owner.id),\(bind: owner.id),'2026-10-10T12:00:00Z')
+            """).run()
+        for user in [owner, member] {
+            try await sql.raw("""
+                INSERT INTO group_memberships(group_id,user_id) VALUES (\(bind: group),\(bind: user.id))
+                """).run()
+            try await sql.raw("""
+                UPDATE users SET group_id = \(bind: group), free_group_id = \(bind: group) WHERE id = \(bind: user.id)
+                """).run()
+        }
+        try await sql.raw("""
+            INSERT INTO stores(id,group_id,name,normalized_key,archived_at) VALUES
+                (\(bind: store),\(bind: group),'Mercado','mercado',NULL),
+                (gen_random_uuid(),\(bind: group),'Antigua','antigua',now())
+            """).run()
+        try await sql.raw("""
+            INSERT INTO group_administration_transfers(id,group_id,proposer_user_id,recipient_user_id,
+                status,created_at,expires_at)
+            VALUES (gen_random_uuid(),\(bind: group),\(bind: owner.id),\(bind: member.id),
+                'pending',now(),now()+interval '1 day')
+            """).run()
+    }
+
     private var historicalReply: String {
         let admin = owner.id.uuidString.lowercased()
+        if baseline == .production {
+            // The original 201 in dde27b7 predates administrator and capability fields.
+            return #"""
+            {"createdAt":"2026-10-10T12:00:00.000Z","creatorUserId":"\#(admin)",
+            "id":"\#(group.uuidString.lowercased())","name":"Casa"}
+            """#.replacingOccurrences(of: "\n", with: "")
+        }
         return #"""
         {"administratorUserId":"\#(admin)","capabilities":{"canUseShopping":true,"isFreeGroup":true},
         "createdAt":"2026-10-10T12:00:00.000Z","creatorUserId":"\#(admin)",
         "id":"\#(group.uuidString.lowercased())","name":"Casa"}
         """#.replacingOccurrences(of: "\n", with: "")
+    }
+
+    func checkMembershipMigration(_ sql: any SQLDatabase) async throws {
+        try #require(try await sql.raw("""
+            SELECT 1 FROM groups WHERE id = \(bind: group) AND administrator_user_id = \(bind: owner.id)
+                AND closed_at IS NULL
+                AND (SELECT count(*) FROM group_memberships) = 2
+                AND (SELECT count(*) FROM group_memberships WHERE group_id = \(bind: group)
+                    AND user_id IN (\(bind: owner.id), \(bind: member.id))) = 2
+                AND NOT EXISTS (SELECT 1 FROM group_administration_transfers)
+                AND NOT EXISTS (SELECT 1 FROM stores WHERE archived_at IS NOT NULL)
+            """).first() != nil)
     }
 
     func checkUpgrade(_ app: Application, on sql: any SQLDatabase) async throws {
@@ -110,6 +155,15 @@ struct LegacyShoppingData {
             UNION ALL SELECT 1 FROM account_deletion_jobs
             UNION ALL SELECT 1 FROM subscription_recovery_jobs
             """).first() == nil)
+        if baseline == .production {
+            try await checkMembershipMigration(sql)
+            try #require(try await sql.raw("""
+                SELECT 1 FROM account_premium_access
+                UNION ALL SELECT 1 FROM app_store_subscriptions
+                UNION ALL SELECT 1 FROM app_store_transactions
+                UNION ALL SELECT 1 FROM users WHERE free_group_id IS NOT NULL OR free_group_changed_at IS NOT NULL
+                """).first() == nil)
+        }
         for contract in [nil, "0.5"] {
             let read = try await get(
                 app,
@@ -132,7 +186,13 @@ struct LegacyShoppingData {
             let response = try await get(app, "/v1/me", as: user)
             try #require(response.status == .ok)
             let capabilities = try MembershipFixture.capabilities(response)
-            #expect(capabilities["premiumActive"] == .bool(user.id == owner.id))
+            let hasPremium = baseline == .preDeletion && user.id == owner.id
+            #expect(capabilities["premiumActive"] == .bool(hasPremium))
+            if baseline == .production {
+                let belongs = user.id != outsider.id
+                #expect(capabilities["membershipCount"] == .integer(belongs ? 1 : 0))
+                #expect(capabilities["freeGroupId"] == (belongs ? .string(group.uuidString.lowercased()) : .null))
+            }
         }
         let base = "/v1/groups/\(group.uuidString.lowercased())"
         let path = base + "/stores/\(store.uuidString.lowercased())/items"

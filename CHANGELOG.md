@@ -171,6 +171,8 @@
 
 ### Tests
 
+- 2026-12-25 | ✅ test(server): rehearse migration from production schema
+
 - 2026-12-24 | ✅ test(server): rehearse migration and rollback
 
 - 2026-12-15 | ✅ test(server): rehearse encrypted recovery
