@@ -1,0 +1,85 @@
+"""Stage the two pending test suites and require their end-to-end evidence in CI."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+TESTS = Path("Tests/SmartShoppingListServerTests")
+# Temporary sources for the stacked PR. Never bring in another branch's server or package.
+FIXTURES = {
+    "65": (
+        Path("rehearse-deletion.py"),
+        TESTS / "Resilience/DeletionRehearsalServer.swift",
+    ),
+    "66": (
+        Path("rehearse-migration.sh"),
+        TESTS / "Migration/LegacyShoppingData.swift",
+        TESTS / "Migration/LegacySnapshot.swift",
+        TESTS / "Migration/MigrationRehearsalTests.swift",
+    ),
+}
+
+EVIDENCE = {
+    "migration": (
+        "PASS 3 -> 12 migrations",
+        "PASS 8 -> 12 migrations",
+        "PASS migration, interrupted boot, isolated restore, client compatibility and restart",
+    ),
+    "deletion": (
+        "PASS concurrent submission, replay and lost HTTP response after commit",
+        "PASS crash during purge, rollback and durable lease",
+        "PASS automatic lease recovery, provider outage, deferred retries and shared data",
+        "PASS original receipt, one completed job, both synthetic revocations and cleanup",
+    ),
+}
+
+
+def stage(workspace, destination):
+    """Populate an empty lab. Use an entire suite from one revision or stop."""
+    if any(destination.iterdir()):
+        raise RuntimeError("expected an empty staging directory")
+    server = workspace / "server"
+    for item in ("Package.swift", "Package.resolved"):
+        shutil.copy2(server / item, destination / item)
+    for item in ("Sources", "Tests", "recovery"):
+        shutil.copytree(server / item, destination / item, ignore=shutil.ignore_patterns(".venv", "__pycache__"))
+    for number, paths in FIXTURES.items():
+        local = any((server / path).exists() for path in paths)
+        source = server if local else workspace / ".drills" / number / "server"
+        if not all((source / path).is_file() for path in paths):
+            raise RuntimeError(f"incomplete rehearsal #{number}")
+        for path in paths:
+            if not (destination / path).exists():
+                (destination / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source / path, destination / path)
+        print(f"Rehearsal #{number} from {'current checkout' if local else 'pinned checkout'}")
+
+
+def run(server, drill):
+    command = {
+        "migration": ["bash", "rehearse-migration.sh"],
+        "deletion": [sys.executable, "rehearse-deletion.py"],
+    }[drill]
+    env = {key: os.environ[key] for key in ("HOME", "PATH")}
+    result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
+    markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
+    result.check_returncode()
+    if markers != EVIDENCE[drill]:
+        raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    print(*markers, sep="\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("stage").add_argument("destination", type=Path)
+    for name in EVIDENCE:
+        commands.add_parser(name)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    if args.command == "stage":
+        stage(root.parent, args.destination)
+    else:
+        run(root, args.command)

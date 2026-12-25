@@ -1,0 +1,90 @@
+"""Negative controls for CI orchestration. The actual drills run in separate steps."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from ci_rehearsals import run, stage
+
+
+class RehearsalGateTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_empty_success_cannot_replace_the_migration_test(self):
+        (self.root / "rehearse-migration.sh").write_text("exit 0\n")
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            run(self.root, "migration")
+
+    def test_both_baselines_required_even_with_a_summary(self):
+        (self.root / "rehearse-migration.sh").write_text(
+            "echo 'PASS 8 -> 12 migrations'\n"
+            "echo 'PASS migration, interrupted boot, isolated restore, client compatibility and restart'\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            run(self.root, "migration")
+
+    def test_four_identical_lines_do_not_prove_four_phases(self):
+        (self.root / "rehearse-deletion.py").write_text(
+            "for _ in range(4): print('PASS crash during purge, rollback and durable lease')\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "duplicate"):
+            run(self.root, "deletion")
+
+    def test_late_process_failure_cannot_be_hidden_by_success_markers(self):
+        (self.root / "rehearse-migration.sh").write_text(
+            "echo 'PASS 3 -> 12 migrations'\n"
+            "echo 'PASS 8 -> 12 migrations'\n"
+            "echo 'PASS migration, interrupted boot, isolated restore, client compatibility and restart'\n"
+            "exit 17\n"
+        )
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            run(self.root, "migration")
+        self.assertEqual(failure.exception.returncode, 17)
+
+
+class RehearsalStagingTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.lab = self.root / "lab"
+        self.lab.mkdir()
+        self.server = self.root / "server"
+        for folder in ("Sources", "Tests", "recovery"):
+            (self.server / folder).mkdir(parents=True)
+        for file in ("Package.swift", "Package.resolved", "Sources/Server.swift"):
+            (self.server / file).write_text("current")
+        self.deletion = self.root / ".drills/65/server"
+        self.migration = self.root / ".drills/66/server"
+        tests = Path("Tests/SmartShoppingListServerTests")
+        self.host = tests / "Resilience/DeletionRehearsalServer.swift"
+        (self.deletion / self.host.parent).mkdir(parents=True)
+        (self.deletion / self.host).write_text("pinned")
+        (self.deletion / "rehearse-deletion.py").write_text("pinned")
+        (self.deletion / ".env").write_text("excluded")
+        (self.migration / tests / "Migration").mkdir(parents=True)
+        for file in ("LegacyShoppingData.swift", "LegacySnapshot.swift", "MigrationRehearsalTests.swift"):
+            (self.migration / tests / "Migration" / file).write_text("pinned")
+        (self.migration / "rehearse-migration.sh").write_text("pinned")
+        (self.migration / "Package.swift").write_text("excluded")
+
+    def test_fallback_is_test_only_and_local_suite_wins(self):
+        (self.server / self.host.parent).mkdir(parents=True)
+        (self.server / self.host).write_text("current")
+        (self.server / "rehearse-deletion.py").write_text("current")
+        stage(self.root, self.lab)
+        self.assertEqual((self.lab / "Package.swift").read_text(), "current")
+        self.assertEqual((self.lab / self.host).read_text(), "current")
+        self.assertEqual((self.lab / "rehearse-deletion.py").read_text(), "current")
+        self.assertEqual((self.lab / "rehearse-migration.sh").read_text(), "pinned")
+        self.assertFalse((self.lab / ".env").exists())
+        self.assertFalse((self.server / "rehearse-migration.sh").exists())
+
+    def test_partial_local_suite_cannot_mix_revisions(self):
+        (self.server / "rehearse-deletion.py").write_text("current")
+        with self.assertRaisesRegex(RuntimeError, "incomplete rehearsal #65"):
+            stage(self.root, self.lab)
+
+    def test_missing_pinned_file_is_fatal(self):
+        (self.deletion / self.host).unlink()
+        with self.assertRaisesRegex(RuntimeError, "incomplete rehearsal #65"):
+            stage(self.root, self.lab)

@@ -1,4 +1,4 @@
-# Recuperación local de Smart List · #54-A, #54-G y #54-H
+# Recuperación local de Smart List · #54-A, #54-G, #54-H y #54-I
 
 Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. Nunca se llama al proveedor de identidad, se arranca la aplicación restaurada ni se habilita tráfico.
 
@@ -17,7 +17,7 @@ python3 recovery/check_archive_tests.py
 ./recovery/rehearse.sh --monitor
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 28 pruebas de archivos, custodia, monitorización y retención y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 35 pruebas de archivos, custodia, monitorización, retención y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba y el ensayo anterior de Docker. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -45,6 +45,45 @@ Consultar el [procedimiento de custodia y recuperación](../../docs/validation/i
 El modo `--monitor` exige `PASS local monitoring`. Arranca el servidor Debug en loopback sobre una base temporal recién migrada. Ejecuta las comprobaciones en otro proceso, provoca fallos en los componentes de prueba y verifica los avisos y la limpieza efectiva de registros vencidos. Los mensajes quedan en buzones locales desechables.
 
 El [procedimiento de monitorización](../../docs/validation/issue-54-monitoring-retention.md) detalla las señales, el escalado y cómo validar un inventario agregado sin conectarse a ningún proveedor. El ensayo no programa tareas.
+
+## Migraciones y resistencia del borrado en CI · #54-I
+
+La suite Swift ordinaria omite estos casos porque necesitan un coordinador externo. La CI les dedica dos pasos en el laboratorio de recuperación. Si la compilación ha terminado correctamente y el trabajo no se ha cancelado, se intenta cada ensayo aunque haya fallado el otro.
+
+- **Migración**. El [ensayo de #66](https://github.com/JFrancoG/SmartShoppingList/blob/29f4218468ca0247999d85bd6302a283448ccf95/docs/validation/issue-54-migration-rehearsal.md) arranca desde los historiales de tres y ocho migraciones. Exige las marcas de 3 → 12 y 8 → 12, además del resumen de arranque interrumpido, restauración, compatibilidad y reinicio.
+- **Borrado**. El [ensayo de #65](https://github.com/JFrancoG/SmartShoppingList/blob/c717d99673164daa042d0cb572ca089ade816c54/docs/validation/issue-54-deletion-resilience.md) exige cuatro fases. Comprueba el envío concurrente con pérdida de respuesta tras la aceptación, la caída durante la purga con reversión, la recuperación automática con el proveedor simulado caído y la finalización con revocación y limpieza. Las dos interrupciones intencionadas ocurren dentro del coordinador.
+
+El [ejecutor](ci_rehearsals.py) exige que cada coordinador termine con código cero y entregue sus marcas una sola vez en orden. Los comandos se ejecutan sin credenciales externas. PostgreSQL solo escucha en sockets privados. Para el borrado se crea además un servidor HTTP en loopback. No se publica el directorio de trabajo.
+
+### Reproducción local mientras las ramas estén separadas
+
+Desde la raíz de la rama de #54-I, con las dependencias del laboratorio activas y ambos commits disponibles en Git, ejecutar este bloque en Bash. Usa una copia temporal del servidor actual. Si un ensayo ya está completo en la rama, el preparador da prioridad a esa versión. Una integración parcial detiene la preparación. Actualizar los SHA junto con los del flujo si cambia una dependencia.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  lab=$(mktemp -d /tmp/sl54i-check.XXXXXXXX)
+  trap 'rm -rf "$lab"' EXIT
+  mkdir -p "$lab"/{workspace/.drills/65,workspace/.drills/66,server}
+  git archive HEAD server | tar -xf - -C "$lab/workspace"
+  cp server/recovery/{ci_rehearsals,check_archive_tests,test_ci_rehearsals}.py "$lab/workspace/server/recovery/"
+  git archive c717d99673164daa042d0cb572ca089ade816c54 \
+    server/rehearse-deletion.py server/Tests/SmartShoppingListServerTests/Resilience \
+    | tar -xf - -C "$lab/workspace/.drills/65"
+  git archive 29f4218468ca0247999d85bd6302a283448ccf95 \
+    server/rehearse-migration.sh server/Tests/SmartShoppingListServerTests/Migration \
+    | tar -xf - -C "$lab/workspace/.drills/66"
+  python3 "$lab/workspace/server/recovery/ci_rehearsals.py" stage "$lab/server"
+  cd "$lab/server"
+  python3 recovery/check_archive_tests.py
+  swift build --build-tests --force-resolved-versions --jobs 4
+  python3 recovery/ci_rehearsals.py migration
+  python3 recovery/ci_rehearsals.py deletion
+)
+```
+
+El bloque usa el servidor de `HEAD` y los tres archivos Python de #54-I del directorio de trabajo. Solo se copian al laboratorio los archivos de los ensayos incluidos en la lista de [preparación](ci_rehearsals.py).
 
 ## Contrato de la herramienta
 
