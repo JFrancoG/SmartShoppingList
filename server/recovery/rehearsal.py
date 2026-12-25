@@ -40,6 +40,10 @@ def snapshot():
     filename = cli("daily")
     cli("monitor")
     check(cli("cutoff").endswith(":0"), "unexpected initial cursor")
+    if os.environ.get("SL_LOSS") == "1":
+        from loss import prepare
+        prepare(filename)
+        return
     (ROOT / "name").write_text(filename)
     (ROOT / "old").write_bytes(HISTORY.read_bytes())
 
@@ -93,6 +97,10 @@ def verify():
         check(not db.execute("SELECT 1 FROM pg_database WHERE datname LIKE 'slrestore_%'").fetchone(),
               "invalid input reached restore")
     name = cli(*command)
+    verify_survivor(cluster, name)
+
+
+def verify_survivor(cluster, name):
     with cluster.connect(name) as db:
         for table, field, expected in [
             ("users", "id", 1),
@@ -111,5 +119,10 @@ def verify():
     (ROOT / "verified").touch(exist_ok=False)
 
 
+def loss():
+    from loss import recover
+    verify_survivor(Cluster(), recover(cli))
+
+
 if __name__ == "__main__":
-    {"snapshot": snapshot, "cut": cut, "verify": verify}[sys.argv[1]]()
+    {"snapshot": snapshot, "cut": cut, "verify": verify, "loss": loss}[sys.argv[1]]()

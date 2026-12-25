@@ -851,7 +851,12 @@ extension SmartShoppingListServerTests {
         try recoveryStep("snapshot")
         try #require(try await AccountDeletionWorker(service: pending.service).runNext())
         try #require(try await pending.userExists() == false)
-        _ = try await fixture.service.accept(user: fixture.user.id, body: preparation.body())
+        let accepted = try await fixture.service.accept(user: fixture.user.id, body: preparation.body())
+        try #require(try DeletionServiceFixture.fields(accepted)["status"] == .string("accepted"))
+        if Environment.get("SL_LOSS") == "1" {
+            // Leave no opportunity for a final export or a read of the source cursor.
+            return
+        }
         try #require(try await AccountDeletionWorker(service: fixture.service).runNext())
         try #require(try await fixture.userExists() == false)
         try recoveryStep("cut")

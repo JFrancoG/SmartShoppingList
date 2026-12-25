@@ -2,11 +2,17 @@
 # Requires PostgreSQL 18 tools, the recovery venv and an already built Debug test suite.
 set -euo pipefail
 if [[ ${1:-} != --clean ]]; then
-  exec env -i PATH="$PATH" HOME="$HOME" bash "$0" --clean
+  exec env -i PATH="$PATH" HOME="$HOME" bash "$0" --clean "$@"
 fi
+shift
+case ${1:-} in
+  --loss) export SL_LOSS=1 ;;
+  "") export SL_LOSS=0 ;;
+  *) exit 2 ;;
+esac
 umask 077
 cd "$(dirname "$0")/.."
-export SL_LAB SL_PYTHON SL_PORT SL_SOCKET_DIR SL_PASSWORD SL_SOURCE=sl54a_local_testing
+export SL_LAB SL_PYTHON SL_SOURCE=sl54a_local_testing
 SL_PYTHON=$(command -v python3)
 "$SL_PYTHON" -c 'import psycopg, cryptography'
 for tool in initdb pg_ctl createdb pg_dump pg_restore; do
@@ -15,7 +21,7 @@ done
 [[ -x .build/debug/SmartShoppingListServer ]]
 SL_LAB=$(mktemp -d /tmp/sl54a.XXXXXXXX)
 cleanup() {
-  for instance in source target; do
+  for instance in source witness target; do
     if [[ -f "$SL_LAB/$instance/db/postmaster.pid" ]]; then
       pg_ctl -D "$SL_LAB/$instance/db" -m fast -w stop >/dev/null || return 1
     fi
@@ -26,6 +32,7 @@ trap cleanup EXIT
 export SL_KEYS="$SL_LAB/keys" SL_BACKUPS="$SL_LAB/backups" SL_HISTORY="$SL_LAB/history"
 mkdir "$SL_LAB"/{source,target,escrow,keys,backups,history}
 start() {
+  export SL_PASSWORD SL_SOCKET_DIR SL_PORT
   SL_SOCKET_DIR=$SL_LAB/$1
   SL_PASSWORD=$("$SL_PYTHON" -c 'import secrets; print(secrets.token_hex(24))')
   printf '%s\n' "$SL_PASSWORD" >"$SL_SOCKET_DIR/password"
@@ -33,16 +40,39 @@ start() {
     --pwfile="$SL_SOCKET_DIR/password" -U vapor_test >/dev/null
   SL_PORT=$("$SL_PYTHON" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
   pg_ctl -D "$SL_SOCKET_DIR/db" -l "$SL_SOCKET_DIR/server.log" \
-    -o "-h $2 -p $SL_PORT -k $SL_SOCKET_DIR" -w start >/dev/null
+    -o "-h $2 -p $SL_PORT -k $SL_SOCKET_DIR ${3:-}" -w start >/dev/null
 }
 
-start source 127.0.0.1
+if [[ $SL_LOSS == 1 ]]; then
+  mkdir "$SL_LAB"/{witness,vault_a,vault_b,custodian,control}
+  start witness "''"
+  export SL_WITNESS_PORT=$SL_PORT
+  start source 127.0.0.1 "-c wal_level=logical -c synchronous_commit=remote_apply"
+else
+  start source 127.0.0.1
+fi
 env -i PATH="$PATH" PGPASSWORD="$SL_PASSWORD" createdb -h "$SL_SOCKET_DIR" -p "$SL_PORT" -U vapor_test "$SL_SOURCE"
 "$SL_PYTHON" recovery/local.py keygen
-cp -p "$SL_KEYS/recovery.key" "$SL_LAB/escrow/"
+if [[ $SL_LOSS == 0 ]]; then
+  cp -p "$SL_KEYS/recovery.key" "$SL_LAB/escrow/"
+fi
 TEST_DATABASE_HOST=127.0.0.1 TEST_DATABASE_PORT="$SL_PORT" TEST_DATABASE_USERNAME=vapor_test \
   TEST_DATABASE_PASSWORD="$SL_PASSWORD" TEST_DATABASE_NAME="$SL_SOURCE" SL_REHEARSAL=1 \
   swift test --skip-build --filter localRecoverySource
+if [[ $SL_LOSS == 1 ]]; then
+  # Only paths inside this run's private mktemp tree. No final read or export.
+  loss_start=$SECONDS
+  pg_ctl -D "$SL_LAB/source/db" -m immediate -w stop >/dev/null
+  rm -rf "$SL_LAB"/{source,keys,backups,history,vault_a}
+  unset SL_PASSWORD SL_SOURCE SL_SOCKET_DIR SL_PORT
+  mkdir "$SL_LAB"/{keys,backups,history}
+  start target "''"
+  "$SL_PYTHON" recovery/rehearsal.py loss
+  test -f "$SL_LAB/verified"
+  echo "Time from loss to isolated verification (seconds) $((SECONDS - loss_start))"
+  echo "PASS total loss, synchronous deletion witness, independent archives and split custody"
+  exit 0
+fi
 test -s "$SL_LAB/cut"
 pg_ctl -D "$SL_SOCKET_DIR/db" -m fast -w stop >/dev/null
 rm "$SL_KEYS/recovery.key"
