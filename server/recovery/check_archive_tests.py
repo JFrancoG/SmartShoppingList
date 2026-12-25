@@ -1,12 +1,29 @@
-"""Run the archive suite and reject missing or skipped coverage in CI."""
+"""Reject missing or skipped recovery and CI checks."""
+from collections import Counter
 from pathlib import Path
 import unittest
 
 
+def modules(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from modules(item)
+        else:
+            yield type(item).__module__
+
+
 if __name__ == "__main__":
-    suite = unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parent))
+    root = str(Path(__file__).resolve().parent)
+    suite = unittest.defaultTestLoader.discover(root)
+    counts = Counter(modules(suite))
+    for module, minimum in (
+        ("test_archive", 9),
+        ("test_vault", 6),
+        ("test_monitor", 13),
+        ("test_ci_rehearsals", 7),
+    ):
+        if counts[module] < minimum:
+            raise SystemExit(f"Expected at least {minimum} tests in {module}")
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     if not result.wasSuccessful() or result.skipped or result.expectedFailures:
         raise SystemExit("Recovery tests must pass without omissions")
-    if result.testsRun < 28:
-        raise SystemExit("Expected at least 28 archive, custody and monitoring tests")

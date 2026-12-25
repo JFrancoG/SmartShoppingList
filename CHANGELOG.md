@@ -4,6 +4,8 @@
 
 ### Maintenance
 
+- 2026-12-26 | 👷 ci(server): run migration and deletion rehearsals
+
 - 2026-12-24 | 👷 ci(server): automate offline recovery checks
 
 - 2026-11-16 | 📦 build(ios): persist build 9 in project settings

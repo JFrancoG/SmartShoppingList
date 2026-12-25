@@ -2,8 +2,13 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64 and #67.
-    branches: [main, codex/issue-54a-backup-recovery, codex/issue-54c-recovery-ci, codex/issue-54g-independent-recovery]
+    # Temporary targets for the recovery stack on #62, #64, #67 and #68.
+    branches:
+      - main
+      - codex/issue-54a-backup-recovery
+      - codex/issue-54c-recovery-ci
+      - codex/issue-54g-independent-recovery
+      - codex/issue-54h-monitoring-retention
   push:
     branches: [main]
   workflow_dispatch:
@@ -94,6 +99,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Remove each fallback when its suite is integrated. Never check out a moving PR ref.
+      - name: Fetch deletion rehearsal from PR 65
+        if: hashFiles('server/rehearse-deletion.py') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: c717d99673164daa042d0cb572ca089ade816c54
+          path: .drills/65
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /server/rehearse-deletion.py
+            /server/Tests/SmartShoppingListServerTests/Resilience/DeletionRehearsalServer.swift
+      - name: Fetch migration rehearsal from PR 66
+        if: hashFiles('server/rehearse-migration.sh') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 29f4218468ca0247999d85bd6302a283448ccf95
+          path: .drills/66
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /server/rehearse-migration.sh
+            /server/Tests/SmartShoppingListServerTests/Migration/LegacyShoppingData.swift
+            /server/Tests/SmartShoppingListServerTests/Migration/LegacySnapshot.swift
+            /server/Tests/SmartShoppingListServerTests/Migration/MigrationRehearsalTests.swift
       - name: Prepare isolated recovery workspace
         run: |
           apt-get update -qq
@@ -102,9 +132,9 @@ jobs:
           # initdb refuses root. Keep the runner checkout and its credentials out of the lab.
           useradd --create-home --user-group --shell /bin/bash recovery
           install -d -o recovery -g recovery /home/recovery/server
-          cp -R server/{Package.swift,Package.resolved,Sources,Tests,recovery} /home/recovery/server/
+          python3 server/recovery/ci_rehearsals.py stage /home/recovery/server
           chown -R recovery:recovery /home/recovery/server
-      - name: Check archive integrity, retention and monitoring
+      - name: Check archive integrity, retention, monitoring and rehearsal gates
         working-directory: /home/recovery/server
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery PATH="$PATH" bash -eu -c '
@@ -114,6 +144,7 @@ jobs:
             ../venv/bin/python recovery/check_archive_tests.py
           '
       - name: Build PostgreSQL 18.6 and the locked Swift test suite
+        id: build_lab
         working-directory: /home/recovery/server
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery PATH="$PATH" bash -eu -c '
@@ -135,6 +166,20 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh --monitor
+      - name: Rehearse migrations from 3 and 8 to 12 with interrupted boot and restore
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py migration
+      - name: Rehearse lost deletion response, purge crash, restart and retries
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py deletion
 
   server-image:
     name: Server runtime image (Linux amd64)
