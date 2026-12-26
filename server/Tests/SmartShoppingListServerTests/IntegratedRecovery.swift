@@ -134,6 +134,7 @@ private struct IntegratedLab {
         legacy: Bool = false,
         clients: Bool = false,
         availability: Bool = false,
+        trafficNode: TrafficNode? = nil,
         run: () async throws -> T
     ) async throws -> T {
         let name = try #require(Environment.get(role.rawValue))
@@ -156,7 +157,7 @@ private struct IntegratedLab {
             username: role == .writer ? "cutover_writer" : "vapor_test",
             password: password,
             database: name
-        ), maxConnectionsPerEventLoop: availability ? 2 : 1)
+        ), maxConnectionsPerEventLoop: availability || trafficNode != nil ? 2 : 1)
         let application = try await Application.make(.testing)
         let pools = Databases(threadPool: .singleton, on: .singletonMultiThreadedEventLoopGroup)
         let result: T
@@ -170,6 +171,8 @@ private struct IntegratedLab {
                     application.middleware.use(ClientContractMiddleware())
                     if availability {
                         application.middleware.use(LabAdmission(root: root))
+                    } else if let trafficNode {
+                        application.middleware.use(TrafficAdmission(node: trafficNode, databases: pools))
                     }
                 }
             }
@@ -386,6 +389,11 @@ private struct LegacyAccounts {
         try lab.step("verify", rebuilding: true)
         try Data().write(to: lab.root.appendingPathComponent("redundancy"), options: .withoutOverwriting)
 
+        if Environment.get("SL_TRAFFIC") == "1" {
+            try await rehearseTraffic(lab)
+            return
+        }
+
         if Environment.get("SL_AVAILABILITY") == "1" {
             try await lab.withDatabase(.replica, clients: true, availability: true) {
                 try await rehearseAvailability(root: lab.root, owner: owner, group: group)
@@ -410,6 +418,22 @@ private struct LegacyAccounts {
             try lab.step(pass == 1 ? "outcomes-settled" : "outcomes-verify")
         }
         try Data().write(to: lab.root.appendingPathComponent("outcomes"), options: .withoutOverwriting)
+    }
+
+    private func rehearseTraffic(_ lab: IntegratedLab) async throws {
+        try await lab.withDatabase(.replica, clients: true, trafficNode: .blue) {
+            try await withLabHTTP(root: lab.root, socket: "blue.sock") {
+                try await lab.withDatabase(.replica, clients: true, trafficNode: .green) {
+                    try await withLabHTTP(root: lab.root, socket: "green.sock") {
+                        try await runLabClient(script: "traffic.py", owner: owner, group: group)
+                    }
+                }
+            }
+        }
+        try await lab.withDatabase(.replica, clients: true) {
+            try await checkClients()
+        }
+        try Data().write(to: lab.root.appendingPathComponent("traffic"), options: .withoutOverwriting)
     }
 
     func checkClients() async throws {

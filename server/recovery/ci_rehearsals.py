@@ -35,6 +35,13 @@ REDUNDANCY_PHASES = (
 )
 
 EVIDENCE = {
+    "traffic": (
+        *REDUNDANCY_PHASES,
+        "PASS traffic, expired and stale leases rejected and pre-write rollback verified",
+        "PASS traffic, pending request drained and verified destination serving the same client",
+        "PASS traffic, rollback refused after lost reply and both retries preserved",
+        "PASS traffic, access and revoked sessions verified after restart",
+    ),
     "availability": (
         *REDUNDANCY_PHASES,
         "PASS availability, live HTTP and SQL with blocked API requests and bounded admission",
@@ -103,21 +110,30 @@ def stage(workspace, destination):
         print(f"Rehearsal #{number} from {'current checkout' if local else 'pinned checkout'}")
 
 
-def availability_report(output):
-    reports = [line for line in output.splitlines() if line.startswith("AVAILABILITY ")]
+def timing_report(output, drill, names):
+    prefix = drill.upper() + " "
+    reports = [line for line in output.splitlines() if line.startswith(prefix)]
     if len(reports) != 1:
-        raise RuntimeError("expected one availability report")
-    report = json.loads(reports[0].removeprefix("AVAILABILITY "))
-    names = ("detected_ms", "resumed_ms", "verified_write_ms")
+        raise RuntimeError(f"expected one {drill} report")
+    report = json.loads(reports[0].removeprefix(prefix))
     if (not isinstance(report, dict) or set(report) != set(names)
-            or not all(type(v) in (float, int) and math.isfinite(v) for v in report.values())
-            or not 0 < report["detected_ms"] < report["resumed_ms"] < report["verified_write_ms"]):
-        raise RuntimeError("invalid availability timings")
+            or not all(type(v) in (float, int) and math.isfinite(v) and v > 0 for v in report.values())
+            or not all(report[a] < report[b] for a, b in zip(names, names[1:]))):
+        raise RuntimeError(f"invalid {drill} timings")
     return reports[0]
+
+
+def availability_report(output):
+    return timing_report(output, "availability", ("detected_ms", "resumed_ms", "verified_write_ms"))
+
+
+def traffic_report(output):
+    return timing_report(output, "traffic", ("read_ms", "receipt_ms"))
 
 
 def run(server, drill):
     command = {
+        "traffic": ["bash", "recovery/rehearse.sh", "--traffic"],
         "availability": ["bash", "recovery/rehearse.sh", "--availability"],
         "outcomes": ["bash", "recovery/rehearse.sh", "--outcomes"],
         "redundancy": ["bash", "recovery/rehearse.sh", "--redundancy"],
@@ -135,6 +151,8 @@ def run(server, drill):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "traffic":
+        print(traffic_report(result.stdout))
     if drill == "availability":
         print(availability_report(result.stdout))
     if drill == "capacity":

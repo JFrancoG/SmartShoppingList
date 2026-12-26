@@ -30,31 +30,41 @@ actor LabAdmission: AsyncMiddleware {
 }
 
 func rehearseAvailability(root: URL, owner: ShoppingFixture.User, group: UUID) async throws {
+    try await withLabHTTP(root: root, socket: "api.sock") {
+        try await runLabClient(script: "availability.py", owner: owner, group: group)
+    }
+}
+
+func withLabHTTP(root: URL, socket: String, run: () async throws -> Void) async throws {
     let server = try app.http.server.shared
-    try await server.start(address: .unixDomainSocket(path: root.appendingPathComponent("api.sock").path))
+    try await server.start(address: .unixDomainSocket(path: root.appendingPathComponent(socket).path))
     do {
-        // Keep the synthetic bearer off disk, logs and process arguments.
-        let input = try JSONEncoder().encode(["token": owner.token, "group": group.uuidString.lowercased()])
-        let pipe = Pipe()
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
-        process.arguments = ["recovery/availability.py"]
-        process.standardInput = pipe
-        try pipe.fileHandleForWriting.write(contentsOf: input)
-        try pipe.fileHandleForWriting.close()
-        // Leave cooperative threads available to serve the Python client's requests.
-        let status: Int32 = try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
-            do {
-                try process.run()
-            } catch {
-                continuation.resume(throwing: error)
-            }
-        }
-        try #require(status == 0)
+        try await run()
     } catch {
         await server.shutdown()
         throw error
     }
     await server.shutdown()
+}
+
+func runLabClient(script: String, owner: ShoppingFixture.User, group: UUID) async throws {
+    // Keep the synthetic bearer off disk, logs and process arguments.
+    let input = try JSONEncoder().encode(["token": owner.token, "group": group.uuidString.lowercased()])
+    let pipe = Pipe()
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
+    process.arguments = ["recovery/" + script]
+    process.standardInput = pipe
+    try pipe.fileHandleForWriting.write(contentsOf: input)
+    try pipe.fileHandleForWriting.close()
+    // Leave cooperative threads available to serve the Python client's requests.
+    let status: Int32 = try await withCheckedThrowingContinuation { continuation in
+        process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+        do {
+            try process.run()
+        } catch {
+            continuation.resume(throwing: error)
+        }
+    }
+    try #require(status == 0)
 }

@@ -75,6 +75,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_availability_requires_loss_replay_and_client_evidence(self):
         self.check_phases("availability", 7, "redundancy")
 
+    def test_traffic_requires_rollback_drain_retries_and_client_checks(self):
+        self.check_phases("traffic", 8, "availability")
+
     def check_phases(self, drill, count, shorter):
         (self.root / "recovery").mkdir()
         script = self.root / "recovery/rehearse.sh"
