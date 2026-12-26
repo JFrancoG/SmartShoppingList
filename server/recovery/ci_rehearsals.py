@@ -23,6 +23,10 @@ FIXTURES = {
 }
 
 EVIDENCE = {
+    "origin-loss": (
+        "PASS origin loss, synchronous replay, destroyed primary and verified standby",
+        "PASS origin loss, committed changes, idempotent retry and verified restart",
+    ),
     "cutover": (
         "PASS cutover checks, drained source, rejected reconnect and rolled back interrupted admission",
         "PASS cutover, single writer, resumed deletion and rejected readmission",
@@ -69,6 +73,7 @@ def stage(workspace, destination):
 
 def run(server, drill):
     command = {
+        "origin-loss": ["bash", "recovery/rehearse.sh", "--origin-loss"],
         "cutover": ["bash", "recovery/rehearse.sh", "--cutover"],
         "capacity": ["bash", "recovery/rehearse.sh", "--capacity-small"],
         "integrated": ["bash", "recovery/rehearse.sh", "--integrated"],

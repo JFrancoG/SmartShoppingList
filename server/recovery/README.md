@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L y #54-M
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M y #54-N
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L y #54-M ambos clústeres usan exclusivamente sockets privados y la aplicación restaurada se comprueba en memoria en modo de pruebas.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M y #54-N ambos clústeres usan exclusivamente sockets privados y la aplicación restaurada se comprueba en memoria en modo de pruebas.
 
 ## Repetir el ensayo
 
@@ -19,9 +19,10 @@ python3 recovery/check_archive_tests.py
 python3 recovery/ci_rehearsals.py integrated
 python3 recovery/ci_rehearsals.py capacity
 python3 recovery/ci_rehearsals.py cutover
+python3 recovery/ci_rehearsals.py origin-loss
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 46 pruebas de archivos, custodia, monitorización, retención, capacidad y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 50 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba, el ensayo anterior de Docker, la prueba integral de #54-K y el escritor de #54-M. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -61,6 +62,12 @@ El [procedimiento](../../docs/validation/issue-54-integrated-recovery.md) explic
 El modo `--cutover` cierra la base de origen antes del corte de tres a doce migraciones. La vuelve a arrancar sin permitir conexiones, comprueba los datos restaurados y enfrenta a dos candidatos a escritor. Solo uno puede arrancar Vapor con el rol temporal del destino. Se exige una escritura, la resolución de un borrado pendiente con Apple simulado y el rechazo de una nueva admisión.
 
 Consultar el [ensayo y los límites del control](../../docs/validation/issue-54-single-writer.md). La prueba de CI exige `PASS cutover checks` y `PASS cutover, single writer` en orden. El control opera únicamente en estos clústeres desechables.
+
+## Pérdida inesperada sin corte final · #54-N
+
+El modo `--origin-loss` prepara una réplica física síncrona desde tres migraciones. Necesita también `pg_basebackup`, `pg_verifybackup` y `pg_waldump` de PostgreSQL 18. Tras la actualización, las bajas y la última alta de un artículo, el laboratorio destruye su origen temporal con una transacción abierta. Se comprueban los cambios confirmados, el rechazo de la escritura sin confirmar y la idempotencia tras reiniciar.
+
+El [procedimiento](../../docs/validation/issue-54-origin-loss.md) delimita la prueba frente a las copias independientes y al cambio planificado de servidor. La CI exige las dos marcas `PASS origin loss` en orden.
 
 ## Monitorización, alertas y retención · #54-H
 
