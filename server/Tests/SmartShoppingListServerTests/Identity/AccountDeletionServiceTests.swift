@@ -660,6 +660,8 @@ actor DeletionAppleGateway: AppleGateway {
     private var exchangeContinuation: CheckedContinuation<Void, Never>?
     private var exchanges = 0
     private var revocationFails = false
+    private var lostRevocationReply: String?
+    private(set) var revocationAttempts: [String: Int] = [:]
     private var revoked: Set<String> = []
     private var validationStarted = false
     private var validationSuspended = false
@@ -721,7 +723,16 @@ actor DeletionAppleGateway: AppleGateway {
     func revoke(refreshToken: String) async throws {
         revocations += 1
         guard !revocationFails else { throw AppleGatewayError.unavailable }
+        revocationAttempts[refreshToken, default: 0] += 1
         revoked.insert(refreshToken)
+        if lostRevocationReply == refreshToken {
+            lostRevocationReply = nil
+            throw AppleGatewayError.unavailable
+        }
+    }
+
+    func loseReplyAfterRevoking(_ token: String) {
+        lostRevocationReply = token
     }
 
     func suspendExchange() { exchangeSuspended = true }

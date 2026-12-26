@@ -67,17 +67,23 @@ class RehearsalGateTests(unittest.TestCase):
                     run(self.root, "partition")
 
     def test_redundancy_requires_partition_rebuild_outage_and_restart(self):
+        self.check_phases("redundancy", 5, "partition")
+
+    def test_outcomes_requires_pending_settled_and_verified_after_rebuild(self):
+        self.check_phases("outcomes", 7, "redundancy")
+
+    def check_phases(self, drill, count, shorter):
         (self.root / "recovery").mkdir()
         script = self.root / "recovery/rehearse.sh"
-        complete = EVIDENCE["redundancy"]
-        self.assertEqual(len(complete), 5)
+        complete = EVIDENCE[drill]
+        self.assertEqual(len(complete), count)
         invalid = [complete[:i] + complete[i + 1:] for i in range(len(complete))]
-        invalid.extend((EVIDENCE["partition"], complete[::-1], complete + complete[-1:]))
+        invalid.extend((EVIDENCE[shorter], complete[::-1], complete + complete[-1:]))
         for markers in invalid:
             with self.subTest(markers=markers):
                 script.write_text("".join(f"echo '{marker}'\n" for marker in markers))
                 with self.assertRaisesRegex(RuntimeError, "missing"):
-                    run(self.root, "redundancy")
+                    run(self.root, drill)
 
     def test_four_identical_lines_do_not_prove_four_phases(self):
         (self.root / "rehearse-deletion.py").write_text(

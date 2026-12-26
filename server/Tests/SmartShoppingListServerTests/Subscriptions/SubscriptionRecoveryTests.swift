@@ -146,7 +146,7 @@ extension SmartShoppingListServerTests {
     }
 }
 
-private struct RecoveryFixture: Sendable {
+struct RecoveryFixture: Sendable {
     static let signed = "storekit-verified-current-transaction"
     let service: SubscriptionRecoveryService
     let gateway: RecoveryGateway
@@ -174,15 +174,18 @@ private struct RecoveryFixture: Sendable {
                 VALUES ('Production',\(bind: id),NULL,'700000',\(bind: now))
                 """).run()
         }
-        let gateway = RecoveryGateway(expiry: expiry, now: now)
-        return Self(
+        return try bind(RecoveryGateway(expiry: expiry, now: now))
+    }
+
+    static func bind(_ gateway: RecoveryGateway) throws -> Self {
+        Self(
             service: SubscriptionRecoveryService(
                 databases: try testDatabases,
                 gateway: gateway,
                 attestation: RecoveryAttestationOracle()
             ),
             gateway: gateway,
-            expiry: expiry
+            expiry: gateway.expiry
         )
     }
 
@@ -230,7 +233,7 @@ private struct RecoveryAttestationOracle: AppAttestVerifying {
     }
 }
 
-private actor RecoveryGateway: AppStoreGateway {
+actor RecoveryGateway: AppStoreGateway {
     nonisolated let configuration: AppStoreConfiguration? = .init(
         bundleID: "app.recovery.test",
         appAppleID: 1,

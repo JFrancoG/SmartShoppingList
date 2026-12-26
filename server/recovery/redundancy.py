@@ -38,7 +38,7 @@ def standby_state(standby, root, boot, *, protected):
     return inspect(standby, root, protected=protected)
 
 
-def validate_pair(root, writer, standby, boot, *, protected):
+def validate_stream(root, writer, standby, boot):
     old_source_closed(root)
     synchronized(writer)
     timeline = writer.execute("SELECT timeline_id FROM pg_control_checkpoint()").fetchone()[0]
@@ -47,6 +47,10 @@ def validate_pair(root, writer, standby, boot, *, protected):
         SELECT sender_host, sender_port, received_tli FROM pg_stat_wal_receiver WHERE status = 'streaming'
     """).fetchall()
     require(upstream == [(str(root / "target"), int(os.environ["SL_PORT"]), timeline)], "unexpected upstream")
+
+
+def validate_pair(root, writer, standby, boot, *, protected):
+    validate_stream(root, writer, standby, boot)
     expected = private(root / ("protected.pin" if protected else "recovered.pin")).read_bytes()
     require(inspect(writer, root, protected=protected) == expected
             and standby_state(standby, root, boot, protected=protected) == expected, "replica drift")
