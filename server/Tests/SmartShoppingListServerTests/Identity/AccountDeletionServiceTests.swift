@@ -544,7 +544,7 @@ struct AccountDeletionClientContractTests {
     }
 }
 
-private struct DeletionServiceFixture: Sendable {
+struct DeletionServiceFixture: Sendable {
     let user: ShoppingFixture.User
     let service: AccountDeletionService
     let gateway: DeletionAppleGateway
@@ -569,7 +569,10 @@ private struct DeletionServiceFixture: Sendable {
     }
 
     static func make() async throws -> Self {
-        let user = try await ShoppingFixture.user()
+        try await make(user: ShoppingFixture.user())
+    }
+
+    static func make(user: ShoppingFixture.User) async throws -> Self {
         let gateway = DeletionAppleGateway()
         let vault = try RefreshTokenVault(activeVersion: "test", keyData: ["test": Data(repeating: 7, count: 32)])
         let sql = try shoppingSQL(database)
@@ -650,7 +653,7 @@ private struct DeletionServiceFixture: Sendable {
     }
 }
 
-private actor DeletionAppleGateway: AppleGateway {
+actor DeletionAppleGateway: AppleGateway {
     private var exchangeSuspended = false
     private var exchangeStarted = false
     private var exchangeWaiters: [CheckedContinuation<Void, Never>] = []

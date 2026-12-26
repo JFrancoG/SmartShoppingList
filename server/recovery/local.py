@@ -43,7 +43,6 @@ class Cluster:
     def restore(self, dump, accounts):
         # Never accept a destination name, overwrite a database or start the application.
         name = f"slrestore_{uuid.uuid4().hex}_testing"
-        token = uuid.uuid4()
         with self.connect("postgres") as admin:
             admin.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(name)))
             try:
@@ -58,24 +57,29 @@ class Cluster:
                             UNION ALL SELECT 1 FROM local_history.acceptances LIMIT 1
                         """).fetchone(), "unexpected journal data")
                         target.execute("DROP SCHEMA local_history CASCADE")
-                        target.execute("CREATE SCHEMA local_restore")
-                        target.execute("CREATE TABLE local_restore.guard_token(token uuid, applied boolean DEFAULT false)")
-                        target.execute("INSERT INTO local_restore.guard_token(token) VALUES (%s)", (token,))
-                        target.execute("CREATE TABLE local_restore.pending(id uuid PRIMARY KEY)")
-                        target.cursor().executemany("INSERT INTO local_restore.pending VALUES (%s)",
-                                                    [(account,) for account in set(accounts)])
-                    self.replay(name, token)
-                    require(target.execute("SELECT applied FROM local_restore.guard_token WHERE token = %s",
-                                           (token,)).fetchone() == (True,), "missing replay")
-                    require(not target.execute("""
-                        SELECT 1 FROM users WHERE deleting_at IS NOT NULL OR id IN
-                        (SELECT id FROM local_restore.pending) LIMIT 1
-                    """).fetchone(), "incomplete replay")
-                    target.execute("DROP SCHEMA local_restore CASCADE")
+                    self.apply_deletions(target, name, accounts)
             except BaseException:
                 admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
                 raise
         return name
+
+    def apply_deletions(self, target, name, accounts):
+        token = uuid.uuid4()
+        with target.transaction():
+            target.execute("CREATE SCHEMA local_restore")
+            target.execute("CREATE TABLE local_restore.guard_token(token uuid, applied boolean DEFAULT false)")
+            target.execute("INSERT INTO local_restore.guard_token(token) VALUES (%s)", (token,))
+            target.execute("CREATE TABLE local_restore.pending(id uuid PRIMARY KEY)")
+            target.cursor().executemany("INSERT INTO local_restore.pending VALUES (%s)",
+                                        [(account,) for account in set(accounts)])
+        self.replay(name, token)
+        require(target.execute("SELECT applied FROM local_restore.guard_token WHERE token = %s",
+                               (token,)).fetchone() == (True,), "missing replay")
+        require(not target.execute("""
+            SELECT 1 FROM users WHERE deleting_at IS NOT NULL OR id IN
+            (SELECT id FROM local_restore.pending) LIMIT 1
+        """).fetchone(), "incomplete replay")
+        target.execute("DROP SCHEMA local_restore CASCADE")
 
 
 def state(db):

@@ -1,0 +1,252 @@
+@testable import SmartShoppingListServer
+import FluentKit
+import FluentPostgresDriver
+import FluentSQL
+import Foundation
+import Testing
+import Vapor
+import VaporTesting
+
+// Run outside AppTrait. Each baseline must start before the current migrations and survive multiple boots.
+@Test("Reconcile a migrated legacy backup before checking clients", .enabled(if: Environment.get("SL_BASELINE") != nil))
+func integratedRecovery() async throws {
+    let lab = try IntegratedLab()
+    let fixture = try await lab.withDatabase(.source, legacy: true) {
+        try await LegacyAccounts.seed(baseline: lab.baseline)
+    }
+    try lab.step("snapshot")
+    try await lab.withDatabase(.source) {
+        try lab.step("install")
+        try await fixture.changeAfterUpgrade(lab)
+    }
+    try lab.step("cut")
+    try lab.step("interrupt")
+    do {
+        try await lab.withDatabase(.interrupted) {}
+        throw APIProblem.unavailable
+    } catch let error as PSQLError {
+        try #require(error.serverInfo?[.sqlState] == "42P07")
+    }
+    try lab.step("restore")
+    try await lab.withDatabase(.target) {}
+    try lab.step("reconcile")
+    for _ in 1...2 {
+        try await lab.withDatabase(.target, clients: true) {
+            try await fixture.checkClients()
+        }
+        try lab.step("verify")
+    }
+    let marker = lab.root.appendingPathComponent("integrated-\(lab.baseline)")
+    try Data().write(to: marker, options: .withoutOverwriting)
+}
+
+private struct IntegratedLab {
+    enum Role: String {
+        case source = "SL_SOURCE"
+        case interrupted = "SL_INTERRUPTED"
+        case target = "SL_TARGET"
+    }
+
+    let root: URL
+    let baseline: Int
+
+    init() throws {
+        let path = try #require(Environment.get("SL_LAB"))
+        try #require(path.wholeMatch(of: /\/tmp\/sl54a\.[a-zA-Z0-9]{8}/) != nil)
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        try #require(attributes[.type] as? FileAttributeType == .typeDirectory)
+        try #require(attributes[.posixPermissions] as? Int == 0o700)
+        root = URL(fileURLWithPath: path, isDirectory: true)
+        baseline = try #require(Environment.get("SL_BASELINE").flatMap(Int.init))
+        try #require([3, 8].contains(baseline))
+    }
+
+    func step(_ phase: String) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
+        process.arguments = ["recovery/integrated.py", phase]
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+    }
+
+    func withDatabase<T>(
+        _ role: Role,
+        legacy: Bool = false,
+        clients: Bool = false,
+        run: () async throws -> T
+    ) async throws -> T {
+        let name = try #require(Environment.get(role.rawValue))
+        if role == .source {
+            try #require(name == "sl54a_local_testing")
+        } else {
+            try #require(name.wholeMatch(of: /slrestore_[0-9a-f]{32}_testing/) != nil)
+        }
+        let directory = root.appendingPathComponent(role == .source ? "source" : "target")
+        let port = try #require(Environment.get(role == .source ? "SL_SOURCE_PORT" : "SL_PORT").flatMap(Int.init))
+        let file = directory.appendingPathComponent("password")
+        let password = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .newlines)
+        let configuration = DatabaseConfigurationFactory.postgres(configuration: .init(
+            unixDomainSocketPath: directory.path + "/.s.PGSQL.\(port)",
+            username: "vapor_test",
+            password: password,
+            database: name
+        ))
+        let application = try await Application.make(.testing)
+        let pools = Databases(threadPool: .singleton, on: .singletonMultiThreadedEventLoopGroup)
+        let result: T
+        do {
+            if legacy {
+                pools.use(configuration, as: .psql)
+                application.lifecycle.use(legacyMigrations(pools))
+            } else {
+                try await configure(application, databases: pools, databaseConfiguration: configuration)
+                if clients {
+                    application.middleware.use(ClientContractMiddleware())
+                }
+            }
+            let db = try pools.database()
+            let sql = try shoppingSQL(db)
+            let row = try #require(try await sql.raw("""
+                SELECT current_setting('data_directory') AS root WHERE inet_server_addr() IS NULL
+                    AND current_setting('listen_addresses') = '' AND current_database() = \(bind: name)
+                """).first())
+            let actual = try row.decode(column: "root", as: String.self)
+            let expected = directory.appendingPathComponent("db").resolvingSymlinksInPath().path
+            try #require(URL(fileURLWithPath: actual).resolvingSymlinksInPath().path == expected)
+            try await application.asyncBoot()
+            result = try await $_databases.withValue(pools) {
+                try await $_database.withValue(db) {
+                    try await $_application.withValue(application, operation: run)
+                }
+            }
+        } catch {
+            try? await application.asyncShutdown()
+            throw error
+        }
+        try await application.asyncShutdown()
+        return result
+    }
+
+    private func legacyMigrations(_ pools: Databases) -> MigrateLifecycleHandler {
+        if baseline == 3 {
+            return MigrateLifecycleHandler(
+                databases: pools,
+                migrations: CreateTodo(),
+                CreateSharedShopping(),
+                CreateAppleAuthentication()
+            )
+        }
+        return MigrateLifecycleHandler(
+            databases: pools,
+            migrations: CreateTodo(),
+            CreateSharedShopping(),
+            CreateAppleAuthentication(),
+            AddGroupAdministration(),
+            AddGroupMemberships(),
+            AddStoreArchiving(),
+            AddAccountPremiumAccess(),
+            AddAppStoreSubscriptions()
+        )
+    }
+}
+
+private struct LegacyAccounts {
+    let owner: ShoppingFixture.User
+    let successor: ShoppingFixture.User
+    let first: ShoppingFixture.User
+    let second: ShoppingFixture.User
+    let group = UUID()
+
+    static func seed(baseline: Int) async throws -> Self {
+        let users = try await Self(
+            owner: ShoppingFixture.user(),
+            successor: ShoppingFixture.user(),
+            first: ShoppingFixture.user(),
+            second: ShoppingFixture.user()
+        )
+        try await database.transaction { transaction in
+            try await users.insert(baseline: baseline, on: shoppingSQL(transaction))
+        }
+        return users
+    }
+
+    private func insert(baseline: Int, on sql: any SQLDatabase) async throws {
+        if baseline == 3 {
+            try await sql.raw("""
+                INSERT INTO groups(id,name,creator_user_id) VALUES (\(bind: group),'Casa',\(bind: owner.id))
+                """).run()
+        } else {
+            try await sql.raw("""
+                INSERT INTO groups(id,name,creator_user_id,administrator_user_id)
+                VALUES (\(bind: group),'Casa',\(bind: owner.id),\(bind: owner.id))
+                """).run()
+            try await sql.raw("""
+                INSERT INTO group_memberships(group_id,user_id)
+                VALUES (\(bind: group),\(bind: owner.id)),(\(bind: group),\(bind: successor.id))
+                """).run()
+            try await sql.raw("""
+                INSERT INTO account_premium_access(user_id,verification_environment,premium_until,transition_allowed)
+                VALUES (\(bind: owner.id),'Sandbox',now() + interval '1 day',false)
+                """).run()
+        }
+        try await sql.raw("""
+            UPDATE users SET group_id = \(bind: group) WHERE id IN (\(bind: owner.id),\(bind: successor.id))
+            """).run()
+        let store = UUID()
+        try await sql.raw("""
+            INSERT INTO stores(id,group_id,name,normalized_key)
+            VALUES (\(bind: store),\(bind: group),'Mercado','mercado')
+            """).run()
+        try await sql.raw("""
+            INSERT INTO items(id,group_id,store_id,name,status,version,created_by)
+            SELECT gen_random_uuid(),\(bind: group),\(bind: store),label,'pending',2,\(bind: owner.id)
+            FROM unnest(ARRAY['Café','Pan','Leche']) label
+            """).run()
+        try await sql.raw("CREATE TABLE rehearsal_control AS SELECT id FROM users WHERE id = \(bind: owner.id)").run()
+    }
+
+    func changeAfterUpgrade(_ lab: IntegratedLab) async throws {
+        let id = group.uuidString.lowercased()
+        let proposal = try await AdministrationFixture.propose(owner, recipient: successor, group: id)
+        let complete = try await DeletionServiceFixture.make(user: first)
+        let retry = try await DeletionServiceFixture.make(user: second)
+        let earlier = try await complete.prepare()
+        let later = try await retry.prepare()
+        try lab.step("preparations")
+        let accepted = try await ShoppingFixture.request(
+            .POST,
+            "/v1/groups/\(id)/administration-transfers/\(proposal)/accept",
+            successor,
+            AdministrationFixture.operation()
+        )
+        try #require(accepted.status == .ok)
+        let logout = try await ShoppingFixture.request(.DELETE, "/v1/session", successor)
+        try #require(logout.status == .noContent)
+        _ = try await complete.service.accept(user: first.id, body: earlier.body())
+        try #require(try await AccountDeletionWorker(service: complete.service).runNext())
+        await retry.gateway.setRevocationFailure(true)
+        _ = try await retry.service.accept(user: second.id, body: later.body())
+        try #require(try await AccountDeletionWorker(service: retry.service).runNext())
+    }
+
+    func checkClients() async throws {
+        let previous = try await ShoppingFixture.request(.GET, "/v1/me", owner)
+        try #require(previous.status == .upgradeRequired)
+        for user in [owner, successor, first, second] {
+            let headers: HTTPHeaders = ["Authorization": "Bearer \(user.token)", "X-SmartList-Contract": "0.6"]
+            let response = try await app.sendRequest(.GET, "/v1/me", headers: headers)
+            if user.id == owner.id {
+                try #require(response.status == .ok)
+                let denied = try await app.sendRequest(
+                    .GET,
+                    "/v1/groups/\(group.uuidString.lowercased())/invitations",
+                    headers: headers
+                )
+                try #require(denied.status == .forbidden)
+            } else {
+                try #require(response.status == .unauthorized)
+            }
+        }
+    }
+}
