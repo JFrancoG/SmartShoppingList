@@ -35,6 +35,14 @@ REDUNDANCY_PHASES = (
 )
 
 EVIDENCE = {
+    "workers": (
+        *REDUNDANCY_PHASES,
+        "PASS workers, expired, paused and probing workers refused with work due",
+        "PASS workers, new deletion purged by destination while existing lease protected",
+        "PASS workers, expired job reclaimed and delayed source reply ignored",
+        "PASS workers, restarted source refused, single notification and matching replica",
+        "PASS workers, original deletion receipt and client access verified after restart",
+    ),
     "traffic": (
         *REDUNDANCY_PHASES,
         "PASS traffic, expired and stale leases rejected and pre-write rollback verified",
@@ -133,6 +141,7 @@ def traffic_report(output):
 
 def run(server, drill):
     command = {
+        "workers": ["bash", "recovery/rehearse.sh", "--workers"],
         "traffic": ["bash", "recovery/rehearse.sh", "--traffic"],
         "availability": ["bash", "recovery/rehearse.sh", "--availability"],
         "outcomes": ["bash", "recovery/rehearse.sh", "--outcomes"],

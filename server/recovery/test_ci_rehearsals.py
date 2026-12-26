@@ -78,6 +78,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_traffic_requires_rollback_drain_retries_and_client_checks(self):
         self.check_phases("traffic", 8, "availability")
 
+    def test_worker_handoff_requires_claims_late_reply_restart_and_notification(self):
+        self.check_phases("workers", 9, "traffic")
+
     def check_phases(self, drill, count, shorter):
         (self.root / "recovery").mkdir()
         script = self.root / "recovery/rehearse.sh"
