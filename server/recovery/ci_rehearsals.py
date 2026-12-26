@@ -22,10 +22,20 @@ FIXTURES = {
     ),
 }
 
+PARTITION_PHASES = (
+    "PASS partition, live primary, lingering session and stale standby blocked",
+    "PASS partition, replay through fence and old primary rejected after restart",
+)
+
 EVIDENCE = {
+    "redundancy": (
+        *PARTITION_PHASES,
+        "PASS redundancy, verified rebuild from promoted writer and synchronous replay",
+        "PASS redundancy, both receipts on read-only replacement after writer outage",
+        "PASS redundancy, synchronized restart and idempotent retries",
+    ),
     "partition": (
-        "PASS partition, live primary, lingering session and stale standby blocked",
-        "PASS partition, replay through fence and old primary rejected after restart",
+        *PARTITION_PHASES,
         "PASS partition, single writer after source return and target restart",
     ),
     "origin-loss": (
@@ -78,6 +88,7 @@ def stage(workspace, destination):
 
 def run(server, drill):
     command = {
+        "redundancy": ["bash", "recovery/rehearse.sh", "--redundancy"],
         "partition": ["bash", "recovery/rehearse.sh", "--partition"],
         "origin-loss": ["bash", "recovery/rehearse.sh", "--origin-loss"],
         "cutover": ["bash", "recovery/rehearse.sh", "--cutover"],

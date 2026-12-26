@@ -108,11 +108,14 @@ private struct IntegratedLab {
         try #require([3, 8].contains(baseline))
     }
 
-    func step(_ phase: String) throws {
+    func step(_ phase: String, rebuilding: Bool = false) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if partition {
+        if rebuilding {
+            try #require(partition && Environment.get("SL_REDUNDANCY") == "1")
+            script = "redundancy.py"
+        } else if partition {
             script = "network_partition.py"
         } else {
             script = originLoss ? "origin_loss.py" : "integrated.py"
@@ -304,7 +307,7 @@ private struct LegacyAccounts {
         let path = "/v1/groups/\(group.uuidString.lowercased())/item-batches"
         let batch = ShoppingFixture.batch(names: ["Arroz"], stores: ["Mercado"])
 
-        @Sendable func submit(to client: Application) async throws -> Data {
+        @Sendable func submit(_ batch: APIJSON, to client: Application) async throws -> Data {
             var headers: HTTPHeaders = ["Authorization": "Bearer \(owner.token)", "X-SmartList-Contract": "0.6"]
             headers.contentType = .json
             let response = try await client.sendRequest(
@@ -322,7 +325,7 @@ private struct LegacyAccounts {
             let client = try app
             let receiptURL = lab.root.appendingPathComponent("client-receipt")
             if lab.partition {
-                let data = try await submit(to: client)
+                let data = try await submit(batch, to: client)
                 try data.write(to: receiptURL, options: .withoutOverwriting)
                 return data
             }
@@ -334,7 +337,7 @@ private struct LegacyAccounts {
                     UPDATE origin_probe SET ready = false WHERE ready RETURNING ready
                     """).all()
                 try #require(pending.count == 1)
-                let data = try await submit(to: client)
+                let data = try await submit(batch, to: client)
                 try data.write(to: receiptURL, options: .withoutOverwriting)
                 // Lose the database while the application is still running. No final snapshot or export.
                 try lab.step("lose")
@@ -345,13 +348,34 @@ private struct LegacyAccounts {
         for _ in 1...2 {
             try await lab.withDatabase(.replica, clients: true) {
                 try await checkClients()
-                let retry = try await submit(to: app)
+                let retry = try await submit(batch, to: app)
                 try #require(retry == receipt)
             }
             try lab.step("verify")
         }
         let marker = lab.root.appendingPathComponent(lab.partition ? "partition" : "origin-loss")
         try Data().write(to: marker, options: .withoutOverwriting)
+
+        guard Environment.get("SL_REDUNDANCY") == "1" else { return }
+        try lab.step("rebuild", rebuilding: true)
+        let next = ShoppingFixture.batch(names: ["Avena"], stores: ["Mercado"])
+        let confirmed = try await lab.withDatabase(.replica, clients: true) {
+            let data = try await submit(next, to: app)
+            try #require(data != receipt)
+            try data.write(to: lab.root.appendingPathComponent("protected-receipt"), options: .withoutOverwriting)
+            // Stop the promoted writer immediately after the second 201, with Vapor still running.
+            try lab.step("interrupt", rebuilding: true)
+            return data
+        }
+        try lab.step("resume", rebuilding: true)
+        try await lab.withDatabase(.replica, clients: true) {
+            try await checkClients()
+            let originalRetry = try await submit(batch, to: app)
+            let newRetry = try await submit(next, to: app)
+            try #require(originalRetry == receipt && newRetry == confirmed)
+        }
+        try lab.step("verify", rebuilding: true)
+        try Data().write(to: lab.root.appendingPathComponent("redundancy"), options: .withoutOverwriting)
     }
 
     func checkClients() async throws {
