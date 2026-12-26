@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72 and #73.
+    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73 and #74.
     branches:
       - main
       - codex/issue-54a-backup-recovery
@@ -14,6 +14,7 @@ on:
       - codex/issue-54k-integrated-recovery
       - codex/issue-54l-capacity-recovery
       - codex/issue-54m-single-writer
+      - codex/issue-54n-origin-loss
   push:
     branches: [main]
   workflow_dispatch:
@@ -205,6 +206,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py origin-loss
+      - name: Block promotion during a partition and verify independent fencing
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py partition
       - name: Rehearse migrations from 3 and 8 to 12 with interrupted boot and restore
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 5

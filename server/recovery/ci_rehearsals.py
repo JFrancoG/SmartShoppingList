@@ -23,6 +23,11 @@ FIXTURES = {
 }
 
 EVIDENCE = {
+    "partition": (
+        "PASS partition, live primary, lingering session and stale standby blocked",
+        "PASS partition, replay through fence and old primary rejected after restart",
+        "PASS partition, single writer after source return and target restart",
+    ),
     "origin-loss": (
         "PASS origin loss, synchronous replay, destroyed primary and verified standby",
         "PASS origin loss, committed changes, idempotent retry and verified restart",
@@ -73,6 +78,7 @@ def stage(workspace, destination):
 
 def run(server, drill):
     command = {
+        "partition": ["bash", "recovery/rehearse.sh", "--partition"],
         "origin-loss": ["bash", "recovery/rehearse.sh", "--origin-loss"],
         "cutover": ["bash", "recovery/rehearse.sh", "--cutover"],
         "capacity": ["bash", "recovery/rehearse.sh", "--capacity-small"],

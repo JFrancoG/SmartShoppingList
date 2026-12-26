@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --partition) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 ;;
   --origin-loss) export SL_LOSS=0 SL_BASELINE=3 SL_ORIGIN_LOSS=1 ;;
   --cutover) export SL_LOSS=0 SL_BASELINE=3 SL_CUTOVER=1 ;;
   --capacity-small|--capacity-standard) export SL_LOSS=0 SL_BASELINE=3 SL_CAPACITY=${1##*-} ;;
@@ -65,11 +66,16 @@ elif [[ -n ${SL_BASELINE:-} ]]; then
   done
   if [[ ${SL_CUTOVER:-0} == 1 ]]; then
     start source "''" "-c max_prepared_transactions=2"
-  elif [[ ${SL_ORIGIN_LOSS:-0} == 1 ]]; then
+  elif [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
     for tool in pg_basebackup pg_verifybackup pg_waldump; do
       [[ $("$tool" --version) == *" 18."* ]] || exit 1
     done
-    start source "''" "-c synchronous_commit=remote_apply"
+    options="-c synchronous_commit=remote_apply"
+    if [[ ${SL_PARTITION:-0} == 1 ]]; then
+      mkdir "$SL_LAB/control"
+      options+=" -k $SL_LAB/source,$SL_LAB/control"
+    fi
+    start source "''" "$options"
   else
     start source "''"
   fi
@@ -77,11 +83,17 @@ else
   start source 127.0.0.1
 fi
 env -i PATH="$PATH" PGPASSWORD="$SL_PASSWORD" createdb -h "$SL_SOCKET_DIR" -p "$SL_PORT" -U vapor_test "$SL_SOURCE"
-if [[ ${SL_ORIGIN_LOSS:-0} == 1 ]]; then
+if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT SL_REPLICA=$SL_SOURCE
   swift test --skip-build --filter integratedRecovery
-  test -f "$SL_LAB/origin-loss"
   test -f "$SL_LAB/verified-restart"
+  if [[ ${SL_PARTITION:-0} == 1 ]]; then
+    test -f "$SL_LAB/partition"
+    test -f "$SL_LAB/fence-verified"
+    echo "PASS partition, single writer after source return and target restart"
+    exit 0
+  fi
+  test -f "$SL_LAB/origin-loss"
   echo "PASS origin loss, committed changes, idempotent retry and verified restart"
   exit 0
 fi

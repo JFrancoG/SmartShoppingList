@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-from ci_rehearsals import run, stage
+from ci_rehearsals import EVIDENCE, run, stage
 
 
 class RehearsalGateTests(unittest.TestCase):
@@ -54,6 +54,17 @@ class RehearsalGateTests(unittest.TestCase):
                 script.write_text("".join(f"echo '{marker}'\n" for marker in markers))
                 with self.assertRaises(RuntimeError):
                     run(self.root, "origin-loss")
+
+    def test_partition_requires_all_three_phases_once_in_order(self):
+        (self.root / "recovery").mkdir()
+        script = self.root / "recovery/rehearse.sh"
+        first, second, last = EVIDENCE["partition"]
+        for markers in ((first, second), (second, last), (first, last),
+                        (second, first, last), (first, second, last, last)):
+            with self.subTest(markers=markers):
+                script.write_text("".join(f"echo '{marker}'\n" for marker in markers))
+                with self.assertRaisesRegex(RuntimeError, "missing"):
+                    run(self.root, "partition")
 
     def test_four_identical_lines_do_not_prove_four_phases(self):
         (self.root / "rehearse-deletion.py").write_text(

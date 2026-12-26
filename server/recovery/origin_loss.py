@@ -20,19 +20,20 @@ from witness import identity, wait_until
 NAME = "sl54a_local_testing"
 
 
-def connect(directory):
-    db = psycopg.connect(host=str(directory), port=int(os.environ["SL_PORT"]), user="vapor_test",
+def connect(directory, database=NAME, *, via=None):
+    db = psycopg.connect(host=str(via or directory), port=int(os.environ["SL_PORT"]), user="vapor_test",
                          password=private(directory / "password").read_text().strip(),
-                         dbname=NAME, connect_timeout=5, autocommit=True)
+                         dbname=database, connect_timeout=5, autocommit=True)
     isolated(db, directory)
     return db
 
 
-def control(directory, action):
+def control(directory, action, *, extra_socket=None):
     command = ["pg_ctl", "-D", directory / "db", "-w", "-t", "45"]
     if action in ("start", "restart"):
         port = int(os.environ["SL_PORT"])
-        command.extend(["-l", directory / "server.log", "-o", f"-h '' -p {port} -k {directory}"])
+        sockets = f"{directory},{extra_socket}" if extra_socket else str(directory)
+        command.extend(["-l", directory / "server.log", "-o", f"-h '' -p {port} -k {sockets}"])
     if action == "stop":
         command.extend(["-m", "immediate"])
     subprocess.run([*command, action], check=True, capture_output=True, timeout=55)
@@ -79,7 +80,7 @@ def synchronous_probe(root, primary, replica):
     applied(replica)
 
 
-def replicate(root):
+def replicate(root, *, stream_host=None):
     source, target = root / "source", root / "target"
     port = int(os.environ["SL_PORT"])
     with connect(source) as primary:
@@ -96,7 +97,7 @@ def replicate(root):
         # Configure only this replica. The initial backup predates the synchronous standby setting.
         publish(target / "password", private(source / "password").read_bytes())
         publish(target / "stream.pass", f"*:*:*:origin_stream:{password}\n".encode())
-        info = make_conninfo(host=str(source), port=port, user="origin_stream", application_name="sl54n",
+        info = make_conninfo(host=str(stream_host or source), port=port, user="origin_stream", application_name="sl54n",
                              passfile=str(target / "stream.pass"), connect_timeout=3)
         with (target / "db/postgresql.auto.conf").open("a") as config:
             config.write(f"\nprimary_conninfo = '{info}'\n")
@@ -169,15 +170,19 @@ def recover(root):
         refused(lambda: receipt(replica, "{}"), "missing client operation")
         expected = inspect(replica, root)
         publish(root / "recovered.pin", expected)
-        # Promotion is confined to this disposable, socket-only lab after destruction of its primary.
-        require(replica.execute("SELECT pg_promote(true, 30)").fetchone() == (True,), "promotion failed")
-        replica.execute("ALTER ROLE origin_stream NOLOGIN NOREPLICATION PASSWORD NULL")
-        replica.execute("ALTER SYSTEM RESET primary_conninfo")
-        replica.execute("SELECT pg_reload_conf()")
-        wait_until(replica, "SELECT current_setting('primary_conninfo') = ''")
-        (target / "stream.pass").unlink()
+        promote(replica, target)
         require(inspect(replica, root) == expected, "drift on promotion")
     print("PASS origin loss, synchronous replay, destroyed primary and verified standby", flush=True)
+
+
+def promote(replica, target):
+    # Call only after the scenario proves destruction or independently verifies isolation.
+    require(replica.execute("SELECT pg_promote(true, 30)").fetchone() == (True,), "promotion failed")
+    replica.execute("ALTER ROLE origin_stream NOLOGIN NOREPLICATION PASSWORD NULL")
+    replica.execute("ALTER SYSTEM RESET primary_conninfo")
+    replica.execute("SELECT pg_reload_conf()")
+    wait_until(replica, "SELECT current_setting('primary_conninfo') = ''")
+    (target / "stream.pass").unlink()
 
 
 def check_restart(root):
@@ -201,16 +206,21 @@ def check_restart(root):
         publish(root / "verified-restart", b"ok")
 
 
+def laboratory(mode):
+    root = private(Path(os.environ["SL_LAB"]), directory=True)
+    require(re.fullmatch(r"/(?:private/)?tmp/sl54a\.[a-zA-Z0-9]{8}", str(root)) and
+            1024 <= int(os.environ["SL_PORT"]) <= 65535 and os.environ[mode] == "1"
+            and os.environ["SL_REPLICA"] == os.environ["SL_SOURCE"] == NAME, "unexpected lab")
+    private(root / "target", directory=True)
+    return root
+
+
 if __name__ == "__main__":
     phases = {"replicate": replicate, "lose": lose, "recover": recover, "verify": check_restart}
     if len(sys.argv) != 2 or sys.argv[1] not in phases:
         sys.exit("Unknown origin loss phase")
     try:
-        root = private(Path(os.environ["SL_LAB"]), directory=True)
-        require(re.fullmatch(r"/(?:private/)?tmp/sl54a\.[a-zA-Z0-9]{8}", str(root)) and
-                1024 <= int(os.environ["SL_PORT"]) <= 65535 and os.environ["SL_ORIGIN_LOSS"] == "1"
-                and os.environ["SL_REPLICA"] == os.environ["SL_SOURCE"] == NAME, "unexpected lab")
-        private(root / "target", directory=True)
+        root = laboratory("SL_ORIGIN_LOSS")
         if sys.argv[1] in ("replicate", "lose"):
             private(root / "source", directory=True)
         else:
