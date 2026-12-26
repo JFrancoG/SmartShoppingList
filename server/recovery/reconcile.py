@@ -91,7 +91,7 @@ def evidence(root, filename, cutoff):
         return record
 
 
-def reconcile(db, record):
+def reconcile(db, record, *, extra_groups=0):
     with db.transaction():
         db.execute("SET LOCAL TIME ZONE 'UTC'")
         db.execute("SET LOCAL lock_timeout = '2s'")
@@ -135,7 +135,7 @@ def reconcile(db, record):
         db.execute("SET CONSTRAINTS ALL IMMEDIATE")
         baseline = record["baseline"]
         require(inventory(db, baseline is not None) == record["inventory"], "unexplained differences")
-        verify(db, baseline)
+        verify(db, baseline, extra_groups=extra_groups)
 
 
 def reconcile_jobs(db, rows):
@@ -172,12 +172,12 @@ def reconcile_jobs(db, rows):
     """, (rows["deleted_session_receipts"],))
 
 
-def verify(db, baseline=None):
+def verify(db, baseline=None, *, extra_groups=0):
     # Independent assertions for this specific fixture, beyond equality with the source.
     require(db.execute("""
-        SELECT (SELECT count(*) FROM users) = 2 AND (SELECT count(*) FROM group_memberships) = 2
-            AND (SELECT count(*) FROM items) = 3 AND (SELECT count(*) FROM groups) = 1
-            AND (SELECT count(*) FROM app_sessions) = 2 AND NOT EXISTS (
+        SELECT (SELECT count(*) FROM users) = %s AND (SELECT count(*) FROM group_memberships) = %s
+            AND (SELECT count(*) FROM items) = %s AND (SELECT count(*) FROM groups) = %s
+            AND (SELECT count(*) FROM app_sessions) = %s AND NOT EXISTS (
                 SELECT FROM users WHERE deleting_at IS NOT NULL)
             AND EXISTS (
                 SELECT FROM rehearsal_control c
@@ -190,7 +190,8 @@ def verify(db, baseline=None):
                 WHERE CASE WHEN %s THEN NOT EXISTS (SELECT FROM account_premium_access)
                     ELSE EXISTS (SELECT FROM account_premium_access p WHERE p.user_id = c.id
                         AND p.verification_environment = 'Sandbox' AND p.premium_until > now()) END)
-    """, (baseline == 3,)).fetchone() == (True,), "invalid access")
+    """, (2 + extra_groups, 2 + extra_groups, 3 + 150 * extra_groups,
+          1 + extra_groups, 2 + extra_groups, baseline == 3)).fetchone() == (True,), "invalid access")
     require(db.execute("""
         SELECT count(*) = 2 AND bool_and(user_id IS NULL AND lease_id IS NULL AND lease_until IS NULL
                 AND accepted_at IS NOT NULL AND data_deleted_at IS NOT NULL)

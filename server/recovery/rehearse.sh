@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --capacity-small|--capacity-standard) export SL_LOSS=0 SL_BASELINE=3 SL_CAPACITY=${1##*-} ;;
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
@@ -82,8 +83,17 @@ if [[ -n ${SL_BASELINE:-} ]]; then
   export SL_TARGET SL_INTERRUPTED
   SL_TARGET=$("$SL_PYTHON" -c 'import uuid; print(f"slrestore_{uuid.uuid4().hex}_testing")')
   SL_INTERRUPTED=$("$SL_PYTHON" -c 'import uuid; print(f"slrestore_{uuid.uuid4().hex}_testing")')
+  if [[ -n ${SL_CAPACITY:-} ]]; then
+    export SL_LOAD
+    SL_LOAD=$("$SL_PYTHON" -c 'import uuid; print(f"slrestore_{uuid.uuid4().hex}_testing")')
+  fi
   swift test --skip-build --filter integratedRecovery
   test -f "$SL_LAB/integrated-$SL_BASELINE"
+  if [[ -n ${SL_CAPACITY:-} ]]; then
+    "$SL_PYTHON" recovery/capacity.py
+    echo "PASS capacity $SL_CAPACITY, verified recovery and concurrent requests"
+    exit 0
+  fi
   echo "PASS integrated $SL_BASELINE -> 12, encrypted restore, migration, deletion replay, reconciliation and restart"
   exit 0
 fi

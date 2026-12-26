@@ -1,5 +1,6 @@
 """Stage the two pending test suites and require their end-to-end evidence in CI."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -22,6 +23,7 @@ FIXTURES = {
 }
 
 EVIDENCE = {
+    "capacity": ("PASS capacity small, verified recovery and concurrent requests",),
     "integrated": (
         "PASS integrated 3 -> 12, encrypted restore, migration, deletion replay, reconciliation and restart",
         "PASS integrated 8 -> 12, encrypted restore, migration, deletion replay, reconciliation and restart",
@@ -63,6 +65,7 @@ def stage(workspace, destination):
 
 def run(server, drill):
     command = {
+        "capacity": ["bash", "recovery/rehearse.sh", "--capacity-small"],
         "integrated": ["bash", "recovery/rehearse.sh", "--integrated"],
         "migration": ["bash", "rehearse-migration.sh"],
         "deletion": [sys.executable, "rehearse-deletion.py"],
@@ -73,6 +76,15 @@ def run(server, drill):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "capacity":
+        summaries = [line for line in result.stdout.splitlines() if line.startswith("CAPACITY ")]
+        if len(summaries) != 1:
+            raise RuntimeError("expected one capacity report")
+        report = json.loads(summaries[0].removeprefix("CAPACITY "))
+        if (report["profile"] != "small" or report["times_ms"]["stop_to_verified"] <= 0
+                or [(r["clients"], r["requests"]) for r in report["load"]] != [(1, 75), (4, 300)]):
+            raise RuntimeError("unexpected capacity report")
+        print(summaries[0])
     print(*markers, sep="\n")
 
 
