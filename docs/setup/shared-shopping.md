@@ -39,6 +39,8 @@ El override opcional carga `.env` y monta la clave solo para lectura. El Compose
 
 ## HTTPS y alojamiento
 
+Para validar la imagen en un entorno limpio, seguir el [ensayo de aprovisionamiento y reconstrucción](../validation/issue-54-server-provisioning.md). El Compose de desarrollo sigue separado. Antes de abrir tráfico hay que verificar el historial de migraciones y una consulta autenticada a PostgreSQL a través de la API. La respuesta de `/hello` solo indica que el proceso atiende HTTP.
+
 Antes de contratar Railway, acordar presupuesto y alertas. La preparación de código y archivos no activa servicios de pago. Para desplegar el contenedor, usar `server/` como raíz de construcción, su Dockerfile y `/hello` como healthcheck. El proceso escucha en `0.0.0.0:8080`; fijar **`PORT=8080`**, además del puerto de destino 8080 del dominio: Railway usa esa variable para sus [healthchecks](https://docs.railway.com/deployments/healthchecks).
 
 Railway puede generar un dominio con [HTTPS automático](https://docs.railway.com/networking/public-networking); no es necesario comprar uno para el ensayo. Su URL concreta se usa después en `INVITATION_ORIGIN`, los dos ajustes iOS y Associated Domains. El Dockerfile prescinde del cache mount de Swift porque Railway exige un [ID literal específico del servicio](https://docs.railway.com/builds/dockerfiles#cache-mounts); se conserva el mismo comando de compilación y se pierde esa caché entre builds. Los digests fijados admiten arm64 y amd64. La validación local arm64 no acredita la ejecución amd64 del alojamiento.
