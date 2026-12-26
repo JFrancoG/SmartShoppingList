@@ -35,6 +35,16 @@ REDUNDANCY_PHASES = (
 )
 
 EVIDENCE = {
+    "identity": (
+        "PASS identity, one validation while leased and rotated grant reused across processes",
+        "PASS identity, late rotation revoked only the affected grant after takeover",
+        "PASS identity, logout during validation preserved session revocation",
+        "PASS identity, provider outage denied access and retry preserved uncertainty",
+        "PASS identity, provider rejection isolated from the other grant",
+        "PASS identity, deletion waited for rotation and revoked all pending credentials",
+        "PASS identity, process loss respected lease expiry and preserved uncertainty",
+        "PASS identity, restarted source respects rotation, logout and deletion",
+    ),
     "workers": (
         *REDUNDANCY_PHASES,
         "PASS workers, expired, paused and probing workers refused with work due",
@@ -141,6 +151,7 @@ def traffic_report(output):
 
 def run(server, drill):
     command = {
+        "identity": ["bash", "recovery/rehearse.sh", "--identity"],
         "workers": ["bash", "recovery/rehearse.sh", "--workers"],
         "traffic": ["bash", "recovery/rehearse.sh", "--traffic"],
         "availability": ["bash", "recovery/rehearse.sh", "--availability"],

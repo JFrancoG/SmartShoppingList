@@ -57,7 +57,9 @@ El [template PostgreSQL](https://docs.railway.com/databases/postgresql) genera s
 
 Sin esa variable, el desarrollo local conserva TLS preferente con la confianza del sistema. La red privada por sí sola no hace confiable una CA propia. El arranque aplica migraciones automáticamente; conservar la base entre versiones y verificar su copia de seguridad antes de actualizar un entorno con datos reales.
 
-Configurar **una sola réplica de la app** para este MVP. La coordinación de revalidación de una concesión Apple reside en el proceso; ampliar réplicas requiere coordinación persistente adicional. En Railway, usar `APPLE_PRIVATE_KEY_PEM` como [variable multilínea sellada](https://docs.railway.com/variables), con saltos de línea reales, y omitir `APPLE_PRIVATE_KEY_PATH`. Definir una ruta no crea un archivo de secretos en el alojamiento. Sellar también las claves de cifrado. No incluir secretos en el Dockerfile, argumentos de build, Git ni logs.
+Configurar **una sola réplica de la app** para este MVP. La revalidación de una concesión Apple combina una tarea local y una reserva en PostgreSQL. El [ensayo de identidad entre procesos](../validation/issue-54-identity-handoff.md) usa un proveedor simulado. Antes de ampliar réplicas hay que validar en el alojamiento las claves compartidas, la coordinación de tareas y el comportamiento ante una caída.
+
+En Railway, usar `APPLE_PRIVATE_KEY_PEM` como [variable multilínea sellada](https://docs.railway.com/variables), con saltos de línea reales, y omitir `APPLE_PRIVATE_KEY_PATH`. Definir una ruta no crea un archivo de secretos en el alojamiento. Sellar también las claves de cifrado. No incluir secretos en el Dockerfile, argumentos de build, Git ni logs.
 
 Publicar en el dominio de enlaces, sin redirecciones:
 

@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75, #76, #77, #78 and #79.
+    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75, #76, #77, #78, #79 and #80.
     branches:
       - main
       - codex/issue-54a-backup-recovery
@@ -20,6 +20,7 @@ on:
       - codex/issue-54q-uncertain-outcomes
       - codex/issue-54r-replica-availability
       - codex/issue-54s-traffic-cutover
+      - codex/issue-54t-worker-handoff
   push:
     branches: [main]
   workflow_dispatch:
@@ -253,6 +254,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py workers
+      - name: Revalidate Apple grants across independent Vapor processes
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py identity
       - name: Rehearse migrations from 3 and 8 to 12 with interrupted boot and restore
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 5

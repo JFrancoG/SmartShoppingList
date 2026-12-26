@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --identity) export SL_LOSS=0 SL_IDENTITY=1 ;;
   --workers) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_WORKERS=1 ;;
   --traffic) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_TRAFFIC=1 ;;
   --availability) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_AVAILABILITY=1 ;;
@@ -65,7 +66,7 @@ if [[ $SL_LOSS == 1 ]]; then
   start witness "''"
   export SL_WITNESS_PORT=$SL_PORT
   start source 127.0.0.1 "-c wal_level=logical -c synchronous_commit=remote_apply"
-elif [[ -n ${SL_BASELINE:-} ]]; then
+elif [[ -n ${SL_BASELINE:-} || ${SL_IDENTITY:-0} == 1 ]]; then
   for file in .env .env.testing .env.development; do
     [[ ! -e "$file" ]] || exit 1
   done
@@ -88,6 +89,12 @@ else
   start source 127.0.0.1
 fi
 env -i PATH="$PATH" PGPASSWORD="$SL_PASSWORD" createdb -h "$SL_SOCKET_DIR" -p "$SL_PORT" -U vapor_test "$SL_SOURCE"
+if [[ ${SL_IDENTITY:-0} == 1 ]]; then
+  "$SL_PYTHON" recovery/identity.py
+  test -f "$SL_LAB/identity-verified"
+  echo "PASS identity, restarted source respects rotation, logout and deletion"
+  exit 0
+fi
 if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT SL_REPLICA=$SL_SOURCE
   swift test --skip-build --filter integratedRecovery
