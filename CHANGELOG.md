@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-26 | ✅ test(server): rehearse single-writer cutover
+
 - 2026-12-26 | ✅ test(server): measure capacity and recovery times
 
 - 2026-12-26 | ✅ test(server): rehearse recovery across schema upgrades

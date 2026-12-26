@@ -47,12 +47,44 @@ func integratedRecovery() async throws {
     try Data().write(to: marker, options: .withoutOverwriting)
 }
 
+// The coordinator issues one temporary, non-admin credential after both verification boots.
+@Test("Resume writes on the admitted target", .enabled(if: Environment.get("SL_WRITER_DB") != nil))
+func admittedCutoverWriter() async throws {
+    let lab = try IntegratedLab()
+    try #require(Environment.get("SL_CUTOVER") == "1" && lab.baseline == 3)
+    try #require(Environment.get("SL_WRITER_DB") == Environment.get("SL_TARGET"))
+    try await lab.withDatabase(.writer) {
+        let client = try await DeletionServiceFixture.make()
+        let group = try await ShoppingFixture.group(client.user)
+        let items = try await StoreQuotaFixture.add(
+            client.user,
+            group: group,
+            store: "Destino",
+            count: 1
+        )
+        try #require(items.count == 1)
+
+        // Advance only the synthetic retry clock. Exercise the real worker with the local Apple stub.
+        let sql = try shoppingSQL(database)
+        try await sql.raw("""
+            UPDATE account_deletion_jobs SET next_attempt_at = now() WHERE state = 'data_deleted'
+            """).run()
+        let worker = AccountDeletionWorker(service: client.service)
+        try #require(try await worker.runNext())
+        try #require(await client.gateway.numberOfRevocations() == 2)
+        try #require(await client.gateway.revokedTokens() == Set(["existing-refresh", "reauthenticated-refresh"]))
+        try #require(try await !worker.runNext())
+    }
+    try Data().write(to: lab.root.appendingPathComponent("writer-finished"), options: .withoutOverwriting)
+}
+
 private struct IntegratedLab {
     enum Role: String {
         case source = "SL_SOURCE"
         case interrupted = "SL_INTERRUPTED"
         case target = "SL_TARGET"
         case load = "SL_LOAD"
+        case writer = "SL_WRITER_DB"
     }
 
     let root: URL
@@ -93,10 +125,15 @@ private struct IntegratedLab {
         let directory = root.appendingPathComponent(role == .source ? "source" : "target")
         let port = try #require(Environment.get(role == .source ? "SL_SOURCE_PORT" : "SL_PORT").flatMap(Int.init))
         let file = directory.appendingPathComponent("password")
-        let password = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .newlines)
+        let password: String
+        if role == .writer {
+            password = try #require(Environment.get("SL_WRITER_SECRET"))
+        } else {
+            password = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .newlines)
+        }
         let configuration = DatabaseConfigurationFactory.postgres(configuration: .init(
             unixDomainSocketPath: directory.path + "/.s.PGSQL.\(port)",
-            username: "vapor_test",
+            username: role == .writer ? "cutover_writer" : "vapor_test",
             password: password,
             database: name
         ))
@@ -115,13 +152,21 @@ private struct IntegratedLab {
             }
             let db = try pools.database()
             let sql = try shoppingSQL(db)
-            let row = try #require(try await sql.raw("""
-                SELECT current_setting('data_directory') AS root WHERE inet_server_addr() IS NULL
-                    AND current_setting('listen_addresses') = '' AND current_database() = \(bind: name)
-                """).first())
-            let actual = try row.decode(column: "root", as: String.self)
-            let expected = directory.appendingPathComponent("db").resolvingSymlinksInPath().path
-            try #require(URL(fileURLWithPath: actual).resolvingSymlinksInPath().path == expected)
+            if role == .writer {
+                let row = try await sql.raw("""
+                    SELECT 1 WHERE current_user = 'cutover_writer' AND current_database() = \(bind: name)
+                        AND inet_server_addr() IS NULL AND current_setting('is_superuser') = 'off'
+                    """).first()
+                try #require(row != nil)
+            } else {
+                let row = try #require(try await sql.raw("""
+                    SELECT current_setting('data_directory') AS root WHERE inet_server_addr() IS NULL
+                        AND current_setting('listen_addresses') = '' AND current_database() = \(bind: name)
+                    """).first())
+                let actual = try row.decode(column: "root", as: String.self)
+                let expected = directory.appendingPathComponent("db").resolvingSymlinksInPath().path
+                try #require(URL(fileURLWithPath: actual).resolvingSymlinksInPath().path == expected)
+            }
             try await application.asyncBoot()
             result = try await $_databases.withValue(pools) {
                 try await $_database.withValue(db) {

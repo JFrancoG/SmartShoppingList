@@ -23,6 +23,10 @@ FIXTURES = {
 }
 
 EVIDENCE = {
+    "cutover": (
+        "PASS cutover checks, drained source, rejected reconnect and rolled back interrupted admission",
+        "PASS cutover, single writer, resumed deletion and rejected readmission",
+    ),
     "capacity": ("PASS capacity small, verified recovery and concurrent requests",),
     "integrated": (
         "PASS integrated 3 -> 12, encrypted restore, migration, deletion replay, reconciliation and restart",
@@ -65,6 +69,7 @@ def stage(workspace, destination):
 
 def run(server, drill):
     command = {
+        "cutover": ["bash", "recovery/rehearse.sh", "--cutover"],
         "capacity": ["bash", "recovery/rehearse.sh", "--capacity-small"],
         "integrated": ["bash", "recovery/rehearse.sh", "--integrated"],
         "migration": ["bash", "rehearse-migration.sh"],
