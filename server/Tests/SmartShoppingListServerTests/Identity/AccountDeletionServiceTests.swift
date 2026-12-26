@@ -832,8 +832,11 @@ extension SmartShoppingListServerTests {
         let fixture = try await DeletionServiceFixture.make()
         let survivor = try await ShoppingFixture.user()
         let pending = try await DeletionServiceFixture.make()
+        let reconcile = Environment.get("SL_RECONCILE") == "1"
+        var controlGroup: String?
         for user in [fixture.user, survivor, pending.user] {
             let group = try await ShoppingFixture.group(user)
+            if user.id == survivor.id { controlGroup = group }
             _ = try await StoreQuotaFixture.add(
                 user,
                 group: group,
@@ -848,7 +851,12 @@ extension SmartShoppingListServerTests {
         let request = try await pending.prepare()
         _ = try await pending.service.accept(user: pending.user.id, body: request.body())
         let preparation = try await fixture.prepare()
-        try recoveryStep("snapshot")
+        if reconcile {
+            try await snapshotWithTransfer(owner: survivor, group: #require(controlGroup))
+            await fixture.gateway.setRevocationFailure(true)
+        } else {
+            try recoveryStep("snapshot")
+        }
         try #require(try await AccountDeletionWorker(service: pending.service).runNext())
         try #require(try await pending.userExists() == false)
         let accepted = try await fixture.service.accept(user: fixture.user.id, body: preparation.body())
@@ -862,6 +870,30 @@ extension SmartShoppingListServerTests {
         try recoveryStep("cut")
         try await sql.raw("DROP TABLE rehearsal_control").run()
         try await sql.raw("DROP SCHEMA local_history CASCADE").run()
+    }
+
+    private func snapshotWithTransfer(owner: ShoppingFixture.User, group: String) async throws {
+        let successor = try await ShoppingFixture.user()
+        try await ShoppingFixture.join(successor, group: group)
+        let proposal = try await AdministrationFixture.propose(owner, recipient: successor, group: group)
+        let sql = try shoppingSQL(database)
+        try await sql.raw("""
+            INSERT INTO account_premium_access(user_id,verification_environment,premium_until,transition_allowed)
+            VALUES (\(bind: owner.id),'Sandbox',clock_timestamp() + INTERVAL '1 day',false)
+            """).run()
+        try recoveryStep("snapshot")
+
+        let accepted = try await ShoppingFixture.request(
+            .POST, "/v1/groups/\(group)/administration-transfers/\(proposal)/accept",
+            successor, AdministrationFixture.operation()
+        )
+        try #require(accepted.status == .ok)
+        let denied = try await ShoppingFixture.request(.GET, "/v1/groups/\(group)/invitations", owner)
+        try #require(denied.status == .forbidden)
+        let logout = try await ShoppingFixture.request(.DELETE, "/v1/session", successor)
+        try #require(logout.status == .noContent)
+        let revoked = try await ShoppingFixture.request(.GET, "/v1/me", successor)
+        try #require(revoked.status == .unauthorized)
     }
 
     private func recoveryStep(_ step: String) throws {

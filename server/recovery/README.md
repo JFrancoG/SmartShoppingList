@@ -1,4 +1,4 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H y #54-I
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I y #54-J
 
 Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. Nunca se llama al proveedor de identidad, se arranca la aplicación restaurada ni se habilita tráfico.
 
@@ -14,6 +14,7 @@ swift build --build-tests --force-resolved-versions --jobs 4
 python3 recovery/check_archive_tests.py
 ./recovery/rehearse.sh
 ./recovery/rehearse.sh --loss
+./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 ```
 
@@ -39,6 +40,12 @@ El modo `--loss` exige `PASS total loss`. Crea otra instancia para recibir el re
 5. Recuperar la clave con ambos elementos de custodia. Exigir el rechazo del historial original válido pero atrasado y de otro con una posición ausente. Comprobar que no se ha creado ninguna base de restauración. Cifrar el historial recuperado del testigo y restaurar desde el segundo depósito. Exigir las mismas comprobaciones de supervivencia que en #54-A.
 
 Consultar el [procedimiento de custodia y recuperación](../../docs/validation/issue-54-independent-recovery.md) para interpretar los resultados, la pérdida simultánea de componentes y las condiciones pendientes de operación.
+
+## Conciliación en cuarentena · #54-J
+
+El modo `--reconcile` parte de una copia previa a un cierre de sesión y una cesión de administración. Conserva un corte cifrado con el origen disponible, restaura en otra instancia y compara cada tabla pública. Exige una baja completada y otra con dos revocaciones pendientes sin duplicar operaciones. Una evidencia ausente, una diferencia comercial o la pérdida de contenido compartido bloquean el ensayo. La repetición debe volver a pasar antes de emitir `PASS isolated reconciliation`.
+
+Véanse el [procedimiento y los límites de #54-J](../../docs/validation/issue-54-restore-reconciliation.md). El destino sigue aislado.
 
 ## Monitorización, alertas y retención · #54-H
 
@@ -121,4 +128,4 @@ Las copias usan AES-256-GCM con nonce aleatorio y nombre y versión autenticados
 
 El proceso mantiene el volcado en memoria y está dimensionado para datos sintéticos pequeños. Las carpetas del ensayo comparten máquina. Una exportación horaria deja una ventana de pérdida. #54-G cubre una aceptación en esa ventana con un suscriptor de confianza. Quedan pendientes el almacenamiento y la custodia físicamente independientes, la protección contra retrocesos del propio testigo, la supervisión real y la medición de tiempos y pérdida máxima en el proveedor elegido.
 
-La base restaurada sigue en cuarentena. Faltan la conciliación de trabajos de borrado y revocaciones de Apple, sesiones revocadas, compras, cesiones y otros cambios posteriores. Seguir el [procedimiento de validación](../../docs/validation/issue-54-backend-recovery.md) antes de cualquier decisión de reapertura.
+La base restaurada sigue en cuarentena. La #54-J cubre un corte sintético con el origen disponible. Sigue pendiente demostrar la conciliación en el alojamiento, incluidos cambios posteriores al último corte y la verificación externa de compras y revocaciones. Seguir el [procedimiento de validación](../../docs/validation/issue-54-backend-recovery.md) antes de cualquier decisión de reapertura.

@@ -56,6 +56,9 @@ def cut():
     cli("monitor")
     (ROOT / "cut").write_text(cutoff)
     with Cluster().connect(os.environ["SL_SOURCE"]) as db:
+        if os.environ.get("SL_RECONCILE") == "1":
+            from reconcile import capture
+            capture(db, ROOT, (ROOT / "name").read_text(), cutoff)
         db.execute("ALTER TABLE account_deletion_jobs DISABLE TRIGGER local_acceptance")
         cli("daily", refusal="missing journal trigger")
         db.execute("ALTER TABLE account_deletion_jobs ENABLE TRIGGER local_acceptance")
@@ -97,7 +100,11 @@ def verify():
         check(not db.execute("SELECT 1 FROM pg_database WHERE datname LIKE 'slrestore_%'").fetchone(),
               "invalid input reached restore")
     name = cli(*command)
-    verify_survivor(cluster, name)
+    if os.environ.get("SL_RECONCILE") == "1":
+        from reconcile import rehearse
+        rehearse(cluster, ROOT, name, filename, cutoff)
+    else:
+        verify_survivor(cluster, name)
 
 
 def verify_survivor(cluster, name):

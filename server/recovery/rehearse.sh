@@ -6,6 +6,7 @@ if [[ ${1:-} != --clean ]]; then
 fi
 shift
 case ${1:-} in
+  --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
   --loss) export SL_LOSS=1 ;;
   "") export SL_LOSS=0 ;;
@@ -88,5 +89,10 @@ unset SL_SOURCE
 start target "''"
 "$SL_PYTHON" recovery/rehearsal.py verify
 # A successful process exit alone does not establish that the restore assertions ran.
+if [[ ${SL_RECONCILE:-0} == 1 ]]; then
+  test -f "$SL_LAB/reconciled"
+  echo "PASS isolated reconciliation, revoked session, transfer, deletion retries, rollback and replay"
+  exit 0
+fi
 test -f "$SL_LAB/verified"
 echo "PASS isolated restore, post-snapshot deletion, survivor, missing/wrong key, tamper, stale history and gaps"
