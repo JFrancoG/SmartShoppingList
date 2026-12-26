@@ -81,6 +81,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_worker_handoff_requires_claims_late_reply_restart_and_notification(self):
         self.check_phases("workers", 9, "traffic")
 
+    def test_identity_requires_distinct_hosts_interruption_and_restart(self):
+        self.check_phases("identity", 8, "workers")
+
     def check_phases(self, drill, count, shorter):
         (self.root / "recovery").mkdir()
         script = self.root / "recovery/rehearse.sh"
