@@ -1,6 +1,7 @@
 """Stage the two pending test suites and require their end-to-end evidence in CI."""
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -34,6 +35,12 @@ REDUNDANCY_PHASES = (
 )
 
 EVIDENCE = {
+    "availability": (
+        *REDUNDANCY_PHASES,
+        "PASS availability, live HTTP and SQL with blocked API requests and bounded admission",
+        "PASS availability, synchronous replay, alert recovery and idempotent retries",
+        "PASS availability, clients verified after protected writes resume",
+    ),
     "outcomes": (
         *REDUNDANCY_PHASES,
         "PASS outcomes, committed and rolled-back operations with pending Apple effects after restart",
@@ -96,8 +103,22 @@ def stage(workspace, destination):
         print(f"Rehearsal #{number} from {'current checkout' if local else 'pinned checkout'}")
 
 
+def availability_report(output):
+    reports = [line for line in output.splitlines() if line.startswith("AVAILABILITY ")]
+    if len(reports) != 1:
+        raise RuntimeError("expected one availability report")
+    report = json.loads(reports[0].removeprefix("AVAILABILITY "))
+    names = ("detected_ms", "resumed_ms", "verified_write_ms")
+    if (not isinstance(report, dict) or set(report) != set(names)
+            or not all(type(v) in (float, int) and math.isfinite(v) for v in report.values())
+            or not 0 < report["detected_ms"] < report["resumed_ms"] < report["verified_write_ms"]):
+        raise RuntimeError("invalid availability timings")
+    return reports[0]
+
+
 def run(server, drill):
     command = {
+        "availability": ["bash", "recovery/rehearse.sh", "--availability"],
         "outcomes": ["bash", "recovery/rehearse.sh", "--outcomes"],
         "redundancy": ["bash", "recovery/rehearse.sh", "--redundancy"],
         "partition": ["bash", "recovery/rehearse.sh", "--partition"],
@@ -114,6 +135,8 @@ def run(server, drill):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "availability":
+        print(availability_report(result.stdout))
     if drill == "capacity":
         summaries = [line for line in result.stdout.splitlines() if line.startswith("CAPACITY ")]
         if len(summaries) != 1:

@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P y #54-Q
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q y #54-R
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P y #54-Q todos los clústeres usan exclusivamente sockets privados y la aplicación restaurada se comprueba en memoria en modo de pruebas.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q y #54-R todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R también utiliza HTTP sobre un socket Unix privado.
 
 ## Repetir el ensayo
 
@@ -23,9 +23,10 @@ python3 recovery/ci_rehearsals.py origin-loss
 python3 recovery/ci_rehearsals.py partition
 python3 recovery/ci_rehearsals.py redundancy
 python3 recovery/ci_rehearsals.py outcomes
+python3 recovery/ci_rehearsals.py availability
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 67 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia, conciliación y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 75 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia, conciliación, disponibilidad y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba, el ensayo anterior de Docker, la prueba integral de #54-K y el escritor de #54-M. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -89,6 +90,12 @@ El [procedimiento](../../docs/validation/issue-54-redundancy.md) detalla las com
 El modo `--outcomes` prolonga #54-P con dos altas sin respuesta para el cliente, una revocación pendiente y una recuperación de suscripción con resultado incierto. Reinicia el escritor, conserva la réplica en solo lectura y exige que repetir la conciliación mantenga los mismos artículos, recibos, titular y efectos confirmados. Los proveedores son dobles locales.
 
 El [procedimiento](../../docs/validation/issue-54-uncertain-outcomes.md) distingue qué se puede reintentar y cuándo detenerse. La CI exige las dos marcas iniciales de partición, las dos de reconstrucción y las tres de conciliación en orden.
+
+## Disponibilidad ante pérdida de réplica · #54-R
+
+El modo `--availability` parte del escritor protegido de #54-P. Detiene su réplica y comprueba que `/hello` y una consulta SQL sencilla siguen respondiendo aunque se bloqueen un alta y la consulta de la misma cuenta. Una política exclusiva del ensayo limita las peticiones en curso y rechaza el exceso con HTTP 503. Tras recuperar la sincronía se verifican los recibos, los reintentos y las alertas.
+
+El [procedimiento](../../docs/validation/issue-54-replica-availability.md) detalla la política ensayada y sus límites. La CI exige siete marcas en orden y una línea `AVAILABILITY` con los tiempos de detección, reanudación y nueva escritura.
 
 ## Monitorización, alertas y retención · #54-H
 

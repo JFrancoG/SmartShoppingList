@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75 and #76.
+    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75, #76 and #77.
     branches:
       - main
       - codex/issue-54a-backup-recovery
@@ -17,6 +17,7 @@ on:
       - codex/issue-54n-origin-loss
       - codex/issue-54o-network-partition
       - codex/issue-54p-rebuild-redundancy
+      - codex/issue-54q-uncertain-outcomes
   push:
     branches: [main]
   workflow_dispatch:
@@ -229,6 +230,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py outcomes
+      - name: Check API availability during synchronous replica loss
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py availability
       - name: Rehearse migrations from 3 and 8 to 12 with interrupted boot and restore
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 5

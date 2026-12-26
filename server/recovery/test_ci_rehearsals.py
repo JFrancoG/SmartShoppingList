@@ -72,6 +72,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_outcomes_requires_pending_settled_and_verified_after_rebuild(self):
         self.check_phases("outcomes", 7, "redundancy")
 
+    def test_availability_requires_loss_replay_and_client_evidence(self):
+        self.check_phases("availability", 7, "redundancy")
+
     def check_phases(self, drill, count, shorter):
         (self.root / "recovery").mkdir()
         script = self.root / "recovery/rehearse.sh"
