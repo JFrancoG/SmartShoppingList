@@ -2,13 +2,14 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64, #67 and #68.
+    # Temporary targets for the recovery stack on #62, #64, #67, #68 and #69.
     branches:
       - main
       - codex/issue-54a-backup-recovery
       - codex/issue-54c-recovery-ci
       - codex/issue-54g-independent-recovery
       - codex/issue-54h-monitoring-retention
+      - codex/issue-54i-rehearsal-ci
   push:
     branches: [main]
   workflow_dispatch:
@@ -156,6 +157,12 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh
+      - name: Reconcile a quarantined restore against the confirmed cutoff
+        working-directory: /home/recovery/server
+        timeout-minutes: 5
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh --reconcile
       - name: Recover after total loss of the publisher, active key and first vault
         working-directory: /home/recovery/server
         run: |
