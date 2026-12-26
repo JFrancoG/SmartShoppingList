@@ -51,6 +51,45 @@ func integratedRecovery() async throws {
     try Data().write(to: marker, options: .withoutOverwriting)
 }
 
+private struct DomainNode: AsyncMiddleware {
+    let node: TrafficNode
+
+    func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        let response = try await next.respond(to: request)
+        response.headers.replaceOrAdd(name: "X-Lab-Node", value: node.rawValue)
+        return response
+    }
+}
+
+@Test("Keep installed clients and invitations usable through HTTPS cutover", .enabled(if: Environment.get("SL_DOMAINS") == "1"))
+func domainContinuity() async throws {
+    let lab = try IntegratedLab()
+    try #require(lab.baseline == 3)
+    try await lab.withDatabase(.source, legacy: true) {}
+    try await lab.withDatabase(.source, clients: true) {
+        let owner = try await ShoppingFixture.user()
+        let guest = try await ShoppingFixture.user()
+        try app.middleware.use(DomainNode(node: .blue), at: .beginning)
+        try await withLabHTTP(root: lab.root, socket: "blue.sock") {
+            try await lab.withDatabase(.source, clients: true) {
+                try app.middleware.use(DomainNode(node: .green), at: .beginning)
+                try await withLabHTTP(root: lab.root, socket: "green.sock") {
+                    let input = try JSONEncoder().encode([
+                        "owner": owner.token, "guest": guest.token, "guestID": guest.id.uuidString.lowercased()
+                    ])
+                    try await runLabClient(script: "domains.py", input: input)
+                }
+            }
+        }
+        let sql = try shoppingSQL(database)
+        let memberships = try await sql.raw("""
+            SELECT group_id FROM group_memberships WHERE user_id = \(bind: guest.id)
+            """).all()
+        try #require(memberships.count == 1)
+    }
+    try Data().write(to: lab.root.appendingPathComponent("domains"), options: .withoutOverwriting)
+}
+
 // The coordinator issues one temporary, non-admin credential after both verification boots.
 @Test("Resume writes on the admitted target", .enabled(if: Environment.get("SL_WRITER_DB") != nil))
 func admittedCutoverWriter() async throws {

@@ -55,6 +55,10 @@ func runLabClient(
 ) async throws {
     // Keep the synthetic bearer off disk, logs and process arguments.
     let input = try JSONEncoder().encode(["token": owner.token, "group": group.uuidString.lowercased()])
+    try await runLabClient(script: script, arguments: arguments, input: input)
+}
+
+func runLabClient(script: String, arguments: [String] = [], input: Data) async throws {
     let pipe = Pipe()
     let process = Process()
     process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))

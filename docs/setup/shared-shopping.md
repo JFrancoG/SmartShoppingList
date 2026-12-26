@@ -61,6 +61,8 @@ Configurar **una sola réplica de la app** para este MVP. La revalidación de un
 
 En Railway, usar `APPLE_PRIVATE_KEY_PEM` como [variable multilínea sellada](https://docs.railway.com/variables), con saltos de línea reales, y omitir `APPLE_PRIVATE_KEY_PATH`. Definir una ruta no crea un archivo de secretos en el alojamiento. Sellar también las claves de cifrado. No incluir secretos en el Dockerfile, argumentos de build, Git ni logs.
 
+Antes de cambiar la URL de la API o el dominio de enlaces, revisar la [continuidad de clientes instalados](../validation/issue-54-domain-continuity.md). Ambos orígenes determinan el acceso a la sesión y al borrador. Mantener el servicio anterior hasta verificar la transición de los clientes y de las invitaciones.
+
 Publicar en el dominio de enlaces, sin redirecciones:
 
 - `GET /.well-known/apple-app-site-association`, JSON con el Team ID real y el bundle ID.

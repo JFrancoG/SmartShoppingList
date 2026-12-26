@@ -84,6 +84,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_identity_requires_distinct_hosts_interruption_and_restart(self):
         self.check_phases("identity", 8, "workers")
 
+    def test_domains_requires_trust_rollback_replay_and_membership(self):
+        self.check_phases("domains", 6, "identity")
+
     def check_phases(self, drill, count, shorter):
         (self.root / "recovery").mkdir()
         script = self.root / "recovery/rehearse.sh"

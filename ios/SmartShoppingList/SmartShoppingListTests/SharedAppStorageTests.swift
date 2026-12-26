@@ -4,20 +4,47 @@ import Testing
 
 @Suite(.tags(.integration))
 struct SharedAppStorageTests {
-    @Test
-    func `Changing backend keeps credentials and unresolved work in their original namespace`() async throws {
+    @Test(arguments: ["api", "links", "both"])
+    func `Changing backend keeps credentials and unresolved work in their original namespace`(
+        change: String
+    ) async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
         let host = "\(UUID().uuidString.lowercased()).test"
         let first = try SharedAPIConfiguration(baseURL: "https://\(host)", invitationOrigin: "https://\(host)")
-        let other = try SharedAPIConfiguration(baseURL: "https://\(host)", invitationOrigin: "https://links.\(host)")
+        let other = try SharedAPIConfiguration(
+            baseURL: change == "links" ? "https://\(host)" : "https://api.\(host)",
+            invitationOrigin: change == "api" ? "https://\(host)" : "https://links.\(host)"
+        )
         let equivalent = try SharedAPIConfiguration(
             baseURL: "https://\(host.uppercased()):443/",
             invitationOrigin: "https://\(host):443/"
         )
-        let original = SharedKeychainStore(service: SharedAppStorage(configuration: first).keychainService)
-        let isolated = SharedKeychainStore(service: SharedAppStorage(configuration: other).keychainService)
-        let reopened = SharedKeychainStore(service: SharedAppStorage(configuration: equivalent).keychainService)
+        let initial = SharedAppStorage(configuration: first, supportDirectory: directory)
+        let candidate = SharedAppStorage(configuration: other, supportDirectory: directory)
+        let rollback = SharedAppStorage(configuration: equivalent, supportDirectory: directory)
+        let original = SharedKeychainStore(service: initial.keychainService)
+        let isolated = SharedKeychainStore(service: candidate.keychainService)
+        let reopened = SharedKeychainStore(service: rollback.keychainService)
         let fixture = try SharedPreviewFixture.sample()
-        let invitation = PendingInvitation(id: UUID(), token: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        let id = UUID().uuidString.lowercased()
+        let token = String(repeating: "A", count: 43)
+        let url = try #require(URL(string: "https://\(host)/invite/\(id)#token=\(token)"))
+        let invitation = try first.invitation(from: url)
+        if change == "api" {
+            #expect(try other.invitation(from: url) == invitation)
+        } else {
+            #expect(throws: SharedAPIError.invalidInvitation) { try other.invitation(from: url) }
+        }
+        let originalDraft = FileDraftPersistence(fileURL: initial.draftFileURL)
+        let candidateDraft = FileDraftPersistence(fileURL: candidate.draftFileURL)
+        try await originalDraft.save(ShoppingDraftSnapshot(text: "Unsent", items: []))
+        #expect(try await candidateDraft.load() == nil)
+        try await candidateDraft.save(ShoppingDraftSnapshot(text: "Independent", items: []))
+        let restored = FileDraftPersistence(fileURL: rollback.draftFileURL)
+        #expect(try await restored.load()?.text == "Unsent")
+        #expect(try equivalent.invitation(from: url) == invitation)
         let operation = PendingSharedOperation.createGroup(
             userID: fixture.session.user.id,
             request: CreateGroupRequest(operationId: UUID(), name: "Unresolved original group")
