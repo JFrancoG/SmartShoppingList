@@ -52,12 +52,12 @@ def applied(db):
     require(db.execute("SELECT ready FROM origin_probe").fetchall() == [(True,)], "behind acknowledged writes")
 
 
-def synchronous_probe(root, primary, replica):
+def synchronous_probe(writer_directory, primary, replica):
     # A primary-local commit and a receipt of WAL bytes are both insufficient until replay.
     done = Event()
 
     def commit():
-        with connect(root / "source") as writer:
+        with connect(writer_directory) as writer:
             writer.execute("UPDATE origin_probe SET ready = true")
         done.set()
 
@@ -80,29 +80,36 @@ def synchronous_probe(root, primary, replica):
     applied(replica)
 
 
+def seed_standby(primary, source, target, *, role, name, stream_host=None):
+    isolated(primary, source)
+    require(private(source, directory=True) != private(target, directory=True)
+            and not any(target.iterdir()), "standby must be empty")
+    port = int(os.environ["SL_PORT"])
+    password = secrets.token_hex(32)
+    primary.execute(sql.SQL("CREATE ROLE {} LOGIN REPLICATION PASSWORD {}").format(
+        sql.Identifier(role), sql.Literal(password)))
+    env = dict(PATH=os.environ["PATH"], PGHOST=str(source), PGPORT=str(port),
+               PGUSER=role, PGPASSWORD=password, PGCONNECT_TIMEOUT="5")
+    subprocess.run(["pg_basebackup", "-D", target / "db", "--no-password", "--checkpoint=fast",
+                    "--wal-method=stream"], env=env, capture_output=True, check=True, timeout=90)
+    subprocess.run(["pg_verifybackup", target / "db"], check=True, capture_output=True, timeout=60)
+    # Configure only this replica. The initial backup predates the synchronous standby setting.
+    publish(target / "password", private(source / "password").read_bytes())
+    publish(target / "stream.pass", f"*:*:*:{role}:{password}\n".encode())
+    info = make_conninfo(host=str(stream_host or source), port=port, user=role, application_name=name,
+                         passfile=str(target / "stream.pass"), connect_timeout=3)
+    with (target / "db/postgresql.auto.conf").open("a") as config:
+        config.write(f"\nprimary_conninfo = '{info}'\n")
+    publish(target / "db/standby.signal", b"")
+    control(target, "start")
+
+
 def replicate(root, *, stream_host=None):
     source, target = root / "source", root / "target"
-    port = int(os.environ["SL_PORT"])
     with connect(source) as primary:
         ledger(primary, 3, 3)
         primary.execute("CREATE TABLE origin_probe (ready boolean NOT NULL); INSERT INTO origin_probe VALUES (false)")
-        password = secrets.token_hex(32)
-        primary.execute(sql.SQL("CREATE ROLE origin_stream LOGIN REPLICATION PASSWORD {}").format(
-            sql.Literal(password)))
-        env = dict(PATH=os.environ["PATH"], PGHOST=str(source), PGPORT=str(port),
-                   PGUSER="origin_stream", PGPASSWORD=password, PGCONNECT_TIMEOUT="5")
-        subprocess.run(["pg_basebackup", "-D", target / "db", "--no-password", "--checkpoint=fast",
-                        "--wal-method=stream"], env=env, capture_output=True, check=True, timeout=90)
-        subprocess.run(["pg_verifybackup", target / "db"], check=True, capture_output=True, timeout=60)
-        # Configure only this replica. The initial backup predates the synchronous standby setting.
-        publish(target / "password", private(source / "password").read_bytes())
-        publish(target / "stream.pass", f"*:*:*:origin_stream:{password}\n".encode())
-        info = make_conninfo(host=str(stream_host or source), port=port, user="origin_stream", application_name="sl54n",
-                             passfile=str(target / "stream.pass"), connect_timeout=3)
-        with (target / "db/postgresql.auto.conf").open("a") as config:
-            config.write(f"\nprimary_conninfo = '{info}'\n")
-        publish(target / "db/standby.signal", b"")
-        control(target, "start")
+        seed_standby(primary, source, target, role="origin_stream", name="sl54n", stream_host=stream_host)
         primary.execute("ALTER SYSTEM SET synchronous_standby_names = 'sl54n'")
         primary.execute("SELECT pg_reload_conf()")
         wait_until(primary, """
@@ -114,7 +121,7 @@ def replicate(root, *, stream_host=None):
         with connect(target) as replica:
             require(replica.execute("SELECT pg_is_in_recovery()").fetchone() == (True,), "not a standby")
             ledger(replica, 3, 3)
-            synchronous_probe(root, primary, replica)
+            synchronous_probe(source, primary, replica)
             publish(root / "source.pin", source_instance(source))
             publish(root / "standby.pin", identity(replica))
             refused(lambda: eligible(replica, root, identity(replica)), "primary not destroyed")
@@ -131,21 +138,23 @@ def lose(root):
     shutil.rmtree(source)
 
 
-def receipt(db, body):
+def receipt(db, body, item="Arroz"):
     require(db.execute("""
         SELECT count(*) FROM mutation_receipts r JOIN rehearsal_control c ON c.id = r.user_id
         JOIN groups g ON g.id = r.group_id JOIN items i ON i.group_id = g.id
         WHERE r.operation_type = 'addItems' AND r.status = 201 AND r.body = %s
-          AND g.name = 'Casa' AND i.name = 'Arroz' AND i.status = 'pending'
+          AND g.name = 'Casa' AND i.name = %s AND i.status = 'pending'
           AND i.id = (r.body::jsonb->'items'->0->>'id')::uuid
-    """, (body,)).fetchone() == (1,), "missing client operation")
+    """, (body, item)).fetchone() == (1,), "missing client operation")
 
 
-def inspect(db, root):
+def inspect(db, root, *, protected=False):
     ledger(db, 3, 12)
     applied(db)
-    verify(db, 3, extra_items=1)
+    verify(db, 3, extra_items=2 if protected else 1)
     receipt(db, private(root / "client-receipt").read_text())
+    if protected:
+        receipt(db, private(root / "protected-receipt").read_text(), "Avena")
     return fingerprint(inventory(db))
 
 
@@ -203,7 +212,7 @@ def check_restart(root):
     else:
         require(private(first).read_bytes() == initial and initial != boot
                 and initial.split(b"/")[0] == boot.split(b"/")[0], "wrong restart")
-        publish(root / "verified-restart", b"ok")
+        publish(root / "verified-restart", boot)
 
 
 def laboratory(mode):

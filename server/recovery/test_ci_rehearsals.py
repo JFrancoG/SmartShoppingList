@@ -66,6 +66,19 @@ class RehearsalGateTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "missing"):
                     run(self.root, "partition")
 
+    def test_redundancy_requires_partition_rebuild_outage_and_restart(self):
+        (self.root / "recovery").mkdir()
+        script = self.root / "recovery/rehearse.sh"
+        complete = EVIDENCE["redundancy"]
+        self.assertEqual(len(complete), 5)
+        invalid = [complete[:i] + complete[i + 1:] for i in range(len(complete))]
+        invalid.extend((EVIDENCE["partition"], complete[::-1], complete + complete[-1:]))
+        for markers in invalid:
+            with self.subTest(markers=markers):
+                script.write_text("".join(f"echo '{marker}'\n" for marker in markers))
+                with self.assertRaisesRegex(RuntimeError, "missing"):
+                    run(self.root, "redundancy")
+
     def test_four_identical_lines_do_not_prove_four_phases(self):
         (self.root / "rehearse-deletion.py").write_text(
             "for _ in range(4): print('PASS crash during purge, rollback and durable lease')\n"

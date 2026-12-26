@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-26 | ✅ test(server): rebuild redundancy after standby promotion
+
 - 2026-12-26 | ✅ test(server): rehearse network partition and primary fencing
 
 - 2026-12-26 | ✅ test(server): recover changes after abrupt primary loss

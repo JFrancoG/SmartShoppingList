@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --redundancy) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 ;;
   --partition) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 ;;
   --origin-loss) export SL_LOSS=0 SL_BASELINE=3 SL_ORIGIN_LOSS=1 ;;
   --cutover) export SL_LOSS=0 SL_BASELINE=3 SL_CUTOVER=1 ;;
@@ -33,7 +34,7 @@ done
 [[ -x .build/debug/SmartShoppingListServer ]]
 SL_LAB=$(mktemp -d /tmp/sl54a.XXXXXXXX)
 cleanup() {
-  for instance in source witness target; do
+  for instance in replacement source witness target; do
     if [[ -f "$SL_LAB/$instance/db/postmaster.pid" ]]; then
       pg_ctl -D "$SL_LAB/$instance/db" -m fast -w stop >/dev/null || return 1
     fi
@@ -90,6 +91,12 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   if [[ ${SL_PARTITION:-0} == 1 ]]; then
     test -f "$SL_LAB/partition"
     test -f "$SL_LAB/fence-verified"
+    if [[ ${SL_REDUNDANCY:-0} == 1 ]]; then
+      test -f "$SL_LAB/redundancy"
+      test -f "$SL_LAB/redundancy-verified"
+      echo "PASS redundancy, synchronized restart and idempotent retries"
+      exit 0
+    fi
     echo "PASS partition, single writer after source return and target restart"
     exit 0
   fi
