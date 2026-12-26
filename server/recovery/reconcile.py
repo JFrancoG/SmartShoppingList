@@ -91,14 +91,18 @@ def evidence(root, filename, cutoff):
         return record
 
 
+def lock_inventory(db):
+    # No other writer may change the state being verified, even in a table we only compare.
+    tables = db.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")
+    names = sql.SQL(", ").join(sql.Identifier("public", name) for (name,) in tables)
+    db.execute(sql.SQL("LOCK TABLE {} IN ACCESS EXCLUSIVE MODE").format(names))
+
+
 def reconcile(db, record, *, extra_groups=0):
     with db.transaction():
         db.execute("SET LOCAL TIME ZONE 'UTC'")
         db.execute("SET LOCAL lock_timeout = '2s'")
-        # No other writer may change the state being verified, even in a table we only compare.
-        tables = db.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")
-        names = sql.SQL(", ").join(sql.Identifier("public", name) for (name,) in tables)
-        db.execute(sql.SQL("LOCK TABLE {} IN ACCESS EXCLUSIVE MODE").format(names))
+        lock_inventory(db)
         rows = record["changes"]
         db.execute("""
             UPDATE app_sessions s SET revoked_at = r.revoked_at

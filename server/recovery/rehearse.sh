@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --cutover) export SL_LOSS=0 SL_BASELINE=3 SL_CUTOVER=1 ;;
   --capacity-small|--capacity-standard) export SL_LOSS=0 SL_BASELINE=3 SL_CAPACITY=${1##*-} ;;
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
@@ -61,7 +62,11 @@ elif [[ -n ${SL_BASELINE:-} ]]; then
   for file in .env .env.testing .env.development; do
     [[ ! -e "$file" ]] || exit 1
   done
-  start source "''"
+  if [[ ${SL_CUTOVER:-0} == 1 ]]; then
+    start source "''" "-c max_prepared_transactions=2"
+  else
+    start source "''"
+  fi
 else
   start source 127.0.0.1
 fi
@@ -89,6 +94,12 @@ if [[ -n ${SL_BASELINE:-} ]]; then
   fi
   swift test --skip-build --filter integratedRecovery
   test -f "$SL_LAB/integrated-$SL_BASELINE"
+  if [[ ${SL_CUTOVER:-0} == 1 ]]; then
+    "$SL_PYTHON" recovery/cutover.py
+    test -f "$SL_LAB/cutover-verified"
+    echo "PASS cutover, single writer, resumed deletion and rejected readmission"
+    exit 0
+  fi
   if [[ -n ${SL_CAPACITY:-} ]]; then
     "$SL_PYTHON" recovery/capacity.py
     echo "PASS capacity $SL_CAPACITY, verified recovery and concurrent requests"

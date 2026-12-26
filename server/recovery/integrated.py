@@ -10,6 +10,7 @@ import uuid
 from psycopg import sql
 
 import capacity
+import cutover
 from archive import Archives, Blocked, private, publish, require
 from local import Cluster, HERE, checkpoint, state
 from reconcile import capture, evidence, fingerprint, inventory, reconcile, refused, verify
@@ -154,7 +155,9 @@ def run(phase):
     require(re.fullmatch(r"/(?:private/)?tmp/sl54a\.[a-zA-Z0-9]{8}", str(root)), "unexpected lab")
     baseline = int(os.environ["SL_BASELINE"])
     require(baseline in (3, 8), "unknown baseline")
+    switching = os.environ.get("SL_CUTOVER") == "1"
     profile = os.environ.get("SL_CAPACITY")
+    require(not switching or (baseline == 3 and not profile), "invalid cutover")
     groups = capacity.PROFILES[profile] if profile else 0
     require(not groups or baseline == 3, "unexpected capacity baseline")
 
@@ -184,6 +187,8 @@ def run(phase):
                 return install(db, filename, baseline)
             if phase == "preparations":
                 return preparations(db, root, filename)
+            if switching:
+                cutover.fence(root, cluster, db)
             mark("cut")
             cut(db, root, filename, baseline)
         mark("stop")
@@ -191,7 +196,12 @@ def run(phase):
         (root / "keys" / "recovery.key").unlink()
         return
 
-    require(not (source / "db" / "postmaster.pid").exists(), "source not stopped")
+    if not switching or phase == "interrupt":
+        require(not (source / "db" / "postmaster.pid").exists(), "source not stopped")
+    if switching:
+        if phase == "interrupt":
+            cutover.restart_source(root)
+        cutover.source_closed(root)
     target, failed = os.environ["SL_TARGET"], os.environ["SL_INTERRUPTED"]
     require(target != failed and all(re.fullmatch(r"slrestore_[0-9a-f]{32}_testing", n)
                                      for n in (target, failed)), "unexpected destination")
@@ -243,6 +253,8 @@ def run(phase):
             require(inventory(db, True) == record["inventory"], "restart drift")
             verify(db, baseline, extra_groups=groups)
             if phase == "verify":
+                if switching:
+                    cutover.bind_target(root, db, record)
                 mark("verified")
             elif phase == "check-original":
                 start = private(root / "load.lsn").read_text()

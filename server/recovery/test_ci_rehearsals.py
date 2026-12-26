@@ -32,6 +32,18 @@ class RehearsalGateTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "missing"):
             run(self.root, "integrated")
 
+    def test_cutover_requires_both_fencing_and_a_successful_writer(self):
+        (self.root / "recovery").mkdir()
+        script = self.root / "recovery/rehearse.sh"
+        for marker in (
+            "PASS cutover checks, drained source, rejected reconnect and rolled back interrupted admission",
+            "PASS cutover, single writer, resumed deletion and rejected readmission",
+        ):
+            with self.subTest(marker=marker):
+                script.write_text(f"echo '{marker}'\n")
+                with self.assertRaisesRegex(RuntimeError, "missing"):
+                    run(self.root, "cutover")
+
     def test_four_identical_lines_do_not_prove_four_phases(self):
         (self.root / "rehearse-deletion.py").write_text(
             "for _ in range(4): print('PASS crash during purge, rollback and durable lease')\n"
