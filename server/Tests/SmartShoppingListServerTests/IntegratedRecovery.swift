@@ -135,6 +135,7 @@ private struct IntegratedLab {
         clients: Bool = false,
         availability: Bool = false,
         trafficNode: TrafficNode? = nil,
+        worker: WorkerInstance? = nil,
         run: () async throws -> T
     ) async throws -> T {
         let name = try #require(Environment.get(role.rawValue))
@@ -152,12 +153,19 @@ private struct IntegratedLab {
         } else {
             password = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .newlines)
         }
-        let configuration = DatabaseConfigurationFactory.postgres(configuration: .init(
+        var postgres = SQLPostgresConfiguration(
             unixDomainSocketPath: directory.path + "/.s.PGSQL.\(port)",
             username: role == .writer ? "cutover_writer" : "vapor_test",
             password: password,
             database: name
-        ), maxConnectionsPerEventLoop: availability || trafficNode != nil ? 2 : 1)
+        )
+        if let worker {
+            postgres.coreConfiguration.options.additionalStartupParameters = [("application_name", worker.name)]
+        }
+        let configuration = DatabaseConfigurationFactory.postgres(
+            configuration: postgres,
+            maxConnectionsPerEventLoop: availability || trafficNode != nil || worker != nil ? 2 : 1
+        )
         let application = try await Application.make(.testing)
         let pools = Databases(threadPool: .singleton, on: .singletonMultiThreadedEventLoopGroup)
         let result: T
@@ -166,12 +174,17 @@ private struct IntegratedLab {
                 pools.use(configuration, as: .psql)
                 application.lifecycle.use(legacyMigrations(pools))
             } else {
-                try await configure(application, databases: pools, databaseConfiguration: configuration)
+                try await configure(
+                    application,
+                    databases: pools,
+                    databaseConfiguration: configuration,
+                    appStoreGateway: worker?.store
+                )
                 if clients {
                     application.middleware.use(ClientContractMiddleware())
                     if availability {
                         application.middleware.use(LabAdmission(root: root))
-                    } else if let trafficNode {
+                    } else if let trafficNode = worker?.node ?? trafficNode {
                         application.middleware.use(TrafficAdmission(node: trafficNode, databases: pools))
                     }
                 }
@@ -389,6 +402,11 @@ private struct LegacyAccounts {
         try lab.step("verify", rebuilding: true)
         try Data().write(to: lab.root.appendingPathComponent("redundancy"), options: .withoutOverwriting)
 
+        if Environment.get("SL_WORKERS") == "1" {
+            try await rehearseWorkers(lab, deletion: deletion)
+            return
+        }
+
         if Environment.get("SL_TRAFFIC") == "1" {
             try await rehearseTraffic(lab)
             return
@@ -418,6 +436,34 @@ private struct LegacyAccounts {
             try lab.step(pass == 1 ? "outcomes-settled" : "outcomes-verify")
         }
         try Data().write(to: lab.root.appendingPathComponent("outcomes"), options: .withoutOverwriting)
+    }
+
+    private func rehearseWorkers(_ lab: IntegratedLab, deletion: PendingDeletionReceipt) async throws {
+        let scenario = try await WorkerHandoff.make(owner: owner, group: group, pending: deletion)
+        try await lab.withDatabase(.replica, clients: true, worker: scenario.green) {
+            let destination = try scenario.worker()
+            try await withLabHTTP(root: lab.root, socket: "green.sock") {
+                try await lab.withDatabase(.replica, clients: true, worker: scenario.blue) {
+                    try await withLabHTTP(root: lab.root, socket: "blue.sock") {
+                        try await scenario.switchServers(to: destination)
+                    }
+                }
+                try await lab.withDatabase(.replica, clients: true, worker: scenario.blue) {
+                    try await scenario.rejectInactiveWorker()
+                }
+                // A new pool on the right node without the admitted instance ID must also fail.
+                let impostor = WorkerInstance(node: .green, store: scenario.green.store)
+                try await lab.withDatabase(.replica, clients: true, worker: impostor) {
+                    try await scenario.rejectInactiveWorker()
+                }
+                try await scenario.finish(on: destination)
+            }
+        }
+        try await lab.withDatabase(.replica, clients: true) {
+            try await checkClients()
+            try await scenario.checkReceipt()
+        }
+        try Data().write(to: lab.root.appendingPathComponent("workers"), options: .withoutOverwriting)
     }
 
     private func rehearseTraffic(_ lab: IntegratedLab) async throws {

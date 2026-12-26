@@ -47,13 +47,18 @@ func withLabHTTP(root: URL, socket: String, run: () async throws -> Void) async 
     await server.shutdown()
 }
 
-func runLabClient(script: String, owner: ShoppingFixture.User, group: UUID) async throws {
+func runLabClient(
+    script: String,
+    owner: ShoppingFixture.User,
+    group: UUID,
+    arguments: [String] = []
+) async throws {
     // Keep the synthetic bearer off disk, logs and process arguments.
     let input = try JSONEncoder().encode(["token": owner.token, "group": group.uuidString.lowercased()])
     let pipe = Pipe()
     let process = Process()
     process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
-    process.arguments = ["recovery/" + script]
+    process.arguments = ["recovery/" + script] + arguments
     process.standardInput = pipe
     try pipe.fileHandleForWriting.write(contentsOf: input)
     try pipe.fileHandleForWriting.close()

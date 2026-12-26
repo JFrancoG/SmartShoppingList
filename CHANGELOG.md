@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-26 | ✅ test(server): rehearse worker handoff during traffic cutover
+
 - 2026-12-26 | ✅ test(server): rehearse traffic cutover and safe rollback
 
 - 2026-12-26 | ✅ test(server): rehearse API availability during replica loss

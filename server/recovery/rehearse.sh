@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --workers) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_WORKERS=1 ;;
   --traffic) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_TRAFFIC=1 ;;
   --availability) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_AVAILABILITY=1 ;;
   --outcomes) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_OUTCOMES=1 ;;
@@ -97,6 +98,12 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
     if [[ ${SL_REDUNDANCY:-0} == 1 ]]; then
       test -f "$SL_LAB/redundancy"
       test -f "$SL_LAB/redundancy-verified"
+      if [[ ${SL_WORKERS:-0} == 1 ]]; then
+        test -f "$SL_LAB/workers"
+        test -f "$SL_LAB/workers-verified"
+        echo "PASS workers, original deletion receipt and client access verified after restart"
+        exit 0
+      fi
       if [[ ${SL_TRAFFIC:-0} == 1 ]]; then
         test -f "$SL_LAB/traffic"
         test -f "$SL_LAB/traffic-verified"
