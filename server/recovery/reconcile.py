@@ -25,11 +25,18 @@ PROJECTIONS = {
 }
 
 
-def inventory(db):
+def inventory(db, upgraded=False):
     """Compare every public table, including memberships, shared content and commercial ledgers."""
     tables = db.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
     result = {}
     for (table,) in tables:
+        if upgraded and table == "_fluent_migrations":
+            # Batch 2 is independently applied on both servers. Its IDs and timestamps are local.
+            result[table] = db.execute("""
+                SELECT jsonb_agg(CASE WHEN batch = 2 THEN to_jsonb(m) - 'id' - 'created_at' - 'updated_at'
+                    ELSE to_jsonb(m) END ORDER BY batch, name) FROM _fluent_migrations m
+            """).fetchone()[0]
+            continue
         query = sql.SQL("""
             SELECT encode(sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t))::text,
                 '[]'), 'UTF8')), 'hex') FROM public.{} t
@@ -42,7 +49,7 @@ def fingerprint(record):
     return hashlib.sha256(json.dumps(record, sort_keys=True).encode()).digest()
 
 
-def capture(db, root, filename, cutoff):
+def capture(db, root, filename, cutoff, *, baseline=None):
     check_instance(db, root / "source")
     with Archives() as store, db.transaction():
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -57,7 +64,7 @@ def capture(db, root, filename, cutoff):
                 SELECT coalesce(jsonb_agg(t), '[]')::text FROM (SELECT {columns} FROM {table}) t
             """).fetchone()[0]
         record = dict(snapshot=filename, cutoff=cutoff, time=cursor["time"],
-                      inventory=inventory(db), changes=changes)
+                      inventory=inventory(db, baseline is not None), changes=changes, baseline=baseline)
         path = store.history / "cut.enc"
         store.write(path, record)
         # A deletion cursor alone cannot distinguish two cuts with different session state.
@@ -126,8 +133,9 @@ def reconcile(db, record):
         """, (rows["auth_challenges"],))
         reconcile_jobs(db, rows)
         db.execute("SET CONSTRAINTS ALL IMMEDIATE")
-        require(inventory(db) == record["inventory"], "unexplained differences")
-        verify(db)
+        baseline = record["baseline"]
+        require(inventory(db, baseline is not None) == record["inventory"], "unexplained differences")
+        verify(db, baseline)
 
 
 def reconcile_jobs(db, rows):
@@ -164,7 +172,7 @@ def reconcile_jobs(db, rows):
     """, (rows["deleted_session_receipts"],))
 
 
-def verify(db):
+def verify(db, baseline=None):
     # Independent assertions for this specific fixture, beyond equality with the source.
     require(db.execute("""
         SELECT (SELECT count(*) FROM users) = 2 AND (SELECT count(*) FROM group_memberships) = 2
@@ -179,9 +187,10 @@ def verify(db):
                 JOIN app_sessions s ON s.user_id = c.id AND s.revoked_at IS NULL AND s.expires_at > now()
                 JOIN apple_grants a ON a.id = s.apple_grant_id AND a.revoked_at IS NULL
                 JOIN app_sessions r ON r.user_id = t.recipient_user_id AND r.revoked_at IS NOT NULL
-                JOIN account_premium_access p ON p.user_id = c.id AND p.verification_environment = 'Sandbox'
-                    AND p.premium_until > now())
-    """).fetchone() == (True,), "invalid access")
+                WHERE CASE WHEN %s THEN NOT EXISTS (SELECT FROM account_premium_access)
+                    ELSE EXISTS (SELECT FROM account_premium_access p WHERE p.user_id = c.id
+                        AND p.verification_environment = 'Sandbox' AND p.premium_until > now()) END)
+    """, (baseline == 3,)).fetchone() == (True,), "invalid access")
     require(db.execute("""
         SELECT count(*) = 2 AND bool_and(user_id IS NULL AND lease_id IS NULL AND lease_until IS NULL
                 AND accepted_at IS NOT NULL AND data_deleted_at IS NOT NULL)

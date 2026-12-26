@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I y #54-J
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J y #54-K
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. Nunca se llama al proveedor de identidad, se arranca la aplicación restaurada ni se habilita tráfico.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K ambos clústeres usan exclusivamente sockets privados y la aplicación restaurada se comprueba en memoria en modo de pruebas.
 
 ## Repetir el ensayo
 
@@ -16,11 +16,12 @@ python3 recovery/check_archive_tests.py
 ./recovery/rehearse.sh --loss
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
+python3 recovery/ci_rehearsals.py integrated
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 35 pruebas de archivos, custodia, monitorización, retención y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 36 pruebas de archivos, custodia, monitorización, retención y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
-El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba y el ensayo anterior de Docker. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
+El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba, el ensayo anterior de Docker y la prueba integral de #54-K. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
 1. Preparar las migraciones reales, tres cuentas y tres grupos con tres productos cada uno. Una baja ya está aceptada pero pendiente de purga. Otra cuenta prepara su baja sin aceptarla todavía.
 2. Instalar el registro en el origen de prueba. Verificar que la reversión de una aceptación no deja un hueco. Generar la primera copia y comprobarla.
@@ -46,6 +47,12 @@ Consultar el [procedimiento de custodia y recuperación](../../docs/validation/i
 El modo `--reconcile` parte de una copia previa a un cierre de sesión y una cesión de administración. Conserva un corte cifrado con el origen disponible, restaura en otra instancia y compara cada tabla pública. Exige una baja completada y otra con dos revocaciones pendientes sin duplicar operaciones. Una evidencia ausente, una diferencia comercial o la pérdida de contenido compartido bloquean el ensayo. La repetición debe volver a pasar antes de emitir `PASS isolated reconciliation`.
 
 Véanse el [procedimiento y los límites de #54-J](../../docs/validation/issue-54-restore-reconciliation.md). El destino sigue aislado.
+
+## Recuperación y migración integral · #54-K
+
+El modo `--integrated` parte de una copia cifrada con tres migraciones y repite el recorrido con ocho. Tras interrumpir una actualización se restaura en otra base, se migra a doce, se reaplican las bajas y se concilian los cambios. La prueba exige que las peticiones con los tokens originales den el resultado previsto después de dos arranques aislados.
+
+El [procedimiento](../../docs/validation/issue-54-integrated-recovery.md) explica la captura previa a las bajas y los límites de la recuperación. El [ejecutor de CI](ci_rehearsals.py) comprueba las dos marcas de éxito.
 
 ## Monitorización, alertas y retención · #54-H
 

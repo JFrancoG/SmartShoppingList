@@ -24,6 +24,14 @@ class RehearsalGateTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "missing"):
             run(self.root, "migration")
 
+    def test_integrated_run_requires_both_reconciled_destinations(self):
+        (self.root / "recovery").mkdir()
+        (self.root / "recovery/rehearse.sh").write_text(
+            "echo 'PASS integrated 3 -> 12, encrypted restore, migration, deletion replay, reconciliation and restart'\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            run(self.root, "integrated")
+
     def test_four_identical_lines_do_not_prove_four_phases(self):
         (self.root / "rehearse-deletion.py").write_text(
             "for _ in range(4): print('PASS crash during purge, rollback and durable lease')\n"

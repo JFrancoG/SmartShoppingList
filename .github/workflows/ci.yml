@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64, #67, #68 and #69.
+    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69 and #70.
     branches:
       - main
       - codex/issue-54a-backup-recovery
@@ -10,6 +10,7 @@ on:
       - codex/issue-54g-independent-recovery
       - codex/issue-54h-monitoring-retention
       - codex/issue-54i-rehearsal-ci
+      - codex/issue-54j-restore-reconciliation
   push:
     branches: [main]
   workflow_dispatch:
@@ -173,6 +174,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh --monitor
+      - name: Recover and reconcile encrypted legacy backups through migration and restart
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py integrated
       - name: Rehearse migrations from 3 and 8 to 12 with interrupted boot and restore
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 5

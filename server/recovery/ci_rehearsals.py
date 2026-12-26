@@ -22,6 +22,10 @@ FIXTURES = {
 }
 
 EVIDENCE = {
+    "integrated": (
+        "PASS integrated 3 -> 12, encrypted restore, migration, deletion replay, reconciliation and restart",
+        "PASS integrated 8 -> 12, encrypted restore, migration, deletion replay, reconciliation and restart",
+    ),
     "migration": (
         "PASS 3 -> 12 migrations",
         "PASS 8 -> 12 migrations",
@@ -59,6 +63,7 @@ def stage(workspace, destination):
 
 def run(server, drill):
     command = {
+        "integrated": ["bash", "recovery/rehearse.sh", "--integrated"],
         "migration": ["bash", "rehearse-migration.sh"],
         "deletion": [sys.executable, "rehearse-deletion.py"],
     }[drill]

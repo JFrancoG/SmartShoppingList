@@ -6,6 +6,12 @@ if [[ ${1:-} != --clean ]]; then
 fi
 shift
 case ${1:-} in
+  --integrated)
+    for count in 3 8; do
+      bash "$0" --clean --integrated-"$count"
+    done
+    exit 0 ;;
+  --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
   --loss) export SL_LOSS=1 ;;
@@ -50,6 +56,11 @@ if [[ $SL_LOSS == 1 ]]; then
   start witness "''"
   export SL_WITNESS_PORT=$SL_PORT
   start source 127.0.0.1 "-c wal_level=logical -c synchronous_commit=remote_apply"
+elif [[ -n ${SL_BASELINE:-} ]]; then
+  for file in .env .env.testing .env.development; do
+    [[ ! -e "$file" ]] || exit 1
+  done
+  start source "''"
 else
   start source 127.0.0.1
 fi
@@ -64,6 +75,17 @@ if [[ ${SL_MONITOR:-0} == 1 ]]; then
 fi
 if [[ $SL_LOSS == 0 ]]; then
   cp -p "$SL_KEYS/recovery.key" "$SL_LAB/escrow/"
+fi
+if [[ -n ${SL_BASELINE:-} ]]; then
+  export SL_SOURCE_PORT=$SL_PORT
+  start target "''"
+  export SL_TARGET SL_INTERRUPTED
+  SL_TARGET=$("$SL_PYTHON" -c 'import uuid; print(f"slrestore_{uuid.uuid4().hex}_testing")')
+  SL_INTERRUPTED=$("$SL_PYTHON" -c 'import uuid; print(f"slrestore_{uuid.uuid4().hex}_testing")')
+  swift test --skip-build --filter integratedRecovery
+  test -f "$SL_LAB/integrated-$SL_BASELINE"
+  echo "PASS integrated $SL_BASELINE -> 12, encrypted restore, migration, deletion replay, reconciliation and restart"
+  exit 0
 fi
 TEST_DATABASE_HOST=127.0.0.1 TEST_DATABASE_PORT="$SL_PORT" TEST_DATABASE_USERNAME=vapor_test \
   TEST_DATABASE_PASSWORD="$SL_PASSWORD" TEST_DATABASE_NAME="$SL_SOURCE" SL_REHEARSAL=1 \

@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-26 | ✅ test(server): rehearse recovery across schema upgrades
+
 - 2026-12-26 | ✅ test(server): rehearse reconciliation after an isolated restore
 
 - 2026-12-25 | ✅ test(server): rehearse monitoring, alerts and data retention
