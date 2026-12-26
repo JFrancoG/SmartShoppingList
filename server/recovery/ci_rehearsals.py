@@ -35,6 +35,10 @@ REDUNDANCY_PHASES = (
 )
 
 EVIDENCE = {
+    "hosting": (
+        "PASS hosting, 1/1 10 homes, 240 requests and 80 receipts",
+        "PASS hosting, rebuilt, authenticated and removed disposable hosts",
+    ),
     "provision": (
         "PASS provision, missing key and mixed environments rejected before startup",
         "PASS provision, isolated release profiles and authenticated shopping",
@@ -166,8 +170,30 @@ def traffic_report(output):
     return timing_report(output, "traffic", ("read_ms", "receipt_ms"))
 
 
+def hosting_report(output):
+    reports = [line for line in output.splitlines() if line.startswith("HOSTING ")]
+    if len(reports) != 1:
+        raise RuntimeError("expected one hosting report")
+    report = json.loads(reports[0].removeprefix("HOSTING "))
+    row, = report["rounds"]
+    if (report["vcpu"], report["gib"], row["homes"], row["items"]) != (1, 1, 10, 1380):
+        raise RuntimeError("unexpected hosting profile")
+    metrics = [report["snapshot_bytes"], report["backup_s"], report["rebuild_s"],
+               row["wal_bytes"], row["db_bytes"]]
+    for phase in ("separate", "shared"):
+        load = row[phase]
+        metrics.extend(load[k] for k in ("requests_s", "cpu_ms", "window_s"))
+        metrics.extend(load["p95_ms"][k] for k in ("write", "replay", "read"))
+    for peaks in (report["rebuild_peak_mib"], row["separate"]["peak_mib"], row["shared"]["peak_mib"]):
+        metrics.extend(peaks[k] for k in ("app", "db"))
+    if not all(type(v) in (float, int) and math.isfinite(v) and v > 0 for v in metrics):
+        raise RuntimeError("invalid hosting measurements")
+    return reports[0]
+
+
 def run(server, drill, image=None):
     command = {
+        "hosting": [sys.executable, "recovery/hosting.py", image or "smartshoppinglistserver:ci", "--quick"],
         "provision": [sys.executable, "recovery/provision.py", image or "smartshoppinglistserver:ci"],
         "domains": ["bash", "recovery/rehearse.sh", "--domains"],
         "identity": ["bash", "recovery/rehearse.sh", "--identity"],
@@ -190,6 +216,8 @@ def run(server, drill, image=None):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "hosting":
+        print(hosting_report(result.stdout))
     if drill == "traffic":
         print(traffic_report(result.stdout))
     if drill == "availability":
@@ -212,7 +240,7 @@ if __name__ == "__main__":
     commands.add_parser("stage").add_argument("destination", type=Path)
     for name in EVIDENCE:
         command = commands.add_parser(name)
-        if name == "provision":
+        if name in ("provision", "hosting"):
             command.add_argument("--image", help="local Release tag (default: smartshoppinglistserver:ci)")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]

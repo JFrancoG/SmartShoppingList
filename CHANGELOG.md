@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): measure hosting load and costs
+
 - 2026-12-26 | ✅ test(recovery): rehearse server provisioning and rebuild
 
 - 2026-12-26 | ✅ test(recovery): rehearse HTTPS cutover and invitation continuity

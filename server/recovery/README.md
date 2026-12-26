@@ -225,3 +225,7 @@ La base restaurada sigue en cuarentena. La #54-J cubre un corte sintético con e
 El perfil de CI `--capacity-small` añade 10 hogares y 1.500 artículos antes de la copia de tres migraciones. Para repetir con 100 hogares y 15.000 artículos, ejecutar `./recovery/rehearse.sh --capacity-standard`. Ambos miden hasta el segundo arranque verificado y ejercitan uno y cuatro clientes en un clon. La línea `CAPACITY` resume tiempos, bytes, CPU y latencias. Comprobar también la salida cero y la marca `PASS capacity` del perfil.
 
 La [guía de medición](../../docs/validation/issue-54-capacity-recovery.md) recoge los resultados locales y los límites para estimar la capacidad del alojamiento.
+
+## Dimensionamiento y costes del alojamiento · #54-X
+
+Desde `server/`, ejecutar `python3 recovery/hosting_costs.py` para recalcular los escenarios sin conexión. Tras preparar las imágenes según la [guía del alojamiento](../../docs/validation/issue-54-hosting-capacity.md), ejecutar `python3 recovery/ci_rehearsals.py hosting` para el perfil corto o `python3 recovery/hosting.py smartshoppinglistserver:ci` para los cuatro perfiles completos. Cada uno reconstruye el último volumen en un clúster nuevo. La CI exige medidas y comprobaciones funcionales, sin imponer tiempos del equipo local.
