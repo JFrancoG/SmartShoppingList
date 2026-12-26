@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J y #54-K
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K y #54-L
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K ambos clústeres usan exclusivamente sockets privados y la aplicación restaurada se comprueba en memoria en modo de pruebas.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K y #54-L ambos clústeres usan exclusivamente sockets privados y la aplicación restaurada se comprueba en memoria en modo de pruebas.
 
 ## Repetir el ensayo
 
@@ -17,9 +17,10 @@ python3 recovery/check_archive_tests.py
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
+python3 recovery/ci_rehearsals.py capacity
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 36 pruebas de archivos, custodia, monitorización, retención y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 45 pruebas de archivos, custodia, monitorización, retención, capacidad y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba, el ensayo anterior de Docker y la prueba integral de #54-K. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -136,3 +137,9 @@ Las copias usan AES-256-GCM con nonce aleatorio y nombre y versión autenticados
 El proceso mantiene el volcado en memoria y está dimensionado para datos sintéticos pequeños. Las carpetas del ensayo comparten máquina. Una exportación horaria deja una ventana de pérdida. #54-G cubre una aceptación en esa ventana con un suscriptor de confianza. Quedan pendientes el almacenamiento y la custodia físicamente independientes, la protección contra retrocesos del propio testigo, la supervisión real y la medición de tiempos y pérdida máxima en el proveedor elegido.
 
 La base restaurada sigue en cuarentena. La #54-J cubre un corte sintético con el origen disponible. Sigue pendiente demostrar la conciliación en el alojamiento, incluidos cambios posteriores al último corte y la verificación externa de compras y revocaciones. Seguir el [procedimiento de validación](../../docs/validation/issue-54-backend-recovery.md) antes de cualquier decisión de reapertura.
+
+## Capacidad, rendimiento y recuperación · #54-L
+
+El perfil de CI `--capacity-small` añade 10 hogares y 1.500 artículos antes de la copia de tres migraciones. Para repetir con 100 hogares y 15.000 artículos, ejecutar `./recovery/rehearse.sh --capacity-standard`. Ambos miden hasta el segundo arranque verificado y ejercitan uno y cuatro clientes en un clon. La línea `CAPACITY` resume tiempos, bytes, CPU y latencias. Comprobar también la salida cero y la marca `PASS capacity` del perfil.
+
+La [guía de medición](../../docs/validation/issue-54-capacity-recovery.md) recoge los resultados locales y los límites para estimar la capacidad del alojamiento.

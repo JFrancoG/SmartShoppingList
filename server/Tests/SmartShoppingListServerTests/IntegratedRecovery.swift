@@ -36,6 +36,13 @@ func integratedRecovery() async throws {
         }
         try lab.step("verify")
     }
+    if Environment.get("SL_CAPACITY") != nil {
+        try lab.step("clone")
+        try await lab.withDatabase(.load) {
+            try await CapacityWorkload.run(root: lab.root)
+        }
+        try lab.step("check-original")
+    }
     let marker = lab.root.appendingPathComponent("integrated-\(lab.baseline)")
     try Data().write(to: marker, options: .withoutOverwriting)
 }
@@ -45,6 +52,7 @@ private struct IntegratedLab {
         case source = "SL_SOURCE"
         case interrupted = "SL_INTERRUPTED"
         case target = "SL_TARGET"
+        case load = "SL_LOAD"
     }
 
     let root: URL

@@ -9,6 +9,7 @@ import uuid
 
 from psycopg import sql
 
+import capacity
 from archive import Archives, Blocked, private, publish, require
 from local import Cluster, HERE, checkpoint, state
 from reconcile import capture, evidence, fingerprint, inventory, reconcile, refused, verify
@@ -153,6 +154,14 @@ def run(phase):
     require(re.fullmatch(r"/(?:private/)?tmp/sl54a\.[a-zA-Z0-9]{8}", str(root)), "unexpected lab")
     baseline = int(os.environ["SL_BASELINE"])
     require(baseline in (3, 8), "unknown baseline")
+    profile = os.environ.get("SL_CAPACITY")
+    groups = capacity.PROFILES[profile] if profile else 0
+    require(not groups or baseline == 3, "unexpected capacity baseline")
+
+    def mark(event, **sizes):
+        if groups:
+            capacity.mark(root, event, **sizes)
+
     source = root / "source"
     filename = private(root / "name").read_text() if phase != "snapshot" else None
     if phase in ("snapshot", "install", "preparations", "cut"):
@@ -162,13 +171,22 @@ def run(phase):
         with cluster.connect("sl54a_local_testing") as db:
             isolated(db, source)
             if phase == "snapshot":
-                return snapshot(db, cluster, root, baseline)
+                if groups:
+                    capacity.seed(db, groups)
+                    mark("snapshot", legacy=capacity.database_bytes(db))
+                snapshot(db, cluster, root, baseline)
+                if groups:
+                    backup = root / "backups" / private(root / "name").read_text()
+                    mark("backed_up", encrypted=private(backup).stat().st_size)
+                return
             ledger(db, baseline, 12)
             if phase == "install":
                 return install(db, filename, baseline)
             if phase == "preparations":
                 return preparations(db, root, filename)
+            mark("cut")
             cut(db, root, filename, baseline)
+        mark("stop")
         subprocess.run(["pg_ctl", "-D", source / "db", "-m", "fast", "-w", "stop"], check=True, timeout=60)
         (root / "keys" / "recovery.key").unlink()
         return
@@ -198,24 +216,48 @@ def run(phase):
                 AND table_name = %s AND column_name = %s
         """, (table, column)).fetchone(), "partial migration persisted")
     if phase == "restore":
-        return restore(cluster, target, filename, baseline, False)
+        mark("restore")
+        restore(cluster, target, filename, baseline, False)
+        mark("restored")
+        return
 
     with cluster.connect(target) as db:
         isolated(db, root / "target")
         ledger(db, baseline, 12)
         if phase == "reconcile":
+            mark("migrated")
             replay(cluster, db, root, filename, cutoff, baseline)
+            mark("replayed")
             with db.transaction(force_rollback=True):
                 db.execute("DELETE FROM items")
                 before = inventory(db)
-                refused(lambda: reconcile(db, record), "unexplained differences")
+                refused(lambda: reconcile(db, record, extra_groups=groups), "unexplained differences")
                 require(inventory(db) == before, "partial reconciliation")
-            reconcile(db, record)
-            reconcile(db, record)
+            mark("rollback")
+            reconcile(db, record, extra_groups=groups)
+            mark("reconciled")
+            reconcile(db, record, extra_groups=groups)
+            mark("repeated")
         else:
-            require(phase == "verify", "unknown phase")
+            require(phase == "verify" or (groups and phase in ("clone", "check-original")), "unknown phase")
             require(inventory(db, True) == record["inventory"], "restart drift")
-            verify(db, baseline)
+            verify(db, baseline, extra_groups=groups)
+            if phase == "verify":
+                mark("verified")
+            elif phase == "check-original":
+                start = private(root / "load.lsn").read_text()
+                wal = db.execute("SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(), %s)::bigint",
+                                 (start,)).fetchone()[0]
+                capacity.finish(root, capacity.database_bytes(db), wal)
+    if phase == "clone":
+        name = os.environ["SL_LOAD"]
+        require(name not in (target, failed) and re.fullmatch(r"slrestore_[0-9a-f]{32}_testing", name),
+                "unexpected clone")
+        with cluster.connect("postgres") as admin:
+            admin.execute(sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                sql.Identifier(name), sql.Identifier(target)))
+            lsn = admin.execute("SELECT pg_current_wal_insert_lsn()::text").fetchone()[0]
+            publish(root / "load.lsn", lsn.encode())
 
 
 if __name__ == "__main__":
