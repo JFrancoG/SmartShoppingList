@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --availability) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_AVAILABILITY=1 ;;
   --outcomes) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_OUTCOMES=1 ;;
   --redundancy) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 ;;
   --partition) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 ;;
@@ -95,6 +96,12 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
     if [[ ${SL_REDUNDANCY:-0} == 1 ]]; then
       test -f "$SL_LAB/redundancy"
       test -f "$SL_LAB/redundancy-verified"
+      if [[ ${SL_AVAILABILITY:-0} == 1 ]]; then
+        test -f "$SL_LAB/availability"
+        test -f "$SL_LAB/availability-verified"
+        echo "PASS availability, clients verified after protected writes resume"
+        exit 0
+      fi
       if [[ ${SL_OUTCOMES:-0} == 1 ]]; then
         test -f "$SL_LAB/outcomes"
         test -f "$SL_LAB/outcomes-verified"

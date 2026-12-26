@@ -133,6 +133,7 @@ private struct IntegratedLab {
         _ role: Role,
         legacy: Bool = false,
         clients: Bool = false,
+        availability: Bool = false,
         run: () async throws -> T
     ) async throws -> T {
         let name = try #require(Environment.get(role.rawValue))
@@ -155,7 +156,7 @@ private struct IntegratedLab {
             username: role == .writer ? "cutover_writer" : "vapor_test",
             password: password,
             database: name
-        ))
+        ), maxConnectionsPerEventLoop: availability ? 2 : 1)
         let application = try await Application.make(.testing)
         let pools = Databases(threadPool: .singleton, on: .singletonMultiThreadedEventLoopGroup)
         let result: T
@@ -167,6 +168,9 @@ private struct IntegratedLab {
                 try await configure(application, databases: pools, databaseConfiguration: configuration)
                 if clients {
                     application.middleware.use(ClientContractMiddleware())
+                    if availability {
+                        application.middleware.use(LabAdmission(root: root))
+                    }
                 }
             }
             let db = try pools.database()
@@ -381,6 +385,15 @@ private struct LegacyAccounts {
         }
         try lab.step("verify", rebuilding: true)
         try Data().write(to: lab.root.appendingPathComponent("redundancy"), options: .withoutOverwriting)
+
+        if Environment.get("SL_AVAILABILITY") == "1" {
+            try await lab.withDatabase(.replica, clients: true, availability: true) {
+                try await rehearseAvailability(root: lab.root, owner: owner, group: group)
+                try await checkClients()
+            }
+            try Data().write(to: lab.root.appendingPathComponent("availability"), options: .withoutOverwriting)
+            return
+        }
 
         guard Environment.get("SL_OUTCOMES") == "1" else { return }
         let pending = try await lab.withDatabase(.replica, clients: true) {
