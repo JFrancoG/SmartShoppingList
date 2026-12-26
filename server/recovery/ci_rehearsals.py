@@ -27,11 +27,21 @@ PARTITION_PHASES = (
     "PASS partition, replay through fence and old primary rejected after restart",
 )
 
+REDUNDANCY_PHASES = (
+    *PARTITION_PHASES,
+    "PASS redundancy, verified rebuild from promoted writer and synchronous replay",
+    "PASS redundancy, both receipts on read-only replacement after writer outage",
+)
+
 EVIDENCE = {
+    "outcomes": (
+        *REDUNDANCY_PHASES,
+        "PASS outcomes, committed and rolled-back operations with pending Apple effects after restart",
+        "PASS outcomes, receipts reconciled, revocations confirmed and single subscription owner",
+        "PASS outcomes, repeated reconciliation without duplicate effects or drift",
+    ),
     "redundancy": (
-        *PARTITION_PHASES,
-        "PASS redundancy, verified rebuild from promoted writer and synchronous replay",
-        "PASS redundancy, both receipts on read-only replacement after writer outage",
+        *REDUNDANCY_PHASES,
         "PASS redundancy, synchronized restart and idempotent retries",
     ),
     "partition": (
@@ -88,6 +98,7 @@ def stage(workspace, destination):
 
 def run(server, drill):
     command = {
+        "outcomes": ["bash", "recovery/rehearse.sh", "--outcomes"],
         "redundancy": ["bash", "recovery/rehearse.sh", "--redundancy"],
         "partition": ["bash", "recovery/rehearse.sh", "--partition"],
         "origin-loss": ["bash", "recovery/rehearse.sh", "--origin-loss"],

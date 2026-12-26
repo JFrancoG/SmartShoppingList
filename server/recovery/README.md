@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O y #54-P
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P y #54-Q
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O y #54-P todos los clústeres usan exclusivamente sockets privados y la aplicación restaurada se comprueba en memoria en modo de pruebas.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P y #54-Q todos los clústeres usan exclusivamente sockets privados y la aplicación restaurada se comprueba en memoria en modo de pruebas.
 
 ## Repetir el ensayo
 
@@ -22,9 +22,10 @@ python3 recovery/ci_rehearsals.py cutover
 python3 recovery/ci_rehearsals.py origin-loss
 python3 recovery/ci_rehearsals.py partition
 python3 recovery/ci_rehearsals.py redundancy
+python3 recovery/ci_rehearsals.py outcomes
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 61 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 67 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia, conciliación y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba, el ensayo anterior de Docker, la prueba integral de #54-K y el escritor de #54-M. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -82,6 +83,12 @@ El [procedimiento](../../docs/validation/issue-54-network-partition.md) explica 
 El modo `--redundancy` repite la partición de #54-O y crea un tercer clúster temporal desde el escritor promovido. Mantiene aislado el servidor original. Exige una copia física verificada, sincronía efectiva tras interrumpir la nueva réplica y la conservación de un alta posterior a la promoción cuando cae el escritor. Antes de finalizar, comprueba los dos recibos y la replicación tras reiniciar.
 
 El [procedimiento](../../docs/validation/issue-54-redundancy.md) detalla las comprobaciones y los límites del ensayo. La CI exige las dos primeras marcas de la partición y las tres de redundancia en orden.
+
+## Respuestas perdidas y efectos externos pendientes · #54-Q
+
+El modo `--outcomes` prolonga #54-P con dos altas sin respuesta para el cliente, una revocación pendiente y una recuperación de suscripción con resultado incierto. Reinicia el escritor, conserva la réplica en solo lectura y exige que repetir la conciliación mantenga los mismos artículos, recibos, titular y efectos confirmados. Los proveedores son dobles locales.
+
+El [procedimiento](../../docs/validation/issue-54-uncertain-outcomes.md) distingue qué se puede reintentar y cuándo detenerse. La CI exige las dos marcas iniciales de partición, las dos de reconstrucción y las tres de conciliación en orden.
 
 ## Monitorización, alertas y retención · #54-H
 

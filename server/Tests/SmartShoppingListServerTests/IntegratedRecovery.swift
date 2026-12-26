@@ -112,7 +112,10 @@ private struct IntegratedLab {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if rebuilding {
+        if phase.hasPrefix("outcomes-") {
+            try #require(Environment.get("SL_OUTCOMES") == "1")
+            script = "outcomes.py"
+        } else if rebuilding {
             try #require(partition && Environment.get("SL_REDUNDANCY") == "1")
             script = "redundancy.py"
         } else if partition {
@@ -275,7 +278,8 @@ private struct LegacyAccounts {
         try await sql.raw("CREATE TABLE rehearsal_control AS SELECT id FROM users WHERE id = \(bind: owner.id)").run()
     }
 
-    func changeAfterUpgrade(_ lab: IntegratedLab) async throws {
+    @discardableResult
+    func changeAfterUpgrade(_ lab: IntegratedLab) async throws -> PendingDeletionReceipt {
         let id = group.uuidString.lowercased()
         let proposal = try await AdministrationFixture.propose(owner, recipient: successor, group: id)
         let complete = try await DeletionServiceFixture.make(user: first)
@@ -299,6 +303,7 @@ private struct LegacyAccounts {
         await retry.gateway.setRevocationFailure(true)
         _ = try await retry.service.accept(user: second.id, body: later.body())
         try #require(try await AccountDeletionWorker(service: retry.service).runNext())
+        return PendingDeletionReceipt(operation: later.operation, secret: later.secret)
     }
 
     func recoverReplica(_ lab: IntegratedLab) async throws {
@@ -320,14 +325,14 @@ private struct LegacyAccounts {
             return Data(response.body.readableBytesView)
         }
 
-        let receipt = try await lab.withDatabase(.source) {
-            try await changeAfterUpgrade(lab)
+        let (receipt, deletion) = try await lab.withDatabase(.source) {
+            let deletion = try await changeAfterUpgrade(lab)
             let client = try app
             let receiptURL = lab.root.appendingPathComponent("client-receipt")
             if lab.partition {
                 let data = try await submit(batch, to: client)
                 try data.write(to: receiptURL, options: .withoutOverwriting)
-                return data
+                return (data, deletion)
             }
             // Keep an unrelated change open on its own connection. The API commits on another one.
             return try await database.withConnection { connection in
@@ -341,7 +346,7 @@ private struct LegacyAccounts {
                 try data.write(to: receiptURL, options: .withoutOverwriting)
                 // Lose the database while the application is still running. No final snapshot or export.
                 try lab.step("lose")
-                return data
+                return (data, deletion)
             }
         }
         try lab.step("recover")
@@ -376,6 +381,22 @@ private struct LegacyAccounts {
         }
         try lab.step("verify", rebuilding: true)
         try Data().write(to: lab.root.appendingPathComponent("redundancy"), options: .withoutOverwriting)
+
+        guard Environment.get("SL_OUTCOMES") == "1" else { return }
+        let pending = try await lab.withDatabase(.replica, clients: true) {
+            let scenario = try await UncertainOutcomes.make(owner: owner, competitor: successor.id, group: group)
+            try await scenario.loseReplies(deletion)
+            return scenario
+        }
+        try lab.step("outcomes-pending")
+        for pass in 1...2 {
+            try await lab.withDatabase(.replica, clients: true) {
+                try await checkClients()
+                try await pending.reconcile(deletion, firstPass: pass == 1)
+            }
+            try lab.step(pass == 1 ? "outcomes-settled" : "outcomes-verify")
+        }
+        try Data().write(to: lab.root.appendingPathComponent("outcomes"), options: .withoutOverwriting)
     }
 
     func checkClients() async throws {

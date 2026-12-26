@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --outcomes) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_OUTCOMES=1 ;;
   --redundancy) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 ;;
   --partition) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 ;;
   --origin-loss) export SL_LOSS=0 SL_BASELINE=3 SL_ORIGIN_LOSS=1 ;;
@@ -94,6 +95,12 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
     if [[ ${SL_REDUNDANCY:-0} == 1 ]]; then
       test -f "$SL_LAB/redundancy"
       test -f "$SL_LAB/redundancy-verified"
+      if [[ ${SL_OUTCOMES:-0} == 1 ]]; then
+        test -f "$SL_LAB/outcomes"
+        test -f "$SL_LAB/outcomes-verified"
+        echo "PASS outcomes, repeated reconciliation without duplicate effects or drift"
+        exit 0
+      fi
       echo "PASS redundancy, synchronized restart and idempotent retries"
       exit 0
     fi
