@@ -46,13 +46,13 @@ def credentials():
             "LAB_VAULT": json.dumps({"v1": base64.b64encode(secrets.token_bytes(32)).decode()})}
 
 
-def docker(*args, env=None, data=b"", timeout=90):
+def docker(*args, env=None, data=b"", timeout=90, action=None):
     # No inherited DOCKER_HOST, Compose settings, Apple keys, deployment variables or .env.
     clean = {key: os.environ[key] for key in ("HOME", "PATH")}
     result = subprocess.run(["docker", *args], input=data, capture_output=True,
                             env={**clean, **(env or {})}, timeout=timeout)
     # Keep command output private. It can contain configuration, database rows or a backup.
-    action = args[args.index("-f") + 2] if args[0] == "compose" else args[1]
+    action = action or args[1]
     require(result.returncode == 0, f"Docker {args[0]} {action} failed ({result.returncode})")
     return result.stdout
 
@@ -100,6 +100,8 @@ def check_ledger(rows):
 
 
 class Host:
+    files = (COMPOSE,)
+
     def __init__(self, mode, image, keys):
         self.mode = mode
         self.image = image
@@ -110,8 +112,9 @@ class Host:
         self.database = "shopping_" + mode
 
     def compose(self, *args):
+        files = [arg for path in self.files for arg in ("-f", str(path))]
         return docker("compose", "--env-file", "/dev/null", "-p", self.project,
-                      "-f", str(COMPOSE), *args, env=self.env)
+                      *files, *args, env=self.env, action=args[0])
 
     def plan(self):
         require(all(self.env.get(name) for name in ("LAB_SIGNING_KEY", "LAB_STORE_KEY", "LAB_VAULT",
@@ -190,8 +193,8 @@ class Host:
 
 
 @contextmanager
-def fresh(mode, image, keys):
-    host = Host(mode, image, keys)
+def fresh(mode, image, keys, *, factory=Host):
+    host = factory(mode, image, keys)
     host.plan()
     host.require_empty()
     try:
@@ -354,12 +357,8 @@ def rehearse(image, archive):
             print("PASS provision, new cluster, matching data and idempotent retry with Sandbox intact", flush=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("image", help="local smartshoppinglistserver:<tag> built from this checkout")
-    args = parser.parse_args()
-    os.umask(0o077)
-    image = image_id(args.image)
+@contextmanager
+def temporary_archive():
     with tempfile.TemporaryDirectory(prefix="sl54w-") as directory:
         for variable in ("SL_KEYS", "SL_BACKUPS", "SL_HISTORY"):
             path = Path(directory) / variable
@@ -367,7 +366,17 @@ def main():
             os.environ[variable] = str(path)
         keygen()
         with Archives() as archive:
-            rehearse(image, archive)
+            yield archive
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", help="local smartshoppinglistserver:<tag> built from this checkout")
+    args = parser.parse_args()
+    os.umask(0o077)
+    image = image_id(args.image)
+    with temporary_archive() as archive:
+        rehearse(image, archive)
     print("PASS provision, disposable projects and temporary recovery material removed")
 
 
