@@ -14,6 +14,10 @@ func integratedRecovery() async throws {
     let fixture = try await lab.withDatabase(.source, legacy: true) {
         try await LegacyAccounts.seed(baseline: lab.baseline)
     }
+    if lab.originLoss {
+        try await fixture.loseOrigin(lab)
+        return
+    }
     try lab.step("snapshot")
     try await lab.withDatabase(.source) {
         try lab.step("install")
@@ -81,6 +85,7 @@ func admittedCutoverWriter() async throws {
 private struct IntegratedLab {
     enum Role: String {
         case source = "SL_SOURCE"
+        case replica = "SL_REPLICA"
         case interrupted = "SL_INTERRUPTED"
         case target = "SL_TARGET"
         case load = "SL_LOAD"
@@ -89,6 +94,7 @@ private struct IntegratedLab {
 
     let root: URL
     let baseline: Int
+    let originLoss = Environment.get("SL_ORIGIN_LOSS") == "1"
 
     init() throws {
         let path = try #require(Environment.get("SL_LAB"))
@@ -104,7 +110,8 @@ private struct IntegratedLab {
     func step(_ phase: String) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
-        process.arguments = ["recovery/integrated.py", phase]
+        let script = originLoss ? "origin_loss.py" : "integrated.py"
+        process.arguments = ["recovery/\(script)", phase]
         try process.run()
         process.waitUntilExit()
         try #require(process.terminationStatus == 0)
@@ -117,7 +124,7 @@ private struct IntegratedLab {
         run: () async throws -> T
     ) async throws -> T {
         let name = try #require(Environment.get(role.rawValue))
-        if role == .source {
+        if role == .source || role == .replica {
             try #require(name == "sl54a_local_testing")
         } else {
             try #require(name.wholeMatch(of: /slrestore_[0-9a-f]{32}_testing/) != nil)
@@ -266,7 +273,9 @@ private struct LegacyAccounts {
         let retry = try await DeletionServiceFixture.make(user: second)
         let earlier = try await complete.prepare()
         let later = try await retry.prepare()
-        try lab.step("preparations")
+        if !lab.originLoss {
+            try lab.step("preparations")
+        }
         let accepted = try await ShoppingFixture.request(
             .POST,
             "/v1/groups/\(id)/administration-transfers/\(proposal)/accept",
@@ -281,6 +290,55 @@ private struct LegacyAccounts {
         await retry.gateway.setRevocationFailure(true)
         _ = try await retry.service.accept(user: second.id, body: later.body())
         try #require(try await AccountDeletionWorker(service: retry.service).runNext())
+    }
+
+    func loseOrigin(_ lab: IntegratedLab) async throws {
+        try #require(lab.baseline == 3)
+        try lab.step("replicate")
+        let path = "/v1/groups/\(group.uuidString.lowercased())/item-batches"
+        let batch = ShoppingFixture.batch(names: ["Arroz"], stores: ["Mercado"])
+
+        @Sendable func submit(to client: Application) async throws -> Data {
+            var headers: HTTPHeaders = ["Authorization": "Bearer \(owner.token)", "X-SmartList-Contract": "0.6"]
+            headers.contentType = .json
+            let response = try await client.sendRequest(
+                .POST,
+                path,
+                headers: headers,
+                body: ByteBuffer(bytes: try APIEncoding.data(batch))
+            )
+            try #require(response.status == .created)
+            return Data(response.body.readableBytesView)
+        }
+
+        let receipt = try await lab.withDatabase(.source) {
+            try await changeAfterUpgrade(lab)
+            let client = try app
+            // Keep an unrelated change open on its own connection. The API commits on another one.
+            return try await database.withConnection { connection in
+                let sql = try shoppingSQL(connection)
+                try await sql.raw("BEGIN").run()
+                let pending = try await sql.raw("""
+                    UPDATE origin_probe SET ready = false WHERE ready RETURNING ready
+                    """).all()
+                try #require(pending.count == 1)
+                let data = try await submit(to: client)
+                try data.write(to: lab.root.appendingPathComponent("client-receipt"), options: .withoutOverwriting)
+                // Lose the database while the application is still running. No final snapshot or export.
+                try lab.step("lose")
+                return data
+            }
+        }
+        try lab.step("recover")
+        for _ in 1...2 {
+            try await lab.withDatabase(.replica, clients: true) {
+                try await checkClients()
+                let retry = try await submit(to: app)
+                try #require(retry == receipt)
+            }
+            try lab.step("verify")
+        }
+        try Data().write(to: lab.root.appendingPathComponent("origin-loss"), options: .withoutOverwriting)
     }
 
     func checkClients() async throws {

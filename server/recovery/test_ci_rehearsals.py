@@ -44,6 +44,17 @@ class RehearsalGateTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "missing"):
                     run(self.root, "cutover")
 
+    def test_origin_loss_needs_pre_promotion_and_post_restart_evidence(self):
+        (self.root / "recovery").mkdir()
+        script = self.root / "recovery/rehearse.sh"
+        first = "PASS origin loss, synchronous replay, destroyed primary and verified standby"
+        last = "PASS origin loss, committed changes, idempotent retry and verified restart"
+        for markers in ((first,), (last,), (last, first), (first, last, last)):
+            with self.subTest(markers=markers):
+                script.write_text("".join(f"echo '{marker}'\n" for marker in markers))
+                with self.assertRaises(RuntimeError):
+                    run(self.root, "origin-loss")
+
     def test_four_identical_lines_do_not_prove_four_phases(self):
         (self.root / "rehearse-deletion.py").write_text(
             "for _ in range(4): print('PASS crash during purge, rollback and durable lease')\n"

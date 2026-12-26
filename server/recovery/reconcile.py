@@ -176,7 +176,7 @@ def reconcile_jobs(db, rows):
     """, (rows["deleted_session_receipts"],))
 
 
-def verify(db, baseline=None, *, extra_groups=0):
+def verify(db, baseline=None, *, extra_groups=0, extra_items=0):
     # Independent assertions for this specific fixture, beyond equality with the source.
     require(db.execute("""
         SELECT (SELECT count(*) FROM users) = %s AND (SELECT count(*) FROM group_memberships) = %s
@@ -194,7 +194,7 @@ def verify(db, baseline=None, *, extra_groups=0):
                 WHERE CASE WHEN %s THEN NOT EXISTS (SELECT FROM account_premium_access)
                     ELSE EXISTS (SELECT FROM account_premium_access p WHERE p.user_id = c.id
                         AND p.verification_environment = 'Sandbox' AND p.premium_until > now()) END)
-    """, (2 + extra_groups, 2 + extra_groups, 3 + 150 * extra_groups,
+    """, (2 + extra_groups, 2 + extra_groups, 3 + 150 * extra_groups + extra_items,
           1 + extra_groups, 2 + extra_groups, baseline == 3)).fetchone() == (True,), "invalid access")
     require(db.execute("""
         SELECT count(*) = 2 AND bool_and(user_id IS NULL AND lease_id IS NULL AND lease_until IS NULL
