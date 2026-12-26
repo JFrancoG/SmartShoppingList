@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75, #76, #77, #78, #79 and #80.
+    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75, #76, #77, #78, #79, #80 and #81.
     branches:
       - main
       - codex/issue-54a-backup-recovery
@@ -21,6 +21,7 @@ on:
       - codex/issue-54r-replica-availability
       - codex/issue-54s-traffic-cutover
       - codex/issue-54t-worker-handoff
+      - codex/issue-54u-identity-handoff
   push:
     branches: [main]
   workflow_dispatch:
@@ -261,6 +262,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py identity
+      - name: Verify HTTPS cutover and pre-existing invitations
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py domains
       - name: Rehearse migrations from 3 and 8 to 12 with interrupted boot and restore
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 5

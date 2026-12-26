@@ -11,6 +11,7 @@ case ${1:-} in
       bash "$0" --clean --integrated-"$count"
     done
     exit 0 ;;
+  --domains) export SL_LOSS=0 SL_BASELINE=3 SL_DOMAINS=1 ;;
   --identity) export SL_LOSS=0 SL_IDENTITY=1 ;;
   --workers) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_WORKERS=1 ;;
   --traffic) export SL_LOSS=0 SL_BASELINE=3 SL_PARTITION=1 SL_REDUNDANCY=1 SL_TRAFFIC=1 ;;
@@ -89,6 +90,13 @@ else
   start source 127.0.0.1
 fi
 env -i PATH="$PATH" PGPASSWORD="$SL_PASSWORD" createdb -h "$SL_SOCKET_DIR" -p "$SL_PORT" -U vapor_test "$SL_SOURCE"
+if [[ ${SL_DOMAINS:-0} == 1 ]]; then
+  export SL_SOURCE_PORT=$SL_PORT
+  swift test --skip-build --filter domainContinuity
+  test -f "$SL_LAB/domains"
+  echo "PASS domains, guest membership verified after shutdown"
+  exit 0
+fi
 if [[ ${SL_IDENTITY:-0} == 1 ]]; then
   "$SL_PYTHON" recovery/identity.py
   test -f "$SL_LAB/identity-verified"

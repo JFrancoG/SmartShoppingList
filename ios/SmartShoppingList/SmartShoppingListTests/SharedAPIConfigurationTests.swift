@@ -4,6 +4,29 @@ import Testing
 
 @Suite(.tags(.fast))
 struct SharedAPIConfigurationTests {
+    @Test(arguments: [AppEnvironment.production, .sandbox])
+    func `Installed and candidate clients only accept invitations for their own origin`(
+        environment: AppEnvironment
+    ) throws {
+        let installed = try environment.configuration
+        let alternate = try environment.other.configuration
+        let origin = "https://next.test"
+        let candidate = try SharedAPIConfiguration(baseURL: origin, invitationOrigin: origin)
+        let path = "/invite/abcdef01-0000-4000-8000-000000000001#token=\(String(repeating: "A", count: 43))"
+        // Links already distributed cannot follow a future change in AppEnvironment.
+        let original = switch environment {
+        case .production: "https://smartshoppinglist-production.up.railway.app"
+        case .sandbox: "https://smartshoppinglistsandbox-sandbox.up.railway.app"
+        }
+        let oldLink = try #require(URL(string: original + path))
+        let newLink = try #require(URL(string: origin + path))
+        let pending = try installed.invitation(from: oldLink)
+        #expect(try candidate.invitation(from: newLink) == pending)
+        #expect(throws: SharedAPIError.invalidInvitation) { try candidate.invitation(from: oldLink) }
+        #expect(throws: SharedAPIError.invalidInvitation) { try installed.invitation(from: newLink) }
+        #expect(throws: SharedAPIError.invalidInvitation) { try alternate.invitation(from: oldLink) }
+    }
+
     @Test
     func `A canonical invitation is retained for authentication`() throws {
         let config = try configuration()

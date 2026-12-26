@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-26 | ✅ test(recovery): rehearse HTTPS cutover and invitation continuity
+
 - 2026-12-26 | ✅ test(server): rehearse grant renewal across Vapor processes
 
 - 2026-12-26 | ✅ test(server): rehearse worker handoff during traffic cutover

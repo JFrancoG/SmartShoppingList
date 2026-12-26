@@ -35,6 +35,14 @@ REDUNDANCY_PHASES = (
 )
 
 EVIDENCE = {
+    "domains": (
+        "PASS domains, HTTPS trust, hostname and both associations checked",
+        "PASS domains, source session and three pre-cutover invitations prepared",
+        "PASS domains, certificate rotation, read-only trial, rollback and cutover",
+        "PASS domains, operation replayed once and expired and revoked invitations denied",
+        "PASS domains, original link accepted on destination with idempotent retry",
+        "PASS domains, guest membership verified after shutdown",
+    ),
     "identity": (
         "PASS identity, one validation while leased and rotated grant reused across processes",
         "PASS identity, late rotation revoked only the affected grant after takeover",
@@ -151,6 +159,7 @@ def traffic_report(output):
 
 def run(server, drill):
     command = {
+        "domains": ["bash", "recovery/rehearse.sh", "--domains"],
         "identity": ["bash", "recovery/rehearse.sh", "--identity"],
         "workers": ["bash", "recovery/rehearse.sh", "--workers"],
         "traffic": ["bash", "recovery/rehearse.sh", "--traffic"],
