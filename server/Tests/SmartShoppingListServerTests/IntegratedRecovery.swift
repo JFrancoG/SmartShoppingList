@@ -14,8 +14,8 @@ func integratedRecovery() async throws {
     let fixture = try await lab.withDatabase(.source, legacy: true) {
         try await LegacyAccounts.seed(baseline: lab.baseline)
     }
-    if lab.originLoss {
-        try await fixture.loseOrigin(lab)
+    if lab.originLoss || lab.partition {
+        try await fixture.recoverReplica(lab)
         return
     }
     try lab.step("snapshot")
@@ -94,6 +94,7 @@ private struct IntegratedLab {
 
     let root: URL
     let baseline: Int
+    let partition = Environment.get("SL_PARTITION") == "1"
     let originLoss = Environment.get("SL_ORIGIN_LOSS") == "1"
 
     init() throws {
@@ -110,7 +111,12 @@ private struct IntegratedLab {
     func step(_ phase: String) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
-        let script = originLoss ? "origin_loss.py" : "integrated.py"
+        let script: String
+        if partition {
+            script = "network_partition.py"
+        } else {
+            script = originLoss ? "origin_loss.py" : "integrated.py"
+        }
         process.arguments = ["recovery/\(script)", phase]
         try process.run()
         process.waitUntilExit()
@@ -273,7 +279,7 @@ private struct LegacyAccounts {
         let retry = try await DeletionServiceFixture.make(user: second)
         let earlier = try await complete.prepare()
         let later = try await retry.prepare()
-        if !lab.originLoss {
+        if !lab.originLoss && !lab.partition {
             try lab.step("preparations")
         }
         let accepted = try await ShoppingFixture.request(
@@ -292,7 +298,7 @@ private struct LegacyAccounts {
         try #require(try await AccountDeletionWorker(service: retry.service).runNext())
     }
 
-    func loseOrigin(_ lab: IntegratedLab) async throws {
+    func recoverReplica(_ lab: IntegratedLab) async throws {
         try #require(lab.baseline == 3)
         try lab.step("replicate")
         let path = "/v1/groups/\(group.uuidString.lowercased())/item-batches"
@@ -314,6 +320,12 @@ private struct LegacyAccounts {
         let receipt = try await lab.withDatabase(.source) {
             try await changeAfterUpgrade(lab)
             let client = try app
+            let receiptURL = lab.root.appendingPathComponent("client-receipt")
+            if lab.partition {
+                let data = try await submit(to: client)
+                try data.write(to: receiptURL, options: .withoutOverwriting)
+                return data
+            }
             // Keep an unrelated change open on its own connection. The API commits on another one.
             return try await database.withConnection { connection in
                 let sql = try shoppingSQL(connection)
@@ -323,7 +335,7 @@ private struct LegacyAccounts {
                     """).all()
                 try #require(pending.count == 1)
                 let data = try await submit(to: client)
-                try data.write(to: lab.root.appendingPathComponent("client-receipt"), options: .withoutOverwriting)
+                try data.write(to: receiptURL, options: .withoutOverwriting)
                 // Lose the database while the application is still running. No final snapshot or export.
                 try lab.step("lose")
                 return data
@@ -338,7 +350,8 @@ private struct LegacyAccounts {
             }
             try lab.step("verify")
         }
-        try Data().write(to: lab.root.appendingPathComponent("origin-loss"), options: .withoutOverwriting)
+        let marker = lab.root.appendingPathComponent(lab.partition ? "partition" : "origin-loss")
+        try Data().write(to: marker, options: .withoutOverwriting)
     }
 
     func checkClients() async throws {
