@@ -87,16 +87,20 @@ class RehearsalGateTests(unittest.TestCase):
     def test_domains_requires_trust_rollback_replay_and_membership(self):
         self.check_phases("domains", 6, "identity")
 
+    def test_provision_requires_all_seven_phases_including_cleanup(self):
+        self.check_phases("provision", 7, "domains")
+
     def check_phases(self, drill, count, shorter):
         (self.root / "recovery").mkdir()
-        script = self.root / "recovery/rehearse.sh"
+        script = self.root / "recovery" / ("provision.py" if drill == "provision" else "rehearse.sh")
+        line = "print('{}')\n" if drill == "provision" else "echo '{}'\n"
         complete = EVIDENCE[drill]
         self.assertEqual(len(complete), count)
         invalid = [complete[:i] + complete[i + 1:] for i in range(len(complete))]
         invalid.extend((EVIDENCE[shorter], complete[::-1], complete + complete[-1:]))
         for markers in invalid:
             with self.subTest(markers=markers):
-                script.write_text("".join(f"echo '{marker}'\n" for marker in markers))
+                script.write_text("".join(line.format(marker) for marker in markers))
                 with self.assertRaisesRegex(RuntimeError, "missing"):
                     run(self.root, drill)
 

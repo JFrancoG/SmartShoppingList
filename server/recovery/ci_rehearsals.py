@@ -35,6 +35,15 @@ REDUNDANCY_PHASES = (
 )
 
 EVIDENCE = {
+    "provision": (
+        "PASS provision, missing key and mixed environments rejected before startup",
+        "PASS provision, isolated release profiles and authenticated shopping",
+        "PASS provision, database outage and migration drift block readiness",
+        "PASS provision, automatic restart and recreation with persistent volume",
+        "PASS provision, encrypted backup verified and source removed",
+        "PASS provision, new cluster, matching data and idempotent retry with Sandbox intact",
+        "PASS provision, disposable projects and temporary recovery material removed",
+    ),
     "domains": (
         "PASS domains, HTTPS trust, hostname and both associations checked",
         "PASS domains, source session and three pre-cutover invitations prepared",
@@ -157,8 +166,9 @@ def traffic_report(output):
     return timing_report(output, "traffic", ("read_ms", "receipt_ms"))
 
 
-def run(server, drill):
+def run(server, drill, image=None):
     command = {
+        "provision": [sys.executable, "recovery/provision.py", image or "smartshoppinglistserver:ci"],
         "domains": ["bash", "recovery/rehearse.sh", "--domains"],
         "identity": ["bash", "recovery/rehearse.sh", "--identity"],
         "workers": ["bash", "recovery/rehearse.sh", "--workers"],
@@ -201,10 +211,12 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("stage").add_argument("destination", type=Path)
     for name in EVIDENCE:
-        commands.add_parser(name)
+        command = commands.add_parser(name)
+        if name == "provision":
+            command.add_argument("--image", help="local Release tag (default: smartshoppinglistserver:ci)")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     if args.command == "stage":
         stage(root.parent, args.destination)
     else:
-        run(root, args.command)
+        run(root, args.command, getattr(args, "image", None))
