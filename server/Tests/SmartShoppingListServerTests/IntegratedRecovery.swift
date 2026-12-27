@@ -193,7 +193,11 @@ struct IntegratedLab {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if phase.hasPrefix("retention-") {
+        if phase.hasPrefix("retained-") {
+            let lost = try #require(Environment.get("SL_RETAINED_LOSS"))
+            try #require(["witness", "receipts"].contains(lost))
+            script = "retained_recovery.py"
+        } else if phase.hasPrefix("retention-") {
             try #require(Environment.get("SL_EVIDENCE_RETENTION") == "1")
             script = "evidence_retention.py"
         } else if phase.hasPrefix("dual-") {

@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): rebuild subscribers after evidence expiry
+
 - 2026-12-27 | ✅ test(recovery): retire expired deletion evidence safely
 
 - 2026-12-27 | ✅ test(recovery): lose writer and one subscriber together

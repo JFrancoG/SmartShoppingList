@@ -32,17 +32,22 @@ SEEDING = """
 """
 
 
-def setup(root):
-    start(root)
-    # Provision a separate recovery login while both subscribers are available.
-    # It can seed the replacement but never matches the admission view.
+def provision_builder(root, db):
+    # This reader may seed the replacement but never matches the admission view.
     password = secrets.token_hex(24)
     publish(root / "control/builder.pass", f"*:*:*:receipt_builder:{password}\n".encode())
+    db.execute(sql.SQL("CREATE ROLE receipt_builder LOGIN REPLICATION PASSWORD {}").format(sql.Literal(password)))
+    db.execute("""
+        GRANT USAGE ON SCHEMA local_history TO receipt_builder;
+        GRANT SELECT ON local_history.receipts TO receipt_builder
+    """)
+
+
+def setup(root):
+    start(root)
     with writer(root) as db:
-        db.execute(sql.SQL("CREATE ROLE receipt_builder LOGIN REPLICATION PASSWORD {}").format(sql.Literal(password)))
+        provision_builder(root, db)
         db.execute("""
-            GRANT USAGE ON SCHEMA local_history TO receipt_builder;
-            GRANT SELECT ON local_history.receipts TO receipt_builder;
             CREATE TRIGGER guard_receipt_lease BEFORE UPDATE OF lease_id ON account_deletion_jobs
             FOR EACH ROW WHEN (OLD.state = 'accepted' AND NEW.lease_id IS DISTINCT FROM OLD.lease_id
                                AND NEW.lease_id IS NOT NULL)
@@ -98,14 +103,14 @@ def validate(root, db, sub, store):
     require(compare(root, sub, store)[0] == 2, "wrong receipt count")
 
 
-def change_reader(root, db, store):
+def change_reader(root, db, store, *, ready=READY):
     password = secrets.token_hex(24)
     destination = root / "receipts/reader.pass"
     publish(destination, f"*:*:*:receipt_reader:{password}\n".encode())
     db.execute(sql.SQL("ALTER ROLE receipt_reader PASSWORD {}").format(sql.Literal(password)))
     info = reader_info(root, "receipt_reader", destination)
     store.execute(sql.SQL("ALTER SUBSCRIPTION loss_receipts CONNECTION {}").format(sql.Literal(info)))
-    witness.wait_until(db, READY)
+    witness.wait_until(db, ready)
     db.execute("ALTER ROLE receipt_builder NOLOGIN NOREPLICATION PASSWORD NULL")
     private(root / "control/builder.pass").unlink()
 
@@ -153,7 +158,8 @@ def rebuild(root):
 def probe(db, subscriber, open_writer, *, name):
     # Exercise remote_apply without changing the recorded event or creating a job.
     table, query = {
-        "loss_receipts": ("receipts", "UPDATE local_history.receipts SET fingerprint = fingerprint WHERE position = 1"),
+        "loss_receipts": ("receipts", "UPDATE local_history.receipts SET fingerprint = fingerprint "
+                                     "WHERE position = (SELECT min(position) FROM local_history.receipts)"),
         "loss_witness": ("cursor_state", "UPDATE local_history.cursor_state SET last_id = last_id"),
     }[name]
     before = progress(subscriber, name)

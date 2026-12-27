@@ -17,10 +17,10 @@ if __name__ == "__main__":
     suite = unittest.defaultTestLoader.discover(root)
     counts = Counter(modules(suite))
     for module, minimum in (
-        ("test_archive", 10),
+        ("test_archive", 11),
         ("test_vault", 6),
         ("test_monitor", 13),
-        ("test_ci_rehearsals", 34),
+        ("test_ci_rehearsals", 35),
         ("test_capacity", 9),
         ("test_origin_loss", 3),
         ("test_network_partition", 4),
@@ -47,6 +47,7 @@ if __name__ == "__main__":
         ("test_pending_handoff", 8),
         ("test_dual_loss", 9),
         ("test_evidence_retention", 12),
+        ("test_retained_recovery", 9),
     ):
         if counts[module] < minimum:
             raise SystemExit(f"Expected at least {minimum} tests in {module}")
