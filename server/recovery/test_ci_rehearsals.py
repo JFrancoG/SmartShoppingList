@@ -90,14 +90,21 @@ class RehearsalGateTests(unittest.TestCase):
     def test_evidence_retention_requires_expiry_interruption_and_replay(self):
         self.check_phases("evidence-retention", 9, "joint-handoff")
 
+    def test_retained_recovery_requires_both_replacements_once_in_order(self):
+        self.check_phases("retained-recovery", 26, "evidence-retention")
+        self.check_variants("retained-recovery", 13)
+
     def test_dual_loss_requires_both_replacements_once_in_order(self):
         self.check_phases("dual-loss", 16, "joint-handoff")
+        self.check_variants("dual-loss", 8)
+
+    def check_variants(self, drill, size):
         script = self.root / "recovery/rehearse.sh"
-        first, second = EVIDENCE["dual-loss"][:8], EVIDENCE["dual-loss"][8:]
+        first, second = EVIDENCE[drill][:size], EVIDENCE[drill][size:]
         for markers in (first, second, first + first, second + second, second + first):
             script.write_text("".join(f"echo '{marker}'\n" for marker in markers))
             with self.assertRaisesRegex(RuntimeError, "missing"):
-                run(self.root, "dual-loss")
+                run(self.root, drill)
 
     def test_pending_handoff_requires_gap_quarantine_reconciliation_and_restore(self):
         self.check_phases("pending-handoff", 9, "joint-handoff")

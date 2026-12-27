@@ -61,8 +61,8 @@ def dual_phases(lost):
     )
 
 
-EVIDENCE = {
-    "evidence-retention": (
+def retention_phases(lost=None):
+    before = (
         "PASS joint, physical replica and two failover slots ready",
         "PASS retention, pending job protected even at expiry",
         "PASS retention, terminal cleanup kept only the purged position",
@@ -70,9 +70,24 @@ EVIDENCE = {
         "PASS retention, early expiry and divergent evidence refused",
         "PASS retention, expired prefix removed synchronously with cleanup still fenced",
         "PASS retention, restart cleaned both vaults and rejected obsolete restore",
-        "PASS retention, worker resumed and next acceptance kept its original sequence",
-        "PASS retention, retained backup replayed only the remaining deletions",
-    ),
+    )
+    resumed = "PASS retention, worker resumed and next acceptance kept its original sequence"
+    if lost is None:
+        return (*before, resumed, "PASS retention, retained backup replayed only the remaining deletions")
+    return (
+        *before,
+        f"PASS retained {lost}, subscriber destroyed after expiry with pending work fenced",
+        f"PASS retained {lost}, original slot copied only the retained suffix in quarantine",
+        f"PASS retained {lost}, expired positions and divergent evidence refused",
+        f"PASS retained {lost}, both senders proved synchronous apply before readmission",
+        resumed,
+        f"PASS retained {lost}, rebuilt history replayed only positions two and three",
+    )
+
+
+EVIDENCE = {
+    "retained-recovery": retention_phases("witness") + retention_phases("receipts"),
+    "evidence-retention": retention_phases(),
     "dual-loss": dual_phases("witness") + dual_phases("receipts"),
     "pending-handoff": (
         "PASS joint, physical replica and two failover slots ready",
@@ -431,6 +446,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "retained-recovery": ["bash", "recovery/rehearse.sh", "--retained-recovery"],
         "evidence-retention": ["bash", "recovery/rehearse.sh", "--evidence-retention"],
         "dual-loss": ["bash", "recovery/rehearse.sh", "--dual-loss"],
         "pending-handoff": ["bash", "recovery/rehearse.sh", "--pending-handoff"],

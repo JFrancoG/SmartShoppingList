@@ -75,6 +75,14 @@ func deletionEvidenceRetention() async throws {
         try await blockedWorker(worker, second.client)
         try await blockedBeforeExchange(third.client, third.request)
         try lab.step("retention-resume")
+        if Environment.get("SL_RETAINED_LOSS") != nil {
+            for phase in ["retained-outage", "retained-rebuild"] {
+                try lab.step(phase)
+                try await blockedWorker(worker, second.client)
+                try await blockedBeforeExchange(third.client, third.request)
+            }
+            try lab.step("retained-admit")
+        }
         try await second.finish()
         try await acceptedOnce(third.client, third.request)
         try lab.step("retention-final")

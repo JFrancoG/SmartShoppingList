@@ -28,6 +28,17 @@ class RecoveryTests(unittest.TestCase):
                             rows=[[2, str(uuid.uuid4())], [3, str(self.account)]])
         self.store.write(self.store.journal, self.history)
 
+    def test_rebuild_blocks_restore_even_with_a_retention_override(self):
+        marker = self.store.history / ".rebuilding"
+        marker.touch(mode=0o600)
+        self.store.lock.close()
+        for resume in (False, True):
+            with self.assertRaisesRegex(Blocked, "subscriber recovery pending"):
+                Archives(resume_retention=resume)
+        marker.unlink()
+        with Archives() as verified:
+            self.assertEqual(verified.read(verified.journal), (self.history, b""))
+
     def test_interrupted_retirement_blocks_regular_archive_access(self):
         marker = self.store.history / ".retiring"
         marker.touch(mode=0o600)

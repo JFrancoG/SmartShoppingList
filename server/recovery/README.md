@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL y #54-AM
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM y #54-AN
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL y #54-AM todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM y #54-AN todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -29,6 +29,7 @@ python3 recovery/ci_rehearsals.py joint-handoff
 python3 recovery/ci_rehearsals.py pending-handoff
 python3 recovery/ci_rehearsals.py dual-loss
 python3 recovery/ci_rehearsals.py evidence-retention
+python3 recovery/ci_rehearsals.py retained-recovery
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -127,6 +128,10 @@ Ejecutar `python3 recovery/ci_rehearsals.py dual-loss` con las herramientas de P
 ## Retención de testigos, comprobantes y evidencias · #54-AM
 
 Ejecutar `python3 recovery/ci_rehearsals.py evidence-retention`. El [ensayo](../../docs/validation/issue-54-evidence-retention.md) usa el trabajador de bajas, dos registros independientes, una réplica física y dos depósitos cifrados. A los 14 días simulados desde la aceptación, solo se puede retirar el tramo inicial ya purgado y cubierto por todas las copias que se conservarán. El ensayo interrumpe la limpieza después de la transacción, comprueba los bloqueos, depura los historiales cifrados y restaura las bajas restantes sin reiniciar la numeración. La caducidad de los comprobantes de seguimiento y la de las huellas de sesión siguen sus propios plazos.
+
+## Reconstrucción de registros tras la caducidad · #54-AN
+
+Ejecutar `python3 recovery/ci_rehearsals.py retained-recovery`. El [ensayo](../../docs/validation/issue-54-retained-recovery.md) repite #54-AM en dos laboratorios independientes. Tras retirar la posición 1 destruye el testigo en uno y el registro de comprobantes en el otro. Conserva el escritor y la réplica mientras reconstruye el registro perdido mediante su ranura original. La restauración, la aceptación de bajas y la asignación del trabajo pendiente quedan bloqueadas hasta verificar identidades, posiciones, fechas y aplicación síncrona. La restauración final desde el segundo depósito solo reaplica las posiciones 2 y 3.
 
 ## Conciliación en cuarentena · #54-J
 

@@ -78,6 +78,8 @@ class Archives:
         self.lock = (self.history / ".lock").open("a")
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            rebuilding = self.history / ".rebuilding"
+            require(not (rebuilding.exists() or rebuilding.is_symlink()), "subscriber recovery pending")
             marker = self.history / ".retiring"
             require(resume_retention or not (marker.exists() or marker.is_symlink()), "retention interrupted")
         except (OSError, Blocked):

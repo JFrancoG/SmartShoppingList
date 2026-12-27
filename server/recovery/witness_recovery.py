@@ -40,26 +40,33 @@ def check_candidate(previous, candidate, old_subscription, new_subscription, *, 
         require(old_subscription == new_subscription, "replaced subscription")
 
 
-def proof(origin, rows, expected):
+def proof(origin, rows, expected, *, floor=0):
     # Include the original event times. Resynchronization must not renew retention.
-    history = check_rows(origin, expected, 0, [(n, user) for n, user, _ in rows], expected)
+    history = check_rows(origin, expected, floor, [(n, user) for n, user, _ in rows], expected,
+                         expected_floor=floor)
     require(all(time.tzinfo is not None for _, _, time in rows), "ambiguous event time")
     times = [time.astimezone(timezone.utc).isoformat() for _, _, time in rows]
     return fingerprint([history.hex(), times])
 
 
-def evidence(db, expected, *, corrupt=False):
+def evidence(db, expected, *, expected_floor=0, corrupt=False):
     with db.transaction(force_rollback=corrupt):
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         if corrupt:
-            db.execute("UPDATE local_history.acceptances SET account = gen_random_uuid() WHERE position = 1")
-        header, = db.execute("SELECT source, last_id, floor_id FROM local_history.cursor_state").fetchall()
-        origin, last, floor = header
-        require(last == expected and floor == 0, "unexpected cursor")
-        rows = db.execute("""
-            SELECT position, account, recorded_at FROM local_history.acceptances ORDER BY position
-        """).fetchall()
-        return proof(origin, rows, expected)
+            require(db.execute("UPDATE local_history.acceptances SET account = gen_random_uuid() WHERE position = %s",
+                               (expected_floor + 1,)).rowcount == 1, "missing event fault")
+        return read_evidence(db, expected, expected_floor=expected_floor)
+
+
+def read_evidence(db, expected, *, expected_floor):
+    """Read inside the caller's repeatable-read transaction, including fault injections."""
+    header, = db.execute("SELECT source, last_id, floor_id FROM local_history.cursor_state").fetchall()
+    origin, last, floor = header
+    require(last == expected and floor == expected_floor, "unexpected cursor")
+    rows = db.execute("""
+        SELECT position, account, recorded_at FROM local_history.acceptances ORDER BY position
+    """).fetchall()
+    return proof(origin, rows, expected, floor=floor)
 
 
 def require_confirmation(observed, expected):

@@ -25,6 +25,13 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --retained-recovery)
+    for lost in witness receipts; do
+      bash "$0" --clean --retained-"$lost"
+    done
+    exit 0 ;;
+  --retained-witness|--retained-receipts)
+    export SL_LOSS=1 SL_EVIDENCE_RETENTION=1 SL_BASELINE=3 SL_RETAINED_LOSS=${1#--retained-} ;;
   --evidence-retention) export SL_LOSS=1 SL_EVIDENCE_RETENTION=1 SL_BASELINE=3 ;;
   --dual-loss)
     for lost in witness receipts; do
@@ -213,7 +220,11 @@ if [[ ${SL_EVIDENCE_RETENTION:-0} == 1 ]]; then
   start target "''"
   "$SL_PYTHON" recovery/evidence_retention.py restore
   test -f "$SL_LAB/witness-restored"
-  echo "PASS retention, retained backup replayed only the remaining deletions"
+  if [[ -n ${SL_RETAINED_LOSS:-} ]]; then
+    echo "PASS retained $SL_RETAINED_LOSS, rebuilt history replayed only positions two and three"
+  else
+    echo "PASS retention, retained backup replayed only the remaining deletions"
+  fi
   exit 0
 fi
 if [[ -n ${SL_DUAL_LOSS:-} ]]; then
