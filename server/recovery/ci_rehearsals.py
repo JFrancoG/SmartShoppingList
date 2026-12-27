@@ -43,6 +43,13 @@ PITR_PHASES = (
 )
 
 EVIDENCE = {
+    "wal-writes": (
+        "PASS writes, initial denial and stale transaction rejected across admission windows",
+        "PASS writes, missing WAL rolled back concurrent work and closed all public tables",
+        "PASS writes, unchanged inventory and pending effect held until fresh dual proof",
+        "PASS writes, three distinct deletions witnessed and no pending tokens",
+        "PASS writes, worker and application shut down after recovery",
+    ),
     "wal-promotion": (
         "PASS promotion, verified synchronous receipt and destroyed original writer",
         "PASS promotion, both vaults verified across the timeline switch",
@@ -298,6 +305,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "wal-writes": ["bash", "recovery/rehearse.sh", "--wal-writes"],
         "wal-promotion": ["bash", "recovery/rehearse.sh", "--wal-promotion"],
         "wal-rotation": ["bash", "recovery/rehearse.sh", "--wal-rotation"],
         "wal-coverage": ["bash", "recovery/rehearse.sh", "--wal-coverage"],

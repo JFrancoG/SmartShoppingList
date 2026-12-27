@@ -13,8 +13,8 @@ struct WorkerInstance {
 }
 
 /// One revocation request stays in flight across the switch. Its replacement loses the reply.
-private actor DelayedRevocations: AppleGateway {
-    private var calls: [String] = []
+actor DelayedRevocations: AppleGateway {
+    private(set) var calls: [String] = []
     private var released = false
     private var lateSuccess = false
     private var dropNextReply = false

@@ -157,7 +157,7 @@ func admittedCutoverWriter() async throws {
     try Data().write(to: lab.root.appendingPathComponent("writer-finished"), options: .withoutOverwriting)
 }
 
-private struct IntegratedLab {
+struct IntegratedLab {
     enum Role: String {
         case source = "SL_SOURCE"
         case replica = "SL_REPLICA"
@@ -187,7 +187,10 @@ private struct IntegratedLab {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if phase == "promote-wal" {
+        if phase.hasPrefix("writes-") {
+            try #require(Environment.get("SL_WAL_WRITES") == "1")
+            script = "rehearse_writes.py"
+        } else if phase == "promote-wal" {
             try #require(Environment.get("SL_WAL_PROMOTION") == "1")
             script = "rehearse_promotion.py"
         } else if phase.hasPrefix("outcomes-") {
