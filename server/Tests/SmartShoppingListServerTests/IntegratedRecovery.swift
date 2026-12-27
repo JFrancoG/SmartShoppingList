@@ -193,7 +193,10 @@ struct IntegratedLab {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if phase.hasPrefix("receipts-") {
+        if phase.hasPrefix("interruption-") {
+            try #require(Environment.get("SL_INTERRUPTED_DELETION") == "1")
+            script = "interrupted_deletion.py"
+        } else if phase.hasPrefix("receipts-") {
             try #require(Environment.get("SL_RECEIPT_CONTINUITY") == "1")
             script = "receipt_continuity.py"
         } else if phase.hasPrefix("recover-witness-") {
@@ -256,6 +259,8 @@ struct IntegratedLab {
         )
         if let worker {
             postgres.coreConfiguration.options.additionalStartupParameters = [("application_name", worker.name)]
+        } else if Environment.get("SL_INTERRUPTED_DELETION") == "1" {
+            postgres.coreConfiguration.options.additionalStartupParameters = [("application_name", "deletion_lab")]
         }
         let configuration = DatabaseConfigurationFactory.postgres(
             configuration: postgres,

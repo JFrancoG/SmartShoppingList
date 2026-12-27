@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --interrupted-deletion) export SL_LOSS=1 SL_INTERRUPTED_DELETION=1 SL_BASELINE=3 ;;
   --receipt-continuity) export SL_LOSS=1 SL_RECEIPT_CONTINUITY=1 SL_BASELINE=3 ;;
   --witness-recovery) export SL_LOSS=1 SL_WITNESS_RECOVERY=1 SL_BASELINE=3 ;;
   --witness-handoff) export SL_LOSS=1 SL_WITNESS_HANDOFF=1 SL_BASELINE=3 ;;
@@ -76,7 +77,7 @@ if [[ $SL_LOSS == 1 ]]; then
   if [[ ${SL_WAL_COVERAGE:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ]]; then
     mkdir "$SL_LAB"/{supervisor,primary,secondary}
   fi
-  if [[ ${SL_RECEIPT_CONTINUITY:-0} == 1 ]]; then
+  if [[ ${SL_RECEIPT_CONTINUITY:-0} == 1 || ${SL_INTERRUPTED_DELETION:-0} == 1 ]]; then
     mkdir "$SL_LAB/receipts"
     start receipts "''"
     export SL_RECEIPT_PORT=$SL_PORT
@@ -96,7 +97,8 @@ if [[ $SL_LOSS == 1 ]]; then
     done
   fi
   if [[ ${SL_WAL_PROMOTION:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 || ${SL_WITNESS_HANDOFF:-0} == 1 ||
-        ${SL_WITNESS_RECOVERY:-0} == 1 || ${SL_RECEIPT_CONTINUITY:-0} == 1 ]]; then
+        ${SL_WITNESS_RECOVERY:-0} == 1 || ${SL_RECEIPT_CONTINUITY:-0} == 1 ||
+        ${SL_INTERRUPTED_DELETION:-0} == 1 ]]; then
     for file in .env .env.testing .env.development; do
       [[ ! -e "$file" ]] || exit 1
     done
@@ -185,6 +187,16 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   exit 0
 fi
 "$SL_PYTHON" recovery/local.py keygen
+if [[ ${SL_INTERRUPTED_DELETION:-0} == 1 ]]; then
+  export SL_SOURCE_PORT=$SL_PORT
+  swift test --skip-build --filter interruptedDeletion
+  test -s "$SL_LAB/control/quarantined"
+  test ! -e "$SL_LAB/source"
+  "$SL_PYTHON" recovery/interrupted_deletion.py interruption-quarantine
+  test ! -e "$SL_LAB/witness-restored"
+  echo "PASS interruption, incomplete recovery kept in quarantine"
+  exit 0
+fi
 if [[ ${SL_RECEIPT_CONTINUITY:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT
   swift test --skip-build --filter deletionReceiptContinuity

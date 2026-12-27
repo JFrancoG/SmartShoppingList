@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): interrupt deletion confirmation safely
+
 - 2026-12-27 | ✅ test(recovery): confirm deletion receipts before replying
 
 - 2026-12-27 | ✅ test(recovery): recover the deletion witness after restart or loss

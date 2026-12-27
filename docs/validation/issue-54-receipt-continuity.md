@@ -4,7 +4,7 @@
 
 ## Qué cambia respecto a la recuperación del testigo
 
-En [#54-AF](issue-54-witness-recovery.md) el laboratorio guardaba una huella externa después de que el servicio devolviera la aceptación y antes de provocar la caída. En este ensayo la transacción que acepta la baja también genera su comprobante. Se exige que dos suscriptores síncronos hayan aplicado los cambios antes de devolver el resultado al cliente. Es una propuesta para el laboratorio, pendiente de valorar en el alojamiento real.
+En [#54-AF](issue-54-witness-recovery.md) el laboratorio guardaba una huella externa después de que el servicio devolviera la aceptación y antes de provocar la caída. En este ensayo la transacción que acepta la baja también genera su comprobante. Se exige que dos suscriptores síncronos hayan aplicado los cambios antes de devolver el resultado al cliente. Es una propuesta para el laboratorio, pendiente de valorar en el alojamiento real. La [#54-AH](issue-54-interrupted-deletion.md) demuestra que, si se cancela la espera de replicación, puede llegar una aceptación local antes del comprobante externo. Este ensayo mantiene la espera hasta que el suscriptor vuelve a aplicar cambios.
 
 | Proceso | Datos que conserva | Para qué sirve |
 | --- | --- | --- |

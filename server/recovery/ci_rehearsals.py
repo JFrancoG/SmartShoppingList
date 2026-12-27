@@ -48,6 +48,15 @@ PROMOTED = (
 )
 
 EVIDENCE = {
+    "interrupted-deletion": (
+        "PASS receipts, two synchronous stores and missing receipt rollback verified",
+        "PASS interruption, cancel local signals withheld and worker blocked",
+        "PASS interruption, cancel reconciled against both subscribers",
+        "PASS interruption, disconnect local signals withheld and worker blocked",
+        "PASS interruption, disconnect reconciled against both subscribers",
+        "PASS interruption, writer lost during pending apply and recovery refused",
+        "PASS interruption, incomplete recovery kept in quarantine",
+    ),
     "receipt-continuity": (
         "PASS receipts, two synchronous stores and missing receipt rollback verified",
         "PASS receipts, witness ahead and reply held before receipt apply",
@@ -366,6 +375,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "interrupted-deletion": ["bash", "recovery/rehearse.sh", "--interrupted-deletion"],
         "receipt-continuity": ["bash", "recovery/rehearse.sh", "--receipt-continuity"],
         "witness-recovery": ["bash", "recovery/rehearse.sh", "--witness-recovery"],
         "witness-handoff": ["bash", "recovery/rehearse.sh", "--witness-handoff"],

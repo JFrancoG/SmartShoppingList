@@ -1,0 +1,143 @@
+@testable import SmartShoppingListServer
+import Foundation
+import FluentPostgresDriver
+import Testing
+import Vapor
+
+@Test("Interrupt a deletion during synchronous commit", .enabled(if: Environment.get("SL_INTERRUPTED_DELETION") == "1"))
+func interruptedDeletion() async throws {
+    let lab = try IntegratedLab()
+    try await lab.withDatabase(.source, legacy: true) {}
+    try await lab.withDatabase(.source) {
+        let cancelled = try await PendingDeletion.make()
+        let disconnected = try await PendingDeletion.make()
+        let lost = try await PendingDeletion.make()
+        try lab.step("interruption-start")
+        try await cancelled.interrupt(lab, mode: .cancel)
+        try await disconnected.interrupt(lab, mode: .disconnect)
+        try await lost.interrupt(lab, mode: .loss)
+    }
+}
+
+private struct PendingDeletion {
+    let client: DeletionServiceFixture
+    let request: DeletionServiceFixture.Preparation
+    let otherToken: String
+
+    static func make() async throws -> Self {
+        let client = try await DeletionServiceFixture.make()
+        _ = try await ShoppingFixture.group(client.user)
+        let token = IdentitySecrets.generate()
+        let sql = try shoppingSQL(database)
+        try await sql.raw("""
+            INSERT INTO app_sessions(id,user_id,apple_grant_id,token_hash,created_at,expires_at)
+            SELECT \(bind: UUID()), user_id, apple_grant_id, \(bind: IdentitySecrets.hash(token)),
+                   created_at, expires_at
+            FROM app_sessions WHERE user_id = \(bind: client.user.id)
+            """).run()
+        try #require(try await !client.service.deletionAcceptedForSession(token))
+        return try await Self(client: client, request: client.prepare(), otherToken: token)
+    }
+
+    enum Fault: String {
+        case cancel, disconnect, loss
+    }
+
+    func interrupt(_ lab: IntegratedLab, mode: Fault) async throws {
+        let blocker = try lab.launch("interruption-" + mode.rawValue)
+        defer {
+            if blocker.isRunning {
+                blocker.terminate()
+            }
+        }
+        let control = lab.root.appendingPathComponent("control")
+        let deadline = ContinuousClock.now + .seconds(30)
+        while !FileManager.default.fileExists(atPath: control.appendingPathComponent(mode.rawValue).path) {
+            try #require(blocker.isRunning && ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        do {
+            let response = try await client.service.accept(user: client.user.id, body: request.body())
+            try #require(mode == .cancel)
+            try #require(try await visibleStatus(response, expected: "accepted") == nil)
+        } catch is PSQLError {
+            try #require(mode != .cancel)
+        }
+        try #require(await client.gateway.numberOfExchanges() == 1)
+        if mode != .loss {
+            let lookup = control.appendingPathComponent(mode.rawValue + "-lookup")
+            try Data().write(to: lookup, options: .withoutOverwriting)
+            try await checkPending()
+            let checked = control.appendingPathComponent(mode.rawValue + "-checked")
+            try Data().write(to: checked, options: .withoutOverwriting)
+        }
+        blocker.waitUntilExit()
+        try #require(blocker.terminationStatus == 0)
+        if mode != .loss {
+            try await finish()
+        }
+    }
+
+    // Lab-only delivery policy. Never turn uncertainty into a negative deletion signal.
+    func visibleStatus(_ response: APIJSON, expected: String) async throws -> String? {
+        let fields = try DeletionServiceFixture.fields(response)
+        try #require(fields["operationId"]?.string == request.operation.uuidString.lowercased())
+        let state = try #require(fields["status"]?.string)
+        try #require(state == expected)
+        let sql = try shoppingSQL(database)
+        let confirmation = try await sql.raw("""
+            SELECT 1 FROM local_history.confirmed_jobs WHERE job = \(bind: request.operation)
+            """).first()
+        return confirmation == nil ? nil : state
+    }
+
+    // A second device only knows its own token. It has no operation ID or private status secret.
+    func visibleSession(_ token: String) async throws -> Bool? {
+        let signal = try await client.service.deletionAcceptedForSession(token)
+        try #require(signal)
+        let sql = try shoppingSQL(database)
+        let confirmation = try await sql.raw("""
+            SELECT 1 FROM local_history.confirmed_jobs WHERE \(bind: IdentitySecrets.hash(token)) = ANY(sessions)
+            """).first()
+        return confirmation == nil ? nil : signal
+    }
+
+    func observe(_ expected: String, confirmed: Bool) async throws {
+        let response = try await client.service.status(operation: request.operation, secret: request.secret)
+        let status = try await visibleStatus(response, expected: expected)
+        let session = try await visibleSession(otherToken)
+        try #require(status == (confirmed ? expected : nil))
+        try #require(session == (confirmed ? true : nil))
+    }
+
+    func checkPending() async throws {
+        try await observe("accepted", confirmed: false)
+        let worker = AccountDeletionWorker(service: client.service)
+        do {
+            _ = try await worker.runNext()
+            throw APIProblem.invalidRequest
+        } catch let error as PSQLError {
+            try #require(error.serverInfo?[.sqlState] == "P5403")
+        }
+        try #require(try await client.userExists())
+        try #require(await client.gateway.numberOfRevocations() == 0)
+    }
+
+    func finish() async throws {
+        try await observe("accepted", confirmed: true)
+        do {
+            _ = try await client.service.accept(user: client.user.id, body: request.body())
+            throw APIProblem.invalidRequest
+        } catch let error as APIProblem {
+            try #require(error.code == "invalid_session")
+        }
+        let worker = AccountDeletionWorker(service: client.service)
+        try #require(try await worker.runNext())
+        try #require(try await !worker.runNext())
+        try await observe("completed", confirmed: true)
+        try #require(try await !client.userExists())
+        try #require(await client.gateway.numberOfExchanges() == 1)
+        try #require(await client.gateway.numberOfRevocations() == 2)
+        try #require(await client.gateway.revokedTokens() == Set(["existing-refresh", "reauthenticated-refresh"]))
+    }
+}
