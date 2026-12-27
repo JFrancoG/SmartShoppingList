@@ -41,6 +41,7 @@ on:
       - codex/issue-54al-dual-loss
       - codex/issue-54am-evidence-retention
       - codex/issue-54an-retained-recovery
+      - codex/issue-54ao-coordinated-retention
   push:
     branches: [main]
   workflow_dispatch:
@@ -206,6 +207,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py pitr
+      - name: Measure WAL volume and project capacity over the full retention window
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py wal-capacity
       - name: Block unsafe commits during WAL archive outages and verify recovery
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 5
