@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --receipt-continuity) export SL_LOSS=1 SL_RECEIPT_CONTINUITY=1 SL_BASELINE=3 ;;
   --witness-recovery) export SL_LOSS=1 SL_WITNESS_RECOVERY=1 SL_BASELINE=3 ;;
   --witness-handoff) export SL_LOSS=1 SL_WITNESS_HANDOFF=1 SL_BASELINE=3 ;;
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
@@ -48,7 +49,7 @@ done
 [[ -x .build/debug/SmartShoppingListServer ]]
 SL_LAB=$(mktemp -d /tmp/sl54a.XXXXXXXX)
 cleanup() {
-  for instance in replacement source witness target; do
+  for instance in replacement source witness receipts target; do
     if [[ -f "$SL_LAB/$instance/db/postmaster.pid" ]]; then
       pg_ctl -D "$SL_LAB/$instance/db" -m fast -w stop >/dev/null || return 1
     fi
@@ -75,6 +76,11 @@ if [[ $SL_LOSS == 1 ]]; then
   if [[ ${SL_WAL_COVERAGE:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ]]; then
     mkdir "$SL_LAB"/{supervisor,primary,secondary}
   fi
+  if [[ ${SL_RECEIPT_CONTINUITY:-0} == 1 ]]; then
+    mkdir "$SL_LAB/receipts"
+    start receipts "''"
+    export SL_RECEIPT_PORT=$SL_PORT
+  fi
   start witness "''"
   export SL_WITNESS_PORT=$SL_PORT
   options="-c wal_level=logical -c synchronous_commit=remote_apply"
@@ -90,7 +96,7 @@ if [[ $SL_LOSS == 1 ]]; then
     done
   fi
   if [[ ${SL_WAL_PROMOTION:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 || ${SL_WITNESS_HANDOFF:-0} == 1 ||
-        ${SL_WITNESS_RECOVERY:-0} == 1 ]]; then
+        ${SL_WITNESS_RECOVERY:-0} == 1 || ${SL_RECEIPT_CONTINUITY:-0} == 1 ]]; then
     for file in .env .env.testing .env.development; do
       [[ ! -e "$file" ]] || exit 1
     done
@@ -179,6 +185,16 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   exit 0
 fi
 "$SL_PYTHON" recovery/local.py keygen
+if [[ ${SL_RECEIPT_CONTINUITY:-0} == 1 ]]; then
+  export SL_SOURCE_PORT=$SL_PORT
+  swift test --skip-build --filter deletionReceiptContinuity
+  test -s "$SL_LAB/control/retired"
+  start target "''"
+  "$SL_PYTHON" recovery/receipt_continuity.py restore
+  test -f "$SL_LAB/witness-restored"
+  echo "PASS receipts, three deletions replayed and control account retained"
+  exit 0
+fi
 if [[ ${SL_WITNESS_RECOVERY:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT
   swift test --skip-build --filter deletionWitnessRecovery

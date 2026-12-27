@@ -267,6 +267,10 @@ def lose_backup(root):
 
 
 def restore_backup(root, expected):
+    restore_confirmed(root, expected, pin(root, "accepted"))
+
+
+def restore_confirmed(root, expected, confirmed):
     from rehearsal import cli, verify_survivor
 
     require(not (root / "source").exists() and not (root / "vault_a").exists(), "incomplete writer loss")
@@ -274,7 +278,7 @@ def restore_backup(root, expected):
         trusted(root, sub, True)
     history = witness.history(root)
     require(check_rows(history["source"], history["last"], history["floor"], history["rows"], expected)
-            == pin(root, "accepted"), "changed final history")
+            == confirmed, "changed final history")
     filename = vault.latest(root)
     vault.unseal(root)
     cutoff = f'{history["source"]}:{expected}'
