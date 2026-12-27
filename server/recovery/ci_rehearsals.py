@@ -35,6 +35,13 @@ REDUNDANCY_PHASES = (
 )
 
 EVIDENCE = {
+    "pitr": (
+        "PASS pitr, verified physical base and continuous WAL in both vaults",
+        "PASS pitr, missing and corrupt WAL and incomplete deletion history rejected",
+        "PASS pitr, last archived commit recovered and both deletions applied",
+        "PASS pitr, timestamp excludes later commit and preserves both deletions",
+        "PASS pitr, both isolated targets verified after source loss",
+    ),
     "hosting": (
         "PASS hosting, 1/1 10 homes, 240 requests and 80 receipts",
         "PASS hosting, rebuilt, authenticated and removed disposable hosts",
@@ -170,6 +177,23 @@ def traffic_report(output):
     return timing_report(output, "traffic", ("read_ms", "receipt_ms"))
 
 
+def pitr_report(output):
+    reports = [line for line in output.splitlines() if line.startswith("PITR ")]
+    if len(reports) != 1:
+        raise RuntimeError("expected one PITR report")
+    report = json.loads(reports[0].removeprefix("PITR "))
+    counts = ("segments", "wal_bytes", "base_bytes")
+    times = ("backup_s", "archive_age_s", "stage_s", "latest_s", "earlier_s", "loss_to_verified_s")
+    if (not isinstance(report, dict) or set(report) != set(counts + times)
+            or not all(type(report[k]) is int and report[k] > 0 for k in counts)
+            or not 3 <= report["segments"] <= 16 or report["wal_bytes"] != report["segments"] * 16 * 1024**2
+            or not all(type(report[k]) in (float, int) and math.isfinite(report[k])
+                       and report[k] > 0 for k in times)
+            or report["loss_to_verified_s"] < report["stage_s"] + report["latest_s"]):
+        raise RuntimeError("invalid PITR evidence")
+    return reports[0]
+
+
 def hosting_report(output):
     reports = [line for line in output.splitlines() if line.startswith("HOSTING ")]
     if len(reports) != 1:
@@ -193,6 +217,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "pitr": ["bash", "recovery/rehearse.sh", "--pitr"],
         "hosting": [sys.executable, "recovery/hosting.py", image or "smartshoppinglistserver:ci", "--quick"],
         "provision": [sys.executable, "recovery/provision.py", image or "smartshoppinglistserver:ci"],
         "domains": ["bash", "recovery/rehearse.sh", "--domains"],
@@ -216,6 +241,8 @@ def run(server, drill, image=None):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "pitr":
+        print(pitr_report(result.stdout))
     if drill == "hosting":
         print(hosting_report(result.stdout))
     if drill == "traffic":

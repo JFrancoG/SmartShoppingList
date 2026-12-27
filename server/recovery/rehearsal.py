@@ -36,6 +36,10 @@ def snapshot():
         with db.transaction(force_rollback=True):
             db.execute("UPDATE account_deletion_jobs SET accepted_at = now() WHERE state = 'prepared'")
             check(db.execute("SELECT count(*) FROM local_history.acceptances").fetchone() == (1,), "trigger")
+    if os.environ.get("SL_PITR") == "1":
+        from pitr import prepare
+        prepare(ROOT)
+        return
     cli("monitor", refusal="missing daily backup")
     filename = cli("daily")
     cli("monitor")
@@ -107,7 +111,7 @@ def verify():
         verify_survivor(cluster, name)
 
 
-def verify_survivor(cluster, name):
+def verify_survivor(cluster, name, marker="verified"):
     with cluster.connect(name) as db:
         for table, field, expected in [
             ("users", "id", 1),
@@ -123,7 +127,7 @@ def verify_survivor(cluster, name):
             """).fetchone()
             check(total == retained == expected, f"unexpected rows in {table} after deletion replay")
         check(db.execute("SELECT to_regnamespace('local_history') IS NULL").fetchone() == (True,), "history copied")
-    (ROOT / "verified").touch(exist_ok=False)
+    (ROOT / marker).touch(exist_ok=False)
 
 
 def loss():

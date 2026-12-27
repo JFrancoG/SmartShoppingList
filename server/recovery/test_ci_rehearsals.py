@@ -87,6 +87,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_domains_requires_trust_rollback_replay_and_membership(self):
         self.check_phases("domains", 6, "identity")
 
+    def test_both_pitr_recoveries_required(self):
+        self.check_phases("pitr", 5, "origin-loss")
+
     def test_provision_requires_all_seven_phases_including_cleanup(self):
         self.check_phases("provision", 7, "domains")
 

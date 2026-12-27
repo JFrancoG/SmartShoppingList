@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --pitr) export SL_LOSS=1 SL_PITR=1 ;;
   --loss) export SL_LOSS=1 ;;
   "") export SL_LOSS=0 ;;
   *) exit 2 ;;
@@ -66,7 +67,14 @@ if [[ $SL_LOSS == 1 ]]; then
   mkdir "$SL_LAB"/{witness,vault_a,vault_b,custodian,control}
   start witness "''"
   export SL_WITNESS_PORT=$SL_PORT
-  start source 127.0.0.1 "-c wal_level=logical -c synchronous_commit=remote_apply"
+  options="-c wal_level=logical -c synchronous_commit=remote_apply"
+  if [[ ${SL_PITR:-0} == 1 ]]; then
+    for tool in pg_basebackup pg_verifybackup pg_waldump pg_isready; do
+      [[ $("$tool" --version) == *" 18."* ]] || exit 1
+    done
+    options+=" -c archive_mode=on"
+  fi
+  start source 127.0.0.1 "$options"
 elif [[ -n ${SL_BASELINE:-} || ${SL_IDENTITY:-0} == 1 ]]; then
   for file in .env .env.testing .env.development; do
     [[ ! -e "$file" ]] || exit 1
@@ -190,10 +198,24 @@ TEST_DATABASE_HOST=127.0.0.1 TEST_DATABASE_PORT="$SL_PORT" TEST_DATABASE_USERNAM
 if [[ $SL_LOSS == 1 ]]; then
   # Only paths inside this run's private mktemp tree. No final read or export.
   loss_start=$SECONDS
+  if [[ ${SL_PITR:-0} == 1 ]]; then
+    test -s "$SL_LAB/control/receipt"
+    echo "PASS pitr, verified physical base and continuous WAL in both vaults"
+    export SL_LOSS_TIME SL_LOSS_START
+    read -r SL_LOSS_TIME SL_LOSS_START < <("$SL_PYTHON" -c 'import time; print(time.time(), time.monotonic())')
+  fi
   pg_ctl -D "$SL_LAB/source/db" -m immediate -w stop >/dev/null
   rm -rf "$SL_LAB"/{source,keys,backups,history,vault_a}
-  unset SL_PASSWORD SL_SOURCE SL_SOCKET_DIR SL_PORT
   mkdir "$SL_LAB"/{keys,backups,history}
+  if [[ ${SL_PITR:-0} == 1 ]]; then
+    export SL_SOCKET_DIR="$SL_LAB/target"
+    "$SL_PYTHON" recovery/pitr.py
+    test -f "$SL_LAB/earlier"
+    test -f "$SL_LAB/latest"
+    echo "PASS pitr, both isolated targets verified after source loss"
+    exit 0
+  fi
+  unset SL_PASSWORD SL_SOURCE SL_SOCKET_DIR SL_PORT
   start target "''"
   "$SL_PYTHON" recovery/rehearsal.py loss
   test -f "$SL_LAB/verified"
