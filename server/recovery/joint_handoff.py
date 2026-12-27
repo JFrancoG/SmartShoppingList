@@ -52,9 +52,13 @@ def set_policy(db, policy):
                                        sql.Literal(policy)))
 
 
-def stores(root, sub, store, enabled):
+def subscribers(root, sub, store, enabled):
     trusted(root, sub, WITNESS in enabled)
     check_store(root, store, enabled=RECEIPTS in enabled, failover=True)
+
+
+def stores(root, sub, store, enabled):
+    subscribers(root, sub, store, enabled)
     require(not (root / "control/quarantined").exists(), "recovery quarantined")
 
 
@@ -185,13 +189,18 @@ def reconnect(root, phase):
         print("PASS joint, isolated subscribers and inherited grant refused", flush=True)
 
 
-def verified_grant(root, db, sub, store):
+def probe_senders(root, db, sub, store):
     senders, = db.execute("""
         SELECT w.pid, w.backend_start, r.pid, r.backend_start
         FROM local_history.witness_sender w CROSS JOIN local_history.receipt_sender r
     """).fetchall()
     probe(db, sub, lambda: promoted(root), name=WITNESS)
     probe(db, store, lambda: promoted(root), name=RECEIPTS)
+    return senders
+
+
+def verified_grant(root, db, sub, store):
+    senders = probe_senders(root, db, sub, store)
     stores(root, sub, store, {WITNESS, RECEIPTS})
     history(root, db, sub, store, 1)
     bind_grant(db, senders)

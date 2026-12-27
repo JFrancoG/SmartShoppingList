@@ -48,6 +48,17 @@ PROMOTED = (
 )
 
 EVIDENCE = {
+    "pending-handoff": (
+        "PASS joint, physical replica and two failover slots ready",
+        "PASS pending, first deletion independently confirmed",
+        "PASS pending, writer lost in SyncRep with second receipt unapplied",
+        "PASS pending, isolated promotion covered the exact operation and both origins",
+        "PASS pending, original subscription replayed receipt without lifting quarantine",
+        "PASS pending, stale grant and missing or divergent proofs refused",
+        "PASS pending, verified senders and original job admitted together",
+        "PASS pending, original status recovered and worker finished once",
+        "PASS pending, both deletions replayed after losing the promoted writer",
+    ),
     "joint-handoff": (
         "PASS joint, physical replica and two failover slots ready",
         "PASS joint, both durable origins covered before promotion",
@@ -394,6 +405,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "pending-handoff": ["bash", "recovery/rehearse.sh", "--pending-handoff"],
         "joint-handoff": ["bash", "recovery/rehearse.sh", "--joint-handoff"],
         "receipt-recovery": ["bash", "recovery/rehearse.sh", "--receipt-recovery"],
         "interrupted-deletion": ["bash", "recovery/rehearse.sh", "--interrupted-deletion"],

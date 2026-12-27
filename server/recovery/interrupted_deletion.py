@@ -46,6 +46,10 @@ def release(db, root, sub, store, expected):
     check_store(root, store)
     require(db.execute(READY).fetchone() == (True,), "lost synchronous coverage")
     match_cut(expected, compare(root, sub, store), compare(root, db, store))
+    confirm_job(db, expected)
+
+
+def confirm_job(db, expected):
     with db.transaction():
         inserted = db.execute("""
             INSERT INTO local_history.confirmed_jobs

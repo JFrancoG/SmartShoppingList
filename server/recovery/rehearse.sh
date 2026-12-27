@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --pending-handoff) export SL_LOSS=1 SL_PENDING_HANDOFF=1 SL_BASELINE=3 ;;
   --joint-handoff) export SL_LOSS=1 SL_JOINT_HANDOFF=1 SL_BASELINE=3 ;;
   --receipt-recovery) export SL_LOSS=1 SL_RECEIPT_RECOVERY=1 SL_BASELINE=3 ;;
   --interrupted-deletion) export SL_LOSS=1 SL_INTERRUPTED_DELETION=1 SL_BASELINE=3 ;;
@@ -80,7 +81,7 @@ if [[ $SL_LOSS == 1 ]]; then
     mkdir "$SL_LAB"/{supervisor,primary,secondary}
   fi
   if [[ ${SL_RECEIPT_CONTINUITY:-0} == 1 || ${SL_INTERRUPTED_DELETION:-0} == 1 ||
-        ${SL_RECEIPT_RECOVERY:-0} == 1 || ${SL_JOINT_HANDOFF:-0} == 1 ]]; then
+        ${SL_RECEIPT_RECOVERY:-0} == 1 || ${SL_JOINT_HANDOFF:-0} == 1 || ${SL_PENDING_HANDOFF:-0} == 1 ]]; then
     mkdir "$SL_LAB/receipts"
     start receipts "''"
     export SL_RECEIPT_PORT=$SL_PORT
@@ -94,14 +95,15 @@ if [[ $SL_LOSS == 1 ]]; then
     done
     options+=" -c archive_mode=on"
   fi
-  if [[ ${SL_WITNESS_HANDOFF:-0} == 1 || ${SL_JOINT_HANDOFF:-0} == 1 ]]; then
+  if [[ ${SL_WITNESS_HANDOFF:-0} == 1 || ${SL_JOINT_HANDOFF:-0} == 1 || ${SL_PENDING_HANDOFF:-0} == 1 ]]; then
     for tool in pg_basebackup pg_verifybackup; do
       [[ $("$tool" --version) == *" 18."* ]] || exit 1
     done
   fi
   if [[ ${SL_WAL_PROMOTION:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 || ${SL_WITNESS_HANDOFF:-0} == 1 ||
         ${SL_WITNESS_RECOVERY:-0} == 1 || ${SL_RECEIPT_CONTINUITY:-0} == 1 ||
-        ${SL_INTERRUPTED_DELETION:-0} == 1 || ${SL_RECEIPT_RECOVERY:-0} == 1 || ${SL_JOINT_HANDOFF:-0} == 1 ]]; then
+        ${SL_INTERRUPTED_DELETION:-0} == 1 || ${SL_RECEIPT_RECOVERY:-0} == 1 ||
+        ${SL_JOINT_HANDOFF:-0} == 1 || ${SL_PENDING_HANDOFF:-0} == 1 ]]; then
     for file in .env .env.testing .env.development; do
       [[ ! -e "$file" ]] || exit 1
     done
@@ -190,6 +192,19 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   exit 0
 fi
 "$SL_PYTHON" recovery/local.py keygen
+if [[ ${SL_PENDING_HANDOFF:-0} == 1 ]]; then
+  export SL_SOURCE_PORT=$SL_PORT SL_REPLICA=$SL_SOURCE
+  swift test --skip-build --filter pendingDeletionHandoff
+  test -s "$SL_LAB/control/accepted"
+  test -s "$SL_LAB/control/reconciled"
+  test ! -e "$SL_LAB/control/quarantined"
+  "$SL_PYTHON" recovery/pending_handoff.py lose
+  start target "''"
+  "$SL_PYTHON" recovery/pending_handoff.py restore
+  test -f "$SL_LAB/witness-restored"
+  echo "PASS pending, both deletions replayed after losing the promoted writer"
+  exit 0
+fi
 if [[ ${SL_JOINT_HANDOFF:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT SL_REPLICA=$SL_SOURCE
   swift test --skip-build --filter jointDeletionHandoff

@@ -193,7 +193,10 @@ struct IntegratedLab {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if phase.hasPrefix("joint-") {
+        if phase.hasPrefix("pending-") {
+            try #require(Environment.get("SL_PENDING_HANDOFF") == "1")
+            script = "pending_handoff.py"
+        } else if phase.hasPrefix("joint-") {
             try #require(Environment.get("SL_JOINT_HANDOFF") == "1")
             script = "joint_handoff.py"
         } else if phase.hasPrefix("recover-receipts-") {
@@ -265,7 +268,7 @@ struct IntegratedLab {
         )
         if let worker {
             postgres.coreConfiguration.options.additionalStartupParameters = [("application_name", worker.name)]
-        } else if Environment.get("SL_INTERRUPTED_DELETION") == "1" {
+        } else if Environment.get("SL_INTERRUPTED_DELETION") == "1" || Environment.get("SL_PENDING_HANDOFF") == "1" {
             postgres.coreConfiguration.options.additionalStartupParameters = [("application_name", "deletion_lab")]
         }
         let configuration = DatabaseConfigurationFactory.postgres(
