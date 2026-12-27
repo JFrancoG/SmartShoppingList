@@ -102,8 +102,18 @@ def initialize(root, db, store):
         GRANT SELECT ON local_history.receipts TO receipt_reader;
         CREATE PUBLICATION receipt_events FOR TABLE local_history.receipts
     """)
-    info = make_conninfo(host=str(root / "source"), port=int(os.environ["SL_PORT"]), user="receipt_reader",
-                         dbname=NAME, passfile=str(passfile), application_name="loss_receipts", connect_timeout=3)
+    subscribe(store, reader_info(root, "receipt_reader", passfile), create_slot=True)
+    publish(root / "control/receipt-oid", receipt_oid(store))
+    publish(root / "control/receipt-store", witness.identity(store))
+
+
+def reader_info(root, role, passfile):
+    return make_conninfo(host=str(root / "source"), port=int(os.environ["SL_PORT"]), user=role,
+                         dbname=NAME, passfile=str(private(passfile)), application_name="loss_receipts",
+                         connect_timeout=3)
+
+
+def subscribe(store, info, *, create_slot):
     store.execute("""
         CREATE SCHEMA local_history;
         CREATE TABLE local_history.receipts (
@@ -111,11 +121,10 @@ def initialize(root, db, store):
         )
     """)
     store.execute(sql.SQL("""
-        CREATE SUBSCRIPTION loss_receipts CONNECTION {} PUBLICATION receipt_events WITH (synchronous_commit = 'on')
-    """).format(sql.Literal(info)))
+        CREATE SUBSCRIPTION loss_receipts CONNECTION {} PUBLICATION receipt_events
+        WITH (synchronous_commit = 'on', copy_data = true, create_slot = {})
+    """).format(sql.Literal(info), sql.Literal(create_slot)))
     witness.wait_until(store, "SELECT count(*) = 1 AND bool_and(srsubstate = 'r') FROM pg_subscription_rel")
-    publish(root / "control/receipt-oid", receipt_oid(store))
-    publish(root / "control/receipt-store", witness.identity(store))
 
 
 def start(root):

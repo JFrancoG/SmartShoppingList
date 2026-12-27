@@ -72,11 +72,11 @@ def writer(root):
     return connect(root / "source")
 
 
-def progress(sub):
+def progress(sub, name="loss_witness"):
     position, = sub.execute("""
         SELECT COALESCE(pg_replication_origin_progress('pg_' || oid::text, true), '0/0') - '0/0'::pg_lsn
-        FROM pg_subscription WHERE subname = 'loss_witness'
-    """).fetchone()
+        FROM pg_subscription WHERE subname = %s
+    """, (name,)).fetchone()
     return position
 
 
@@ -148,7 +148,10 @@ def outage(root, count):
 
 
 def boot(root, replacement):
-    directory = root / "witness"
+    boot_subscriber(root / "witness", int(os.environ["SL_WITNESS_PORT"]), replacement)
+
+
+def boot_subscriber(directory, port, replacement):
     if replacement:
         directory.mkdir(mode=0o700)
         publish(directory / "password", (secrets.token_hex(24) + "\n").encode())
@@ -156,7 +159,6 @@ def boot(root, replacement):
                         "--auth=scram-sha-256", "--pwfile", directory / "password", "-U", "vapor_test"],
                        capture_output=True, check=True, timeout=60)
     private(directory / "db", directory=True)
-    port = int(os.environ["SL_WITNESS_PORT"])
     subprocess.run(["pg_ctl", "-D", directory / "db", "-l", directory / "server.log",
                     "-o", f"-h '' -p {port} -k {directory}", "-w", "-t", "45", "start"],
                    capture_output=True, check=True, timeout=55)
