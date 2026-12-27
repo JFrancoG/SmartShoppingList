@@ -150,32 +150,33 @@ def rebuild(root):
     print("PASS receipt recovery, reseeded with retained slot and rotated reader still fenced", flush=True)
 
 
-def probe(root, db, store):
-    # Exercise remote_apply on the replacement without creating a fourth job.
-    before = progress(store, "loss_receipts")
+def probe(db, subscriber, open_writer, *, name):
+    # Exercise remote_apply without changing the recorded event or creating a job.
+    table, query = {
+        "loss_receipts": ("receipts", "UPDATE local_history.receipts SET fingerprint = fingerprint WHERE position = 1"),
+        "loss_witness": ("cursor_state", "UPDATE local_history.cursor_state SET last_id = last_id"),
+    }[name]
+    before = progress(subscriber, name)
     done = Event()
 
     def update():
-        with writer(root) as connection:
-            result = connection.execute("UPDATE local_history.receipts SET fingerprint = fingerprint WHERE position = 2")
-            if result.rowcount == 1:
+        with open_writer() as connection:
+            if connection.execute(query).rowcount == 1:
                 done.set()
 
-    with store.transaction():
-        store.execute("LOCK TABLE local_history.receipts IN SHARE MODE")
+    with subscriber.transaction():
+        subscriber.execute(sql.SQL("LOCK TABLE local_history.{} IN SHARE MODE").format(sql.Identifier(table)))
         Thread(target=update, daemon=True).start()
-        witness.wait_until(store, """
+        witness.wait_until(subscriber, sql.SQL("""
             SELECT EXISTS (SELECT FROM pg_stat_subscription s JOIN pg_locks l ON s.pid = l.pid
-                WHERE s.subname = 'loss_receipts' AND NOT l.granted
-                  AND l.relation = 'local_history.receipts'::regclass)
-        """)
-        witness.wait_until(db, """
-            SELECT EXISTS (SELECT FROM pg_stat_activity WHERE wait_event = 'SyncRep'
-                AND query LIKE 'UPDATE local_history.receipts SET fingerprint%')
-        """)
-        require(not done.is_set(), "receipt commit returned too early")
-    require(done.wait(30), "receipt commit did not resume")
-    require(progress(store, "loss_receipts") > before, "probe not applied by replacement")
+                WHERE s.subname = {} AND NOT l.granted AND l.relation = {}::regclass)
+        """).format(sql.Literal(name), sql.Literal("local_history." + table)))
+        witness.wait_until(db, sql.SQL("""
+            SELECT EXISTS (SELECT FROM pg_stat_activity WHERE wait_event = 'SyncRep' AND query = {})
+        """).format(sql.Literal(query)))
+        require(not done.is_set(), "commit returned too early")
+    require(done.wait(30), "commit did not resume")
+    require(progress(subscriber, name) > before, "probe not applied by subscriber")
 
 
 def bind_grant(db, expected):
@@ -196,7 +197,7 @@ def admit(root):
             SELECT w.pid, w.backend_start, r.pid, r.backend_start
             FROM local_history.witness_sender w CROSS JOIN local_history.receipt_sender r
         """).fetchall()
-        probe(root, db, store)
+        probe(db, store, lambda: writer(root), name="loss_receipts")
         # A different sender must roll back the entire grant, including the witness.
         refused(lambda: bind_grant(db, (*senders[:2], -1, senders[3])), "unverified sender change")
         reject_commit(db)

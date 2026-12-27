@@ -71,7 +71,7 @@ func deletionReceiptRecovery() async throws {
     }
 }
 
-private func blockedWorker(_ worker: AccountDeletionWorker, _ client: DeletionServiceFixture) async throws {
+func blockedWorker(_ worker: AccountDeletionWorker, _ client: DeletionServiceFixture) async throws {
     do {
         _ = try await worker.runNext()
         throw APIProblem.invalidRequest
@@ -105,7 +105,7 @@ private func recoveryAccounts() async throws -> RecoveryAccounts {
     return (first, second, third)
 }
 
-private func blockedBeforeExchange(
+func blockedBeforeExchange(
     _ client: DeletionServiceFixture,
     _ request: DeletionServiceFixture.Preparation
 ) async throws {
@@ -118,10 +118,7 @@ private func blockedBeforeExchange(
     try #require(await client.gateway.numberOfExchanges() == 0)
 }
 
-private func acceptedOnce(
-    _ client: DeletionServiceFixture,
-    _ request: DeletionServiceFixture.Preparation
-) async throws {
+func acceptedOnce(_ client: DeletionServiceFixture, _ request: DeletionServiceFixture.Preparation) async throws {
     let response = try await client.service.accept(user: client.user.id, body: request.body())
     try #require(try DeletionServiceFixture.fields(response)["status"]?.string == "accepted")
     try #require(await client.gateway.numberOfExchanges() == 1)

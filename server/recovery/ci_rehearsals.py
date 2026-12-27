@@ -48,6 +48,16 @@ PROMOTED = (
 )
 
 EVIDENCE = {
+    "joint-handoff": (
+        "PASS joint, physical replica and two failover slots ready",
+        "PASS joint, both durable origins covered before promotion",
+        "PASS joint, isolated subscribers and inherited grant refused",
+        "PASS joint, altered witness and missing or divergent proofs refused",
+        "PASS joint, both subscriptions held commits and stale sender grants failed",
+        "PASS joint, original and new acceptances confirmed in order",
+        "PASS joint, worker resumed with both histories intact",
+        "PASS joint, both deletions replayed after losing both writers",
+    ),
     "receipt-recovery": (
         "PASS receipts, two synchronous stores and missing receipt rollback verified",
         "PASS receipt recovery, original store destroyed after two confirmed deletions",
@@ -384,6 +394,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "joint-handoff": ["bash", "recovery/rehearse.sh", "--joint-handoff"],
         "receipt-recovery": ["bash", "recovery/rehearse.sh", "--receipt-recovery"],
         "interrupted-deletion": ["bash", "recovery/rehearse.sh", "--interrupted-deletion"],
         "receipt-continuity": ["bash", "recovery/rehearse.sh", "--receipt-continuity"],

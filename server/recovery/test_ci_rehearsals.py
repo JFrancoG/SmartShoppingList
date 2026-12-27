@@ -87,6 +87,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_domains_requires_trust_rollback_replay_and_membership(self):
         self.check_phases("domains", 6, "identity")
 
+    def test_joint_handoff_requires_both_subscribers_and_post_promotion_replay(self):
+        self.check_phases("joint-handoff", 8, "witness-handoff")
+
     def test_receipt_recovery_requires_loss_reseed_readmission_and_restore(self):
         self.check_phases("receipt-recovery", 7, "receipt-continuity")
 
