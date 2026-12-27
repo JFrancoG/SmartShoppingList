@@ -61,6 +61,42 @@ private struct DomainNode: AsyncMiddleware {
     }
 }
 
+@Test("Recover both sides of WAL promotion", .enabled(if: Environment.get("SL_WAL_PROMOTION") == "1"))
+func walPromotion() async throws {
+    let lab = try IntegratedLab()
+    try await lab.withDatabase(.source, legacy: true) {}
+    let later = try await lab.withDatabase(.source) {
+        let pending = try await DeletionServiceFixture.make()
+        let survivor = try await ShoppingFixture.user()
+        let later = try await ShoppingFixture.user()
+        for user in [pending.user, survivor, later] {
+            let group = try await ShoppingFixture.group(user)
+            _ = try await StoreQuotaFixture.add(
+                user,
+                group: group,
+                store: "Test",
+                count: 3
+            )
+        }
+        let sql = try shoppingSQL(database)
+        try await sql.raw("""
+            CREATE TABLE rehearsal_control AS SELECT id FROM users WHERE id = \(bind: survivor.id)
+            """).run()
+        let preparation = try await pending.prepare()
+        let response = try await pending.service.accept(user: pending.user.id, body: preparation.body())
+        try #require(try DeletionServiceFixture.fields(response)["status"]?.string == "accepted")
+        return later
+    }
+
+    try lab.step("promote-wal")
+    try await lab.withDatabase(.replica) {
+        let fixture = try await DeletionServiceFixture.make(user: later)
+        let preparation = try await fixture.prepare()
+        let response = try await fixture.service.accept(user: later.id, body: preparation.body())
+        try #require(try DeletionServiceFixture.fields(response)["status"]?.string == "accepted")
+    }
+}
+
 @Test("Keep installed clients and invitations usable through HTTPS cutover", .enabled(if: Environment.get("SL_DOMAINS") == "1"))
 func domainContinuity() async throws {
     let lab = try IntegratedLab()
@@ -151,7 +187,10 @@ private struct IntegratedLab {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if phase.hasPrefix("outcomes-") {
+        if phase == "promote-wal" {
+            try #require(Environment.get("SL_WAL_PROMOTION") == "1")
+            script = "rehearse_promotion.py"
+        } else if phase.hasPrefix("outcomes-") {
             try #require(Environment.get("SL_OUTCOMES") == "1")
             script = "outcomes.py"
         } else if rebuilding {

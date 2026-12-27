@@ -80,7 +80,7 @@ def synchronous_probe(writer_directory, primary, replica):
     applied(replica)
 
 
-def seed_standby(primary, source, target, *, role, name, stream_host=None):
+def seed_standby(primary, source, target, *, role, name, stream_host=None, archive_after_promotion=False):
     isolated(primary, source)
     require(private(source, directory=True) != private(target, directory=True)
             and not any(target.iterdir()), "standby must be empty")
@@ -100,6 +100,9 @@ def seed_standby(primary, source, target, *, role, name, stream_host=None):
                          passfile=str(target / "stream.pass"), connect_timeout=3)
     with (target / "db/postgresql.auto.conf").open("a") as config:
         config.write(f"\nprimary_conninfo = '{info}'\n")
+        if archive_after_promotion:
+            # Inherit the lab archive_command from the primary, but archive only once promoted.
+            config.write("archive_mode = on\nwal_level = logical\nsynchronous_commit = remote_apply\n")
     publish(target / "db/standby.signal", b"")
     control(target, "start")
 

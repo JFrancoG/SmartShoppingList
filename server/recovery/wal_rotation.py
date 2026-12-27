@@ -41,6 +41,7 @@ class Plan:
 
 def classify(index, now):
     """Only retire an expired prefix. The oldest survivor still needs the entire suffix."""
+    require("fork" not in index, "multi-timeline archive protected")
     records = index["records"]
     require(type(now) is int and records, "invalid retention clock")
     end = records[-1]["end"]

@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): rehearse WAL recovery after standby promotion
+
 - 2026-12-27 | ✅ test(recovery): rehearse physical backup and WAL rotation
 
 - 2026-12-27 | ✅ test(recovery): rehearse WAL coverage loss and write guards
