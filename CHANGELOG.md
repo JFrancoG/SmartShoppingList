@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): retire expired deletion evidence safely
+
 - 2026-12-27 | ✅ test(recovery): lose writer and one subscriber together
 
 - 2026-12-27 | ✅ test(recovery): recover pending deletion on promotion

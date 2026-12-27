@@ -87,6 +87,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_domains_requires_trust_rollback_replay_and_membership(self):
         self.check_phases("domains", 6, "identity")
 
+    def test_evidence_retention_requires_expiry_interruption_and_replay(self):
+        self.check_phases("evidence-retention", 9, "joint-handoff")
+
     def test_dual_loss_requires_both_replacements_once_in_order(self):
         self.check_phases("dual-loss", 16, "joint-handoff")
         script = self.root / "recovery/rehearse.sh"

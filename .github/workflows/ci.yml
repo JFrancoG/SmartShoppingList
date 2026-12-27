@@ -38,6 +38,7 @@ on:
       - codex/issue-54ai-receipt-recovery
       - codex/issue-54aj-joint-handoff
       - codex/issue-54ak-interrupted-handoff
+      - codex/issue-54al-dual-loss
   push:
     branches: [main]
   workflow_dispatch:
@@ -294,6 +295,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py dual-loss
+      - name: Retire expired deletion evidence and restore from the retained history
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py evidence-retention
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         working-directory: /home/recovery/server
         run: |
