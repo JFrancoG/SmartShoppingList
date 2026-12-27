@@ -184,10 +184,19 @@ struct IntegratedLab {
     }
 
     func step(_ phase: String, rebuilding: Bool = false) throws {
+        let process = try launch(phase, rebuilding: rebuilding)
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+    }
+
+    func launch(_ phase: String, rebuilding: Bool = false) throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if phase.hasPrefix("recover-witness-") {
+        if phase.hasPrefix("receipts-") {
+            try #require(Environment.get("SL_RECEIPT_CONTINUITY") == "1")
+            script = "receipt_continuity.py"
+        } else if phase.hasPrefix("recover-witness-") {
             try #require(Environment.get("SL_WITNESS_RECOVERY") == "1")
             script = "witness_recovery.py"
         } else if phase.hasPrefix("witness-") {
@@ -212,8 +221,7 @@ struct IntegratedLab {
         }
         process.arguments = ["recovery/\(script)", phase]
         try process.run()
-        process.waitUntilExit()
-        try #require(process.terminationStatus == 0)
+        return process
     }
 
     func withDatabase<T>(

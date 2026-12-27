@@ -48,6 +48,15 @@ PROMOTED = (
 )
 
 EVIDENCE = {
+    "receipt-continuity": (
+        "PASS receipts, two synchronous stores and missing receipt rollback verified",
+        "PASS receipts, witness ahead and reply held before receipt apply",
+        "PASS receipts, interrupted subscriber restarted and pending receipt applied",
+        "PASS receipts, lost reply reconciled once and stale connection rejected",
+        "PASS receipts, concurrent acceptances followed by immediate writer loss",
+        "PASS receipts, stale incomplete and divergent evidence refused",
+        "PASS receipts, three deletions replayed and control account retained",
+    ),
     "witness-recovery": (
         "PASS witness recovery, encrypted snapshot and synchronous witness ready",
         "PASS witness recovery, stopped witness and refused unconfirmed commit",
@@ -357,6 +366,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "receipt-continuity": ["bash", "recovery/rehearse.sh", "--receipt-continuity"],
         "witness-recovery": ["bash", "recovery/rehearse.sh", "--witness-recovery"],
         "witness-handoff": ["bash", "recovery/rehearse.sh", "--witness-handoff"],
         "timeline-rotation": ["bash", "recovery/rehearse.sh", "--timeline-rotation"],
