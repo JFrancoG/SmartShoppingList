@@ -19,6 +19,50 @@ func interruptedDeletion() async throws {
     }
 }
 
+@Test("Recover an interrupted deletion on promotion", .enabled(if: Environment.get("SL_PENDING_HANDOFF") == "1"))
+func pendingDeletionHandoff() async throws {
+    let lab = try IntegratedLab()
+    try await lab.withDatabase(.source, legacy: true) {}
+    let (pending, survivor) = try await lab.withDatabase(.source) {
+        let survivor = try await ShoppingFixture.user()
+        let group = try await ShoppingFixture.group(survivor)
+        _ = try await StoreQuotaFixture.add(
+            survivor,
+            group: group,
+            store: "Test",
+            count: 3
+        )
+        let sql = try shoppingSQL(database)
+        try await sql.raw("""
+            CREATE TABLE rehearsal_control AS SELECT id FROM users WHERE id = \(bind: survivor.id)
+            """).run()
+        let first = try await PendingDeletion.make()
+        let pending = try await PendingDeletion.make()
+        try lab.step("pending-start")
+        _ = try await first.client.service.accept(user: first.client.user.id, body: first.request.body())
+        try lab.step("pending-first")
+        try await first.finish()
+        try await pending.interrupt(lab, mode: .loss, phase: "pending-loss")
+        return (pending, survivor)
+    }
+    try lab.step("pending-promote")
+    try lab.step("pending-reconnect")
+    try await lab.withDatabase(.replica) {
+        // Keep the original credentials and fake Apple ledger, but never reuse the dead pool.
+        let resumed = try pending.onPromotedWriter()
+        let control = try await DeletionServiceFixture.make(user: survivor)
+        let request = try await control.prepare()
+        try await blockedBeforeExchange(control, request)
+        try await resumed.observe("accepted", confirmed: false)
+        let worker = AccountDeletionWorker(service: resumed.client.service)
+        try await blockedWorker(worker, resumed.client)
+        try lab.step("pending-reconcile")
+        try await resumed.finish()
+        try #require(try await control.userExists())
+        try lab.step("pending-final")
+    }
+}
+
 private struct PendingDeletion {
     let client: DeletionServiceFixture
     let request: DeletionServiceFixture.Preparation
@@ -39,12 +83,22 @@ private struct PendingDeletion {
         return try await Self(client: client, request: client.prepare(), otherToken: token)
     }
 
+    func onPromotedWriter() throws -> Self {
+        let service = try AccountDeletionService(
+            databases: testDatabases,
+            gateway: client.gateway,
+            vault: client.service.vault
+        )
+        let resumed = DeletionServiceFixture(user: client.user, service: service, gateway: client.gateway)
+        return Self(client: resumed, request: request, otherToken: otherToken)
+    }
+
     enum Fault: String {
         case cancel, disconnect, loss
     }
 
-    func interrupt(_ lab: IntegratedLab, mode: Fault) async throws {
-        let blocker = try lab.launch("interruption-" + mode.rawValue)
+    func interrupt(_ lab: IntegratedLab, mode: Fault, phase: String? = nil) async throws {
+        let blocker = try lab.launch(phase ?? "interruption-" + mode.rawValue)
         defer {
             if blocker.isRunning {
                 blocker.terminate()

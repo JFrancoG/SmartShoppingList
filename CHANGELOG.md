@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): recover pending deletion on promotion
+
 - 2026-12-27 | ✅ test(recovery): transfer witness and receipts on promotion
 
 - 2026-12-27 | ✅ test(recovery): rebuild the lost deletion receipt store
