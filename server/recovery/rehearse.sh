@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
   --wal-rotation) export SL_LOSS=1 SL_PITR=1 SL_ROTATION=1 ;;
   --wal-coverage) export SL_LOSS=1 SL_PITR=1 SL_WAL_COVERAGE=1 ;;
@@ -68,7 +69,7 @@ start() {
 
 if [[ $SL_LOSS == 1 ]]; then
   mkdir "$SL_LAB"/{witness,vault_a,vault_b,custodian,control}
-  if [[ ${SL_WAL_COVERAGE:-0} == 1 ]]; then
+  if [[ ${SL_WAL_COVERAGE:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ]]; then
     mkdir "$SL_LAB"/{supervisor,primary,secondary}
   fi
   start witness "''"
@@ -80,7 +81,7 @@ if [[ $SL_LOSS == 1 ]]; then
     done
     options+=" -c archive_mode=on"
   fi
-  if [[ ${SL_WAL_PROMOTION:-0} == 1 ]]; then
+  if [[ ${SL_WAL_PROMOTION:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ]]; then
     for file in .env .env.testing .env.development; do
       [[ ! -e "$file" ]] || exit 1
     done
@@ -169,6 +170,13 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   exit 0
 fi
 "$SL_PYTHON" recovery/local.py keygen
+if [[ ${SL_WAL_WRITES:-0} == 1 ]]; then
+  export SL_SOURCE_PORT=$SL_PORT
+  swift test --skip-build --filter walWriteAdmission
+  test -s "$SL_LAB/control/writes-verified"
+  echo "PASS writes, worker and application shut down after recovery"
+  exit 0
+fi
 if [[ ${SL_WAL_PROMOTION:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT SL_REPLICA=$SL_SOURCE
   swift test --skip-build --filter walPromotion

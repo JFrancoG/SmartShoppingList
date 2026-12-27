@@ -20,7 +20,7 @@ if __name__ == "__main__":
         ("test_archive", 9),
         ("test_vault", 6),
         ("test_monitor", 13),
-        ("test_ci_rehearsals", 23),
+        ("test_ci_rehearsals", 24),
         ("test_capacity", 9),
         ("test_origin_loss", 3),
         ("test_network_partition", 4),

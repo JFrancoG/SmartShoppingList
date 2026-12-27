@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): gate app and worker writes on WAL coverage
+
 - 2026-12-27 | ✅ test(recovery): rehearse WAL recovery after standby promotion
 
 - 2026-12-27 | ✅ test(recovery): rehearse physical backup and WAL rotation
