@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): measure WAL capacity across retention
+
 - 2026-12-27 | ✅ test(recovery): coordinate deletion expiry with WAL rotation
 
 - 2026-12-27 | ✅ test(recovery): rebuild subscribers after evidence expiry

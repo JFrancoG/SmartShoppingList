@@ -200,6 +200,11 @@ EVIDENCE = {
         "PASS rotation, all four restores verified after source loss",
     ),
     "pitr": PITR_PHASES,
+    "wal-capacity": (
+        PITR_PHASES[0],
+        "PASS WAL capacity, PostgreSQL verified segment names across all fourteen projected days",
+        *PITR_PHASES[1:],
+    ),
     "wal-coverage": (
         "PASS wal, idle marker verified and missing witness blocked deletion",
         "PASS wal, expired grant denied in-flight commit and watchdog alerted",
@@ -418,7 +423,7 @@ def wal_report(output):
     return reports[0]
 
 
-def pitr_report(output):
+def pitr_report(output, *, capacity=False):
     reports = [line for line in output.splitlines() if line.startswith("PITR ")]
     if len(reports) != 1:
         raise RuntimeError("expected one PITR report")
@@ -427,12 +432,35 @@ def pitr_report(output):
     times = ("backup_s", "archive_age_s", "stage_s", "latest_s", "earlier_s", "loss_to_verified_s")
     if (not isinstance(report, dict) or set(report) != set(counts + times)
             or not all(type(report[k]) is int and report[k] > 0 for k in counts)
-            or not 3 <= report["segments"] <= 16 or report["wal_bytes"] != report["segments"] * 16 * 1024**2
+            or not (17 <= report["segments"] <= 64 if capacity else 3 <= report["segments"] <= 16)
+            or report["wal_bytes"] != report["segments"] * 16 * 1024**2
             or not all(type(report[k]) in (float, int) and math.isfinite(report[k])
                        and report[k] > 0 for k in times)
             or report["loss_to_verified_s"] < report["stage_s"] + report["latest_s"]):
         raise RuntimeError("invalid PITR evidence")
     return reports[0]
+
+
+def wal_capacity_report(output):
+    from archive import Blocked
+    from wal_capacity import number, report
+
+    pitr = json.loads(pitr_report(output, capacity=True).removeprefix("PITR "))
+    lines = [line for line in output.splitlines() if line.startswith("WAL_CAPACITY ")]
+    if len(lines) != 1:
+        raise RuntimeError("expected one WAL capacity report")
+    try:
+        result = json.loads(lines[0].removeprefix("WAL_CAPACITY "))
+        data = result["measured"]
+        expected = report(data)
+        if (json.dumps(result, sort_keys=True) != json.dumps(expected, sort_keys=True)
+                or data["base_bytes"] != pitr["base_bytes"]
+                or number(data["last"]) - number(data["first"]) + 1 != pitr["segments"]
+                or not expected["projected"]["high"]["full_slot"]):
+            raise RuntimeError("inconsistent WAL capacity evidence")
+    except (Blocked, KeyError, TypeError, ValueError) as error:
+        raise RuntimeError("invalid WAL capacity evidence") from error
+    return lines[0]
 
 
 def hosting_report(output):
@@ -474,6 +502,7 @@ def run(server, drill, image=None):
         "wal-promotion": ["bash", "recovery/rehearse.sh", "--wal-promotion"],
         "wal-rotation": ["bash", "recovery/rehearse.sh", "--wal-rotation"],
         "wal-coverage": ["bash", "recovery/rehearse.sh", "--wal-coverage"],
+        "wal-capacity": ["bash", "recovery/rehearse.sh", "--wal-capacity"],
         "pitr": ["bash", "recovery/rehearse.sh", "--pitr"],
         "hosting": [sys.executable, "recovery/hosting.py", image or "smartshoppinglistserver:ci", "--quick"],
         "provision": [sys.executable, "recovery/provision.py", image or "smartshoppinglistserver:ci"],
@@ -506,6 +535,9 @@ def run(server, drill, image=None):
         print(rotation_report(result.stdout))
     if drill == "wal-coverage":
         print(wal_report(result.stdout))
+    if drill == "wal-capacity":
+        print(wal_capacity_report(result.stdout))
+        print(pitr_report(result.stdout, capacity=True))
     if drill in ("pitr", "wal-coverage"):
         print(pitr_report(result.stdout))
     if drill == "hosting":

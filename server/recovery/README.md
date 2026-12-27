@@ -1,4 +1,4 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN y #54-AO
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO y #54-AP
 
 Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN y #54-AO todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
 
@@ -15,6 +15,7 @@ python3 recovery/check_archive_tests.py
 ./recovery/rehearse.sh
 ./recovery/rehearse.sh --loss
 python3 recovery/ci_rehearsals.py pitr
+python3 recovery/ci_rehearsals.py wal-capacity
 python3 recovery/ci_rehearsals.py wal-coverage
 python3 recovery/ci_rehearsals.py wal-rotation
 python3 recovery/ci_rehearsals.py wal-promotion
@@ -73,6 +74,10 @@ Consultar el [procedimiento de custodia y recuperación](../../docs/validation/i
 ## Recuperación a un instante concreto · #54-Y
 
 Con `pg_basebackup`, `pg_verifybackup`, `pg_waldump` y `pg_isready` de PostgreSQL 18 en el mismo PATH, ejecutar `python3 recovery/ci_rehearsals.py pitr`. Usar Python con soporte de `tarfile` para el filtro `data` (3.11.4 o posterior). La [guía del ensayo](../../docs/validation/issue-54-point-in-time-recovery.md) explica los dos cortes, las bajas y el informe `PITR`. Se empieza con un clúster nuevo, sin argumentos de red ni rutas de copias externas. La copia física y sus segmentos cifrados se descartan al finalizar.
+
+## Capacidad y coste del archivo WAL · #54-AP
+
+Ejecutar `python3 recovery/ci_rehearsals.py wal-capacity` con los requisitos de #54-Y. El [ensayo](../../docs/validation/issue-54-wal-capacity.md) mide tres perfiles y restaura dos puntos de una cadena real de más de 16 segmentos. Proyecta los 5.040 intervalos de 14 días, contrasta sus nombres con PostgreSQL y calcula capacidad y coste de almacenamiento. Para cambiar el tamaño de la base diaria, la cuota de cada depósito o la tarifa sin repetir el ensayo, pasar el informe `WAL_CAPACITY` por la entrada estándar de `python3 recovery/wal_capacity.py --base-bytes 1000000000 --gb 150 --eur-gb-month 0.02`.
 
 ## Vigilancia del archivo WAL · #54-Z
 

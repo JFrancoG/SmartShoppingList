@@ -145,6 +145,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_wal_coverage_also_requires_both_recoveries(self):
         self.check_phases("wal-coverage", 10, "pitr")
 
+    def test_capacity_needs_the_long_window_and_both_physical_restores(self):
+        self.check_phases("wal-capacity", 6, "pitr")
+
     def test_both_pitr_recoveries_required(self):
         self.check_phases("pitr", 5, "origin-loss")
 

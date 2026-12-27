@@ -52,6 +52,7 @@ case ${1:-} in
   --coordinated-retention) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_BASELINE=3 ;;
   --wal-rotation) export SL_LOSS=1 SL_PITR=1 SL_ROTATION=1 ;;
   --wal-coverage) export SL_LOSS=1 SL_PITR=1 SL_WAL_COVERAGE=1 ;;
+  --wal-capacity) export SL_LOSS=1 SL_PITR=1 SL_WAL_CAPACITY=1 ;;
   --pitr) export SL_LOSS=1 SL_PITR=1 ;;
   --loss) export SL_LOSS=1 ;;
   "") export SL_LOSS=0 ;;

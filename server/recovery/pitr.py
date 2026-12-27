@@ -73,13 +73,17 @@ def capture(cluster, db, root, repo, system, size, *, versioned=False, expected_
     require(record["last"] == record["floor"] == expected_cursor, "unexpected initial cursor")
     record["early_lsn"] = change_items(db, "Pan")
     record["target"] = db.execute("SELECT clock_timestamp()").fetchone()[0].isoformat()
-    switch(db)
+    samples = None
+    previous = switch(db)
+    if os.environ.get("SL_WAL_CAPACITY") == "1":
+        from wal_capacity import measure
+        samples = measure(db, previous)
     witness.wait_until(db, sql.SQL("SELECT clock_timestamp() > {}::timestamptz").format(
         sql.Literal(record["target"])))
     record["late_lsn"] = change_items(db, "Arroz")
     record["latest"] = db.execute("SELECT clock_timestamp()").fetchone()[0].timestamp()
     record["end"] = switch(db)
-    names = chain(first, record["end"])
+    names = recovery_segments(record)
     require(len(names) >= 3, "missing intermediate WAL")
     deadline = time.monotonic() + 45
     while not all((root / d / record["end"]).is_file() for d in vault.VAULTS):
@@ -87,6 +91,9 @@ def capture(cluster, db, root, repo, system, size, *, versioned=False, expected_
         time.sleep(0.1)
     for name in names:
         require(repo.segment(name) == repo.read("vault_a", name), "different WAL copies")
+    if samples is not None:
+        from wal_capacity import inventory
+        record["capacity"] = inventory(db, repo, names, samples)
     return record
 
 
@@ -133,10 +140,17 @@ def prepare(root):
         change_items(db, "Sal")
 
 
+def recovery_segments(record):
+    if os.environ.get("SL_WAL_CAPACITY") == "1":
+        from wal_capacity import span
+        return list(span(record["first"], record["end"]))
+    return chain(record["first"], record["end"])
+
+
 def validate(record):
     require(record["major"] == 18 and record["segment_size"] == SIZE, "incompatible recovery set")
     require(0 <= time.time() - record["time"] < LIFETIME, "expired recovery set")
-    return chain(record["first"], record["end"])
+    return recovery_segments(record)
 
 
 def stage(root, repo, record):
@@ -263,7 +277,14 @@ def recover(root):
     require(len(accounts) == 1, "unexpected deletion count")
     require(not any(SEGMENT.fullmatch(p.name) and p.name > record["end"]
                     for p in (root / "vault_b").iterdir()), "unexpected archived tail")
-    missing = root / "vault_b" / names[1]
+    if os.environ.get("SL_WAL_CAPACITY") == "1":
+        from wal_capacity import report
+        data = record["capacity"]
+        require((data["first"], data["last"]) == (names[0], names[-1]), "different capacity sample")
+        print("WAL_CAPACITY", json.dumps(report(data)))
+        print("PASS WAL capacity, PostgreSQL verified segment names across all fourteen projected days", flush=True)
+    # Exercise a gap beyond the original 16-segment limit in the extended sample.
+    missing = root / "vault_b" / names[16 if "capacity" in record else 1]
     original = private(missing).read_bytes()
     missing.unlink()
     refused(lambda: stage(root, repo, record), "missing archive object")
