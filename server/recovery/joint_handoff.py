@@ -144,13 +144,22 @@ def promoted(root):
     return connect(root / "target")
 
 
-def redirect(root, db, subscriber, name, role):
+def rotate_reader(root, db, role):
     password = secrets.token_hex(24)
     path = root / "target" / (role + ".pass")
     publish(path, f"*:*:*:{role}:{password}\n".encode())
     db.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(role), sql.Literal(password)))
-    info = make_conninfo(host=str(root / "target"), port=int(os.environ["SL_PORT"]), user=role, dbname=NAME,
+
+
+def promoted_reader(root, name, role):
+    path = root / "target" / (role + ".pass")
+    return make_conninfo(host=str(root / "target"), port=int(os.environ["SL_PORT"]), user=role, dbname=NAME,
                          passfile=str(path), connect_timeout=3, application_name=name)
+
+
+def redirect(root, db, subscriber, name, role):
+    rotate_reader(root, db, role)
+    info = promoted_reader(root, name, role)
     subscriber.execute(sql.SQL("ALTER SUBSCRIPTION {} CONNECTION {}").format(sql.Identifier(name), sql.Literal(info)))
 
 

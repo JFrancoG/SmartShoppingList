@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ y #54-AK
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK y #54-AL
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ y #54-AK todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK y #54-AL todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -27,6 +27,7 @@ python3 recovery/ci_rehearsals.py interrupted-deletion
 python3 recovery/ci_rehearsals.py receipt-recovery
 python3 recovery/ci_rehearsals.py joint-handoff
 python3 recovery/ci_rehearsals.py pending-handoff
+python3 recovery/ci_rehearsals.py dual-loss
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -117,6 +118,10 @@ Con `pg_basebackup` y `pg_verifybackup` de PostgreSQL 18, ejecutar `python3 reco
 ## Confirmación interrumpida durante una promoción · #54-AK
 
 Con los mismos requisitos de PostgreSQL 18, ejecutar `python3 recovery/ci_rehearsals.py pending-handoff`. El [ensayo](../../docs/validation/issue-54-pending-handoff.md) pierde el origen mientras espera el comprobante de la segunda baja. La réplica se promueve en aislamiento. El registro independiente recibe el comprobante original y la baja permanece en cuarentena hasta conciliar la operación y las dos sesiones. Se exige una única ejecución de la purga y una restauración posterior que conserve las dos bajas.
+
+## Pérdida del escritor y de uno de los dos registros · #54-AL
+
+Ejecutar `python3 recovery/ci_rehearsals.py dual-loss` con las herramientas de PostgreSQL 18 indicadas arriba. El [ensayo](../../docs/validation/issue-54-dual-loss.md) usa un laboratorio nuevo para cada pérdida. Primero desaparecen el escritor y el testigo. En el segundo caso desaparecen el escritor y el registro de comprobantes. Se exige que la réplica conserve la transacción completa y que el registro superviviente concuerde con el punto de control anterior. Solo se permite reanudar las bajas tras reconstruir el registro perdido y verificar ambas suscripciones.
 
 ## Conciliación en cuarentena · #54-J
 

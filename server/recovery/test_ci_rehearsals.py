@@ -87,6 +87,15 @@ class RehearsalGateTests(unittest.TestCase):
     def test_domains_requires_trust_rollback_replay_and_membership(self):
         self.check_phases("domains", 6, "identity")
 
+    def test_dual_loss_requires_both_replacements_once_in_order(self):
+        self.check_phases("dual-loss", 16, "joint-handoff")
+        script = self.root / "recovery/rehearse.sh"
+        first, second = EVIDENCE["dual-loss"][:8], EVIDENCE["dual-loss"][8:]
+        for markers in (first, second, first + first, second + second, second + first):
+            script.write_text("".join(f"echo '{marker}'\n" for marker in markers))
+            with self.assertRaisesRegex(RuntimeError, "missing"):
+                run(self.root, "dual-loss")
+
     def test_pending_handoff_requires_gap_quarantine_reconciliation_and_restore(self):
         self.check_phases("pending-handoff", 9, "joint-handoff")
 

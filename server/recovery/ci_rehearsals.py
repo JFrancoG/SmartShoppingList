@@ -47,7 +47,22 @@ PROMOTED = (
     "PASS promotion, both vaults verified across the timeline switch",
 )
 
+
+def dual_phases(lost):
+    return (
+        "PASS joint, physical replica and two failover slots ready",
+        f"PASS dual {lost}, both clusters destroyed and isolated promotion verified",
+        f"PASS dual {lost}, survivor alone kept acceptance fenced",
+        f"PASS dual {lost}, retained slot seeded a replacement still in quarantine",
+        f"PASS dual {lost}, divergent evidence refused and both senders verified",
+        "PASS joint, original and new acceptances confirmed in order",
+        "PASS joint, worker resumed with both histories intact",
+        f"PASS dual {lost}, both deletions replayed after losing the promoted writer",
+    )
+
+
 EVIDENCE = {
+    "dual-loss": dual_phases("witness") + dual_phases("receipts"),
     "pending-handoff": (
         "PASS joint, physical replica and two failover slots ready",
         "PASS pending, first deletion independently confirmed",
@@ -405,6 +420,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "dual-loss": ["bash", "recovery/rehearse.sh", "--dual-loss"],
         "pending-handoff": ["bash", "recovery/rehearse.sh", "--pending-handoff"],
         "joint-handoff": ["bash", "recovery/rehearse.sh", "--joint-handoff"],
         "receipt-recovery": ["bash", "recovery/rehearse.sh", "--receipt-recovery"],

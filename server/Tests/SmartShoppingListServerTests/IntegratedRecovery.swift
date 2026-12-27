@@ -193,7 +193,11 @@ struct IntegratedLab {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if phase.hasPrefix("pending-") {
+        if phase.hasPrefix("dual-") {
+            let lost = try #require(Environment.get("SL_DUAL_LOSS"))
+            try #require(["witness", "receipts"].contains(lost))
+            script = "dual_loss.py"
+        } else if phase.hasPrefix("pending-") {
             try #require(Environment.get("SL_PENDING_HANDOFF") == "1")
             script = "pending_handoff.py"
         } else if phase.hasPrefix("joint-") {
