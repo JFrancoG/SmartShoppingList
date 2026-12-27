@@ -28,7 +28,7 @@ def verify_backup(directory, wal):
                    capture_output=True, timeout=60)
 
 
-def physical(cluster, root, repo, system):
+def physical(cluster, root, repo, system, versioned):
     directory = root / "source/base"
     subprocess.run(["pg_basebackup", "-D", directory, "--no-password", "--checkpoint=fast",
                     "--wal-method=none", "--manifest-checksums=SHA256"], env=cluster.env,
@@ -42,7 +42,7 @@ def physical(cluster, root, repo, system):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz", compresslevel=1) as output:
         output.add(directory, arcname="db")
-    repo.save("base", buffer.getvalue())
+    repo.save(f"base.{first}" if versioned else "base", buffer.getvalue())
     shutil.rmtree(directory)
     return first
 
@@ -60,6 +60,30 @@ def change_items(db, name):
     """, (name,))
     require(changed.rowcount == 3, "missing shopping fixture")
     return db.execute("SELECT pg_current_wal_insert_lsn()::text").fetchone()[0]
+
+
+def capture(cluster, db, root, repo, system, size, *, versioned=False):
+    start = time.monotonic()
+    first = physical(cluster, root, repo, str(system), versioned)
+    record = dict(state(db), first=first, backup_s=time.monotonic() - start, major=18, segment_size=size)
+    require(record["last"] == 0, "unexpected initial cursor")
+    record["early_lsn"] = change_items(db, "Pan")
+    record["target"] = db.execute("SELECT clock_timestamp()").fetchone()[0].isoformat()
+    switch(db)
+    witness.wait_until(db, sql.SQL("SELECT clock_timestamp() > {}::timestamptz").format(
+        sql.Literal(record["target"])))
+    record["late_lsn"] = change_items(db, "Arroz")
+    record["latest"] = db.execute("SELECT clock_timestamp()").fetchone()[0].timestamp()
+    record["end"] = switch(db)
+    names = chain(first, record["end"])
+    require(len(names) >= 3, "missing intermediate WAL")
+    deadline = time.monotonic() + 45
+    while not all((root / d / record["end"]).is_file() for d in vault.VAULTS):
+        require(time.monotonic() < deadline, "archive timeout")
+        time.sleep(0.1)
+    for name in names:
+        require(repo.segment(name) == repo.read("vault_a", name), "different WAL copies")
+    return record
 
 
 def prepare(root):
@@ -82,26 +106,12 @@ def prepare(root):
         db.execute("SELECT pg_reload_conf()")
         witness.wait_until(db, "SELECT current_setting('archive_command') <> ''")
         ledger(db, 12, 12)
-        start = time.monotonic()
-        first = physical(cluster, root, repo, str(system))
-        record = dict(state(db), first=first, backup_s=time.monotonic() - start, major=18, segment_size=size)
-        require(record["last"] == 0, "unexpected initial cursor")
-        record["early_lsn"] = change_items(db, "Pan")
-        record["target"] = db.execute("SELECT clock_timestamp()").fetchone()[0].isoformat()
-        switch(db)
-        witness.wait_until(db, sql.SQL("SELECT clock_timestamp() > {}::timestamptz").format(
-            sql.Literal(record["target"])))
-        record["late_lsn"] = change_items(db, "Arroz")
-        record["latest"] = db.execute("SELECT clock_timestamp()").fetchone()[0].timestamp()
-        record["end"] = switch(db)
-        names = chain(first, record["end"])
-        require(len(names) >= 3, "missing intermediate WAL")
-        deadline = time.monotonic() + 45
-        while not all((root / d / record["end"]).is_file() for d in vault.VAULTS):
-            require(time.monotonic() < deadline, "archive timeout")
-            time.sleep(0.1)
-        for name in names:
-            require(repo.segment(name) == repo.read("vault_a", name), "different WAL copies")
+        if os.environ.get("SL_ROTATION") == "1":
+            from wal_rotation import catalog
+            records = [capture(cluster, db, root, repo, system, size, versioned=True) for _ in range(3)]
+            record = catalog(repo, records)
+        else:
+            record = capture(cluster, db, root, repo, system, size)
     witness.subscribe(root)
     if os.environ.get("SL_WAL_COVERAGE") == "1":
         from rehearse_wal import exercise
@@ -133,7 +143,7 @@ def boot(root, repo, cluster, record, earlier):
     target = root / "target"
     directory = target / "db"
     require(not directory.exists() and not (root / "source").exists(), "unsafe destination")
-    with tarfile.open(fileobj=io.BytesIO(repo.read("vault_b", "base")), mode="r:gz") as backup:
+    with tarfile.open(fileobj=io.BytesIO(repo.read("vault_b", record.get("base", "base"))), mode="r:gz") as backup:
         backup.extractall(target, filter="data")
     verify_backup(directory, target / "wal")
     settings = """archive_mode = off
@@ -168,7 +178,7 @@ recovery_target_action = 'promote'
     return name
 
 
-def restore(root, repo, cluster, record, accounts, earlier):
+def restore(root, repo, cluster, record, accounts, earlier, *, marker=None):
     from rehearsal import verify_survivor
 
     start = time.monotonic()
@@ -192,7 +202,7 @@ def restore(root, repo, cluster, record, accounts, earlier):
                            (accounts[0],)).fetchone() == (1,), "missing post-cut deletion fixture")
         db.execute("DROP SCHEMA local_history CASCADE")
         cluster.apply_deletions(db, name, accounts)
-    verify_survivor(cluster, name, marker="earlier" if earlier else "latest")
+    verify_survivor(cluster, name, marker=marker or ("earlier" if earlier else "latest"))
     verified = time.monotonic()
     directory = target / "db"
     subprocess.run(["pg_ctl", "-D", directory, "-m", "fast", "-w", "stop"],

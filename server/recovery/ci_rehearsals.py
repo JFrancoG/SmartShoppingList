@@ -43,6 +43,14 @@ PITR_PHASES = (
 )
 
 EVIDENCE = {
+    "wal-rotation": (
+        "PASS rotation, three physical generations verified in both vaults",
+        "PASS rotation, oldest timestamp and replacement through latest WAL restored",
+        "PASS rotation, expired restore and cleanup with missing shared WAL refused",
+        "PASS rotation, interrupted removal resumed and verified in both vaults",
+        "PASS rotation, both remaining bases restored with both deletions",
+        "PASS rotation, all four restores verified after source loss",
+    ),
     "pitr": PITR_PHASES,
     "wal-coverage": (
         "PASS wal, idle marker verified and missing witness blocked deletion",
@@ -187,6 +195,30 @@ def traffic_report(output):
     return timing_report(output, "traffic", ("read_ms", "receipt_ms"))
 
 
+def rotation_report(output):
+    reports = [line for line in output.splitlines() if line.startswith("ROTATION ")]
+    if len(reports) != 1:
+        raise RuntimeError("expected one rotation report")
+    report = json.loads(reports[0].removeprefix("ROTATION "))
+    counts = {"removed_wal", "retained_wal", "released_wal_bytes", "remaining_bases"}
+    segment = 16 * 1024**2
+    if (not isinstance(report, dict) or set(report) != counts | {"before", "after"}
+            or any(type(report[key]) is not int for key in counts)
+            or report["remaining_bases"] != 2 or report["removed_wal"] < 1
+            or report["retained_wal"] < 6 or report["retained_wal"] + report["removed_wal"] > 16
+            or report["released_wal_bytes"] != report["removed_wal"] * segment):
+        raise RuntimeError("invalid rotation evidence")
+    for step in ("before", "after"):
+        sizes = report[step]
+        if (not isinstance(sizes, dict) or set(sizes) != {"vault_a", "vault_b"}
+                or any(type(v) is not int for v in sizes.values()) or sizes["vault_a"] != sizes["vault_b"]):
+            raise RuntimeError("invalid rotation inventory")
+    if (report["after"]["vault_a"] <= report["retained_wal"] * segment
+            or report["before"]["vault_a"] - report["after"]["vault_a"] <= report["released_wal_bytes"]):
+        raise RuntimeError("invalid rotation savings")
+    return reports[0]
+
+
 def wal_report(output):
     reports = [line for line in output.splitlines() if line.startswith("WAL ")]
     if len(reports) != 1:
@@ -240,6 +272,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "wal-rotation": ["bash", "recovery/rehearse.sh", "--wal-rotation"],
         "wal-coverage": ["bash", "recovery/rehearse.sh", "--wal-coverage"],
         "pitr": ["bash", "recovery/rehearse.sh", "--pitr"],
         "hosting": [sys.executable, "recovery/hosting.py", image or "smartshoppinglistserver:ci", "--quick"],
@@ -265,6 +298,8 @@ def run(server, drill, image=None):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "wal-rotation":
+        print(rotation_report(result.stdout))
     if drill == "wal-coverage":
         print(wal_report(result.stdout))
     if drill in ("pitr", "wal-coverage"):
