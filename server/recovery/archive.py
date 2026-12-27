@@ -70,7 +70,7 @@ def keygen():
 
 
 class Archives:
-    def __init__(self):
+    def __init__(self, *, resume_retention=False):
         keys, self.backups, self.history = locations()
         key = private(keys / "recovery.key").read_bytes()
         require(len(key) == 32, "invalid key")
@@ -78,7 +78,9 @@ class Archives:
         self.lock = (self.history / ".lock").open("a")
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+            marker = self.history / ".retiring"
+            require(resume_retention or not (marker.exists() or marker.is_symlink()), "retention interrupted")
+        except (OSError, Blocked):
             self.lock.close()
             raise
         self.journal = self.history / "history.enc"

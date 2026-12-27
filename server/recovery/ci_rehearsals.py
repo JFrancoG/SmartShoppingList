@@ -62,6 +62,17 @@ def dual_phases(lost):
 
 
 EVIDENCE = {
+    "evidence-retention": (
+        "PASS joint, physical replica and two failover slots ready",
+        "PASS retention, pending job protected even at expiry",
+        "PASS retention, terminal cleanup kept only the purged position",
+        "PASS retention, dependent backup blocked expiry until two verified copies",
+        "PASS retention, early expiry and divergent evidence refused",
+        "PASS retention, expired prefix removed synchronously with cleanup still fenced",
+        "PASS retention, restart cleaned both vaults and rejected obsolete restore",
+        "PASS retention, worker resumed and next acceptance kept its original sequence",
+        "PASS retention, retained backup replayed only the remaining deletions",
+    ),
     "dual-loss": dual_phases("witness") + dual_phases("receipts"),
     "pending-handoff": (
         "PASS joint, physical replica and two failover slots ready",
@@ -420,6 +431,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "evidence-retention": ["bash", "recovery/rehearse.sh", "--evidence-retention"],
         "dual-loss": ["bash", "recovery/rehearse.sh", "--dual-loss"],
         "pending-handoff": ["bash", "recovery/rehearse.sh", "--pending-handoff"],
         "joint-handoff": ["bash", "recovery/rehearse.sh", "--joint-handoff"],

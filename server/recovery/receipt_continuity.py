@@ -67,12 +67,12 @@ def check_store(root, db, *, restarted=False, enabled=True, failover=False):
     return current
 
 
-def verify(origin, header, events, proofs):
+def verify(origin, header, events, proofs, *, expected_floor=0):
     source, last, floor = header
     require(str(source).encode() == origin, "wrong origin")
     require(len(events) == len(proofs), "receipt gap")
     rows = [(n, user) for n, user, _ in events]
-    confirmed = check_rows(source, last, floor, rows, len(proofs))
+    confirmed = check_rows(source, last, floor, rows, expected_floor + len(proofs), expected_floor=expected_floor)
     for (number, user, instant), (position, issuer, value) in zip(events, proofs, strict=True):
         require((number, source) == (position, issuer), "misplaced receipt")
         require(instant.tzinfo is not None, "ambiguous time")
@@ -82,7 +82,7 @@ def verify(origin, header, events, proofs):
     return confirmed
 
 
-def compare(root, sub, store):
+def compare(root, sub, store, *, expected_floor=0):
     with sub.transaction():
         sub.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         header, = sub.execute("SELECT source, last_id, floor_id FROM local_history.cursor_state").fetchall()
@@ -92,7 +92,7 @@ def compare(root, sub, store):
     proofs = store.execute("""
         SELECT position, source, fingerprint FROM local_history.receipts ORDER BY position
     """).fetchall()
-    return len(proofs), verify(pin(root, "origin"), header, events, proofs)
+    return len(proofs), verify(pin(root, "origin"), header, events, proofs, expected_floor=expected_floor)
 
 
 def initialize(root, db, store, *, failover=False):

@@ -92,13 +92,15 @@ def state(db):
     return dict(source=str(source), last=last, floor=floor, time=int(time.time()))
 
 
-def backup(db, cluster, name, store):
+def backup(db, cluster, name, store, *, publications=True):
     with db.transaction():
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         header = state(db)
         snapshot = db.execute("SELECT pg_export_snapshot()").fetchone()[0]
-        dump = cluster.postgres(name, ["pg_dump", "-Fc", "--exclude-table-data=local_history.*",
-                                      "--snapshot", snapshot])
+        options = ["pg_dump", "-Fc", "--exclude-table-data=local_history.*", "--snapshot", snapshot]
+        if not publications:
+            options.append("--no-publications")
+        dump = cluster.postgres(name, options)
         require(dump.startswith(b"PGDMP"), "missing dump")
     return store.save_snapshot(header, dump)
 
@@ -117,7 +119,7 @@ def checkpoint(db, store):
             FROM local_history.acceptances ORDER BY position
         """, (LIFETIME,)).fetchall()
         header["rows"] = []
-        cursor = header["floor"]
+        original_floor = cursor = header["floor"]
         for position, account, expired in rows:
             require(position == cursor + 1, "journal gap")
             cursor = position
@@ -126,6 +128,9 @@ def checkpoint(db, store):
             else:
                 header["rows"].append([position, str(account)])
         require(cursor == header["last"], "journal truncated")
+        if header["floor"] > original_floor:
+            require(db.execute("SELECT to_regclass('local_history.receipts') IS NULL").fetchone() == (True,),
+                    "joint retention required")
         db.execute("DELETE FROM local_history.acceptances WHERE position <= %s", (header["floor"],))
         db.execute("UPDATE local_history.cursor_state SET floor_id = %s", (header["floor"],))
     store.write(store.journal, header)

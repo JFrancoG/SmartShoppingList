@@ -28,6 +28,16 @@ class RecoveryTests(unittest.TestCase):
                             rows=[[2, str(uuid.uuid4())], [3, str(self.account)]])
         self.store.write(self.store.journal, self.history)
 
+    def test_interrupted_retirement_blocks_regular_archive_access(self):
+        marker = self.store.history / ".retiring"
+        marker.touch(mode=0o600)
+        self.store.lock.close()
+        with self.assertRaisesRegex(Blocked, "retention interrupted"):
+            Archives()
+        with Archives(resume_retention=True) as cleanup:
+            self.assertEqual(cleanup.read(cleanup.journal), (self.history, b""))
+        self.assertTrue(marker.exists())
+
     def test_retention_uses_authenticated_time_and_only_managed_files(self):
         other = self.store.backups / "important.snapshot"
         other.write_bytes(b"untouched")

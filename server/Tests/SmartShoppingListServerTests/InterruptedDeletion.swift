@@ -24,18 +24,7 @@ func pendingDeletionHandoff() async throws {
     let lab = try IntegratedLab()
     try await lab.withDatabase(.source, legacy: true) {}
     let (pending, survivor) = try await lab.withDatabase(.source) {
-        let survivor = try await ShoppingFixture.user()
-        let group = try await ShoppingFixture.group(survivor)
-        _ = try await StoreQuotaFixture.add(
-            survivor,
-            group: group,
-            store: "Test",
-            count: 3
-        )
-        let sql = try shoppingSQL(database)
-        try await sql.raw("""
-            CREATE TABLE rehearsal_control AS SELECT id FROM users WHERE id = \(bind: survivor.id)
-            """).run()
+        let survivor = try await retentionControl()
         let first = try await PendingDeletion.make()
         let pending = try await PendingDeletion.make()
         try lab.step("pending-start")
@@ -61,6 +50,56 @@ func pendingDeletionHandoff() async throws {
         try #require(try await control.userExists())
         try lab.step("pending-final")
     }
+}
+
+@Test("Retire only covered deletion evidence", .enabled(if: Environment.get("SL_EVIDENCE_RETENTION") == "1"))
+func deletionEvidenceRetention() async throws {
+    let lab = try IntegratedLab()
+    try await lab.withDatabase(.source, legacy: true) {}
+    try await lab.withDatabase(.source) {
+        let survivor = try await retentionControl()
+        let first = try await PendingDeletion.make()
+        let second = try await PendingDeletion.make()
+        let third = try await PendingDeletion.make()
+        try lab.step("retention-start")
+        try await acceptedOnce(first.client, first.request)
+        try lab.step("retention-first")
+        try await first.finish()
+        try lab.step("retention-terminal")
+        let cleanup = AccountDeletionWorker(service: first.client.service)
+        try #require(try await !cleanup.runNext())
+        try lab.step("retention-backup")
+        try await acceptedOnce(second.client, second.request)
+        try lab.step("retention-interrupt")
+        let worker = AccountDeletionWorker(service: second.client.service)
+        try await blockedWorker(worker, second.client)
+        try await blockedBeforeExchange(third.client, third.request)
+        try lab.step("retention-resume")
+        try await second.finish()
+        try await acceptedOnce(third.client, third.request)
+        try lab.step("retention-final")
+        try await third.observe("accepted", confirmed: true)
+        try #require(try await third.client.userExists())
+        let sql = try shoppingSQL(database)
+        let retained = try await sql.raw("SELECT 1 FROM users WHERE id = \(bind: survivor.id)").first()
+        try #require(retained != nil)
+    }
+}
+
+private func retentionControl() async throws -> ShoppingFixture.User {
+    let survivor = try await ShoppingFixture.user()
+    let group = try await ShoppingFixture.group(survivor)
+    _ = try await StoreQuotaFixture.add(
+        survivor,
+        group: group,
+        store: "Test",
+        count: 3
+    )
+    let sql = try shoppingSQL(database)
+    try await sql.raw("""
+        CREATE TABLE rehearsal_control AS SELECT id FROM users WHERE id = \(bind: survivor.id)
+        """).run()
+    return survivor
 }
 
 private struct PendingDeletion {

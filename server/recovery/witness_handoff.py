@@ -31,11 +31,13 @@ def pin(root, name):
     return private(root / "control" / name).read_bytes()
 
 
-def check_rows(source, last, floor, rows, expected):
-    require(floor == 0 and last == expected and [p for p, _ in rows] == list(range(1, expected + 1)),
+def check_rows(source, last, floor, rows, expected, *, expected_floor=0):
+    require(0 <= floor == expected_floor <= expected and last == expected
+            and [p for p, _ in rows] == list(range(floor + 1, expected + 1)),
             "incomplete deletion history")
-    require(len({account for _, account in rows}) == expected, "repeated deletion")
-    return fingerprint([str(source), [[p, str(account)] for p, account in rows]])
+    require(len({account for _, account in rows}) == expected - floor, "repeated deletion")
+    record = [str(source), [[p, str(account)] for p, account in rows]]
+    return fingerprint([floor, *record] if floor else record)
 
 
 def snapshot(db, expected):
@@ -279,15 +281,15 @@ def restore_backup(root, expected):
     restore_confirmed(root, expected, pin(root, "accepted"))
 
 
-def restore_confirmed(root, expected, confirmed):
+def restore_confirmed(root, expected, confirmed, *, expected_floor=0):
     from rehearsal import cli, verify_survivor
 
     require(not (root / "source").exists() and not (root / "vault_a").exists(), "incomplete writer loss")
     with witness.connect(root) as sub:
         trusted(root, sub, True)
     history = witness.history(root)
-    require(check_rows(history["source"], history["last"], history["floor"], history["rows"], expected)
-            == confirmed, "changed final history")
+    require(check_rows(history["source"], history["last"], history["floor"], history["rows"], expected,
+                       expected_floor=expected_floor) == confirmed, "changed final history")
     filename = vault.latest(root)
     vault.unseal(root)
     cutoff = f'{history["source"]}:{expected}'

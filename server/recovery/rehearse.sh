@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --evidence-retention) export SL_LOSS=1 SL_EVIDENCE_RETENTION=1 SL_BASELINE=3 ;;
   --dual-loss)
     for lost in witness receipts; do
       bash "$0" --clean --dual-"$lost"
@@ -86,7 +87,8 @@ if [[ $SL_LOSS == 1 ]]; then
   if [[ ${SL_WAL_COVERAGE:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ]]; then
     mkdir "$SL_LAB"/{supervisor,primary,secondary}
   fi
-  if [[ -n ${SL_DUAL_LOSS:-} || ${SL_RECEIPT_CONTINUITY:-0} == 1 || ${SL_INTERRUPTED_DELETION:-0} == 1 ||
+  if [[ ${SL_EVIDENCE_RETENTION:-0} == 1 || -n ${SL_DUAL_LOSS:-} ||
+        ${SL_RECEIPT_CONTINUITY:-0} == 1 || ${SL_INTERRUPTED_DELETION:-0} == 1 ||
         ${SL_RECEIPT_RECOVERY:-0} == 1 || ${SL_JOINT_HANDOFF:-0} == 1 || ${SL_PENDING_HANDOFF:-0} == 1 ]]; then
     mkdir "$SL_LAB/receipts"
     start receipts "''"
@@ -101,13 +103,15 @@ if [[ $SL_LOSS == 1 ]]; then
     done
     options+=" -c archive_mode=on"
   fi
-  if [[ -n ${SL_DUAL_LOSS:-} || ${SL_WITNESS_HANDOFF:-0} == 1 ||
+  if [[ ${SL_EVIDENCE_RETENTION:-0} == 1 || -n ${SL_DUAL_LOSS:-} ||
+        ${SL_WITNESS_HANDOFF:-0} == 1 ||
         ${SL_JOINT_HANDOFF:-0} == 1 || ${SL_PENDING_HANDOFF:-0} == 1 ]]; then
     for tool in pg_basebackup pg_verifybackup; do
       [[ $("$tool" --version) == *" 18."* ]] || exit 1
     done
   fi
-  if [[ -n ${SL_DUAL_LOSS:-} || ${SL_WAL_PROMOTION:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ||
+  if [[ ${SL_EVIDENCE_RETENTION:-0} == 1 || -n ${SL_DUAL_LOSS:-} ||
+        ${SL_WAL_PROMOTION:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ||
         ${SL_WITNESS_HANDOFF:-0} == 1 ||
         ${SL_WITNESS_RECOVERY:-0} == 1 || ${SL_RECEIPT_CONTINUITY:-0} == 1 ||
         ${SL_INTERRUPTED_DELETION:-0} == 1 || ${SL_RECEIPT_RECOVERY:-0} == 1 ||
@@ -200,6 +204,18 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   exit 0
 fi
 "$SL_PYTHON" recovery/local.py keygen
+if [[ ${SL_EVIDENCE_RETENTION:-0} == 1 ]]; then
+  export SL_SOURCE_PORT=$SL_PORT
+  swift test --skip-build --filter deletionEvidenceRetention
+  test -s "$SL_LAB/control/retained"
+  test ! -e "$SL_LAB/control/quarantined"
+  "$SL_PYTHON" recovery/evidence_retention.py lose
+  start target "''"
+  "$SL_PYTHON" recovery/evidence_retention.py restore
+  test -f "$SL_LAB/witness-restored"
+  echo "PASS retention, retained backup replayed only the remaining deletions"
+  exit 0
+fi
 if [[ -n ${SL_DUAL_LOSS:-} ]]; then
   export SL_SOURCE_PORT=$SL_PORT SL_REPLICA=$SL_SOURCE
   swift test --skip-build --filter dualDeletionLoss
