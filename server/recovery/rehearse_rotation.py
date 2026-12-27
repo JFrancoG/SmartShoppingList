@@ -15,12 +15,26 @@ from wal_rotation import CUT, classify, inspect, replacement_proof, retire
 import witness
 
 
-def interrupt(root):
+def interrupt(root, promoted):
     def after_vault(name):
         if name == "vault_a":
             os._exit(75)  # Abrupt loss of the cleaner, after the first directory was synced.
 
-    retire(Repository(root), CUT, after_vault=after_vault)
+    from promotion_archive import PromotionRepository
+    repo = PromotionRepository(root) if promoted else Repository(root)
+    retire(repo, CUT, after_vault=after_vault, promoted=promoted)
+
+
+def interrupt_between_vaults(root, before, after, *, promoted=False):
+    process = multiprocessing.get_context("spawn").Process(target=interrupt, args=(root, promoted))
+    process.start()
+    process.join(60)
+    if process.is_alive():
+        process.kill()
+        process.join()
+    require(process.exitcode == 75, "unexpected cleaner exit")
+    for folder, expected in zip(vault.VAULTS, (after.keep, before.keep), strict=True):
+        require({p.name for p in (root / folder).iterdir()} == expected, "wrong interruption point")
 
 
 def replay(repo, index, now, record, marker, earlier):
@@ -72,15 +86,7 @@ def exercise(root):
     require(inspect(repo, before.keep) == sizes, "premature cleanup")
     print("PASS rotation, expired restore and cleanup with missing shared WAL refused", flush=True)
 
-    process = multiprocessing.get_context("spawn").Process(target=interrupt, args=(root,))
-    process.start()
-    process.join(60)
-    if process.is_alive():
-        process.kill()
-        process.join()
-    require(process.exitcode == 75, "unexpected cleaner exit")
-    for folder, expected in zip(vault.VAULTS, (after.keep, before.keep), strict=True):
-        require({p.name for p in (root / folder).iterdir()} == expected, "wrong interruption point")
+    interrupt_between_vaults(root, before, after)
     final = retire(repo, CUT + 1)
     require(retire(repo, CUT + 2) == final and all(final[v] < sizes[v] for v in vault.VAULTS),
             "rotation not idempotent")

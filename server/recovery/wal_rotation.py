@@ -74,7 +74,7 @@ def classify(index, now):
     return Plan(frozenset(keep), frozenset(all_names - keep), tuple(bases))
 
 
-def inspect(repo, required, optional=frozenset()):
+def inspect(repo, required, optional=frozenset(), *, pins=None):
     """Authenticate every present file. Only a sealed in-progress deletion allows absences."""
     sizes = {}
     seen = {}
@@ -89,6 +89,8 @@ def inspect(repo, required, optional=frozenset()):
             data = repo.read(vault, name)
             require(data and (not SEGMENT.fullmatch(name) or len(data) == SIZE), "invalid object length")
             digest = hashlib.sha256(data).digest()
+            if pins is not None:
+                require(digest.hex() == pins[name], "object changed since catalog")
             require(seen.setdefault(name, digest) == digest, "different archive contents")
             sizes[vault] += path.stat().st_size
     return sizes
@@ -98,7 +100,7 @@ def replacement_proof(receipt, base, end):
     return json.dumps([hashlib.sha256(receipt).hexdigest(), base, end]).encode()
 
 
-def retire(repo, now, *, after_vault=None):
+def retire(repo, now, *, after_vault=None, promoted=False):
     """Resume the same sealed decision after interruption. Never accept deletion paths as input."""
     root = repo.root
     check_root(root)
@@ -107,17 +109,23 @@ def retire(repo, now, *, after_vault=None):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         receipt = repo.read("control", "receipt")
         index = json.loads(receipt)
-        plan = classify(index, now)
-        require(plan.retire, "nothing to rotate")
-        # No cleanup until a real replacement restore and both deletion checks succeeded.
-        expected = replacement_proof(receipt, plan.bases[0], index["records"][-1]["end"])
-        require(repo.read("control", "successor") == expected, "unverified replacement")
+        pins = None
+        if promoted:
+            from timeline_rotation import authorize
+            plan = authorize(repo, receipt, index, now)
+            pins = index["pins"]
+        else:
+            plan = classify(index, now)
+            require(plan.retire, "nothing to rotate")
+            # No cleanup until a real replacement restore and both deletion checks succeeded.
+            expected = replacement_proof(receipt, plan.bases[0], index["records"][-1]["end"])
+            require(repo.read("control", "successor") == expected, "unverified replacement")
         intent = json.dumps([hashlib.sha256(receipt).hexdigest(), sorted(plan.retire)]).encode()
         if repo.path("control", "rotation").exists():
             require(repo.read("control", "rotation") == intent, "different rotation")
-            inspect(repo, plan.keep, plan.retire)
+            inspect(repo, plan.keep, plan.retire, pins=pins)
         else:
-            inspect(repo, plan.keep | plan.retire)
+            inspect(repo, plan.keep | plan.retire, pins=pins)
             repo.save("rotation", intent, ("control",))
         for vault in VAULTS:
             folder = private(root / vault, directory=True)
@@ -133,7 +141,7 @@ def retire(repo, now, *, after_vault=None):
             require({p.name for p in folder.iterdir()} == plan.keep, "incomplete removal")
             if after_vault:
                 after_vault(vault)
-        sizes = inspect(repo, plan.keep)
+        sizes = inspect(repo, plan.keep, pins=pins)
         # Finish removing overdue artifacts, but never report late cleanup as compliant.
         require(all(now <= row["original"] + MAX_AGE for row in index["records"]
                     if row["base"] in plan.retire), "late archive removal")

@@ -10,13 +10,16 @@ from vault import VAULTS
 
 HISTORY = "00000002.history"
 CHILD = re.compile(r"0000000200000000[0-9A-F]{8}")
+CHILD_BACKUP = re.compile(CHILD.pattern + r"\.[0-9A-F]{8}\.backup")
+CHILD_BASE = re.compile(r"base\." + CHILD.pattern)
 PARTIAL = re.compile(r"0000000100000000[0-9A-F]{8}\.partial")
 
 
 class PromotionRepository(Repository):
     def path(self, directory, name):
         if ((directory == "control" and name == "promotion") or
-                (directory in VAULTS and (name == HISTORY or CHILD.fullmatch(name) or PARTIAL.fullmatch(name)))):
+                (directory in VAULTS and (name == HISTORY or CHILD.fullmatch(name) or PARTIAL.fullmatch(name)
+                                          or CHILD_BACKUP.fullmatch(name) or CHILD_BASE.fullmatch(name)))):
             return private(self.root / directory, directory=True) / name
         return super().path(directory, name)
 
@@ -49,11 +52,15 @@ def archive_child(root, name):
         data = private(root / "target/db/pg_wal" / name).read_bytes()
         require(len(data) == SIZE and all(repo.read(d, name) == data for d in VAULTS), "parent WAL conflict")
         return
-    require(name == HISTORY or (CHILD.fullmatch(name) and number <= int(name[-8:], 16) < number + 16)
+    backup = CHILD_BACKUP.fullmatch(name)
+    require(name == HISTORY or ((CHILD.fullmatch(name) or backup) and number <= int(name[16:24], 16) < number + 16)
             or name == f"0000000100000000{number:08X}.partial", "unexpected promoted archive name")
     payload = private(root / "target/db/pg_wal" / name).read_bytes()
     if name == HISTORY:
         require(history_fork(payload) == fork, "wrong branch point")
+    elif backup:
+        require(payload.startswith(b"START WAL LOCATION: ") and b"(file " + name[:24].encode() + b")" in
+                payload.splitlines()[0], "invalid promoted backup history")
     else:
         require(len(payload) == SIZE, "invalid WAL size")
     repo.save(name, payload)
