@@ -205,7 +205,7 @@ def readmit(root):
     print("PASS receipts, lost reply reconciled once and stale connection rejected", flush=True)
 
 
-def crash(root):
+def lose_writer(root):
     # No final query, drain or checkpoint on the publisher.
     source = root / "source"
     require(source_instance(source) == pin(root, "source"), "writer changed")
@@ -214,7 +214,21 @@ def crash(root):
     shutil.rmtree(source)
     lose_backup(root)
     publish(root / "control/retired", b"offline")
+
+
+def crash(root):
+    lose_writer(root)
     print("PASS receipts, concurrent acceptances followed by immediate writer loss", flush=True)
+
+
+def recovery_cut(root, sub, store, expected):
+    require(not (root / "source").exists(), "publisher still present")
+    require(not (root / "control/quarantined").exists(), "recovery quarantined")
+    trusted(root, sub, True)
+    check_store(root, store)
+    count, confirmed = compare(root, sub, store)
+    require(count == expected, "missing acknowledged deletion")
+    return confirmed
 
 
 def restore(root):
@@ -231,10 +245,9 @@ def restore(root):
             with store.transaction(force_rollback=True):
                 require(store.execute(change).rowcount == 1, "fault not injected")
                 refused(lambda: compare(root, sub, store), reason)
-        count, confirmed = compare(root, sub, store)
-        require(count == 3, "missing acknowledged deletion")
+        confirmed = recovery_cut(root, sub, store, 3)
     print("PASS receipts, stale incomplete and divergent evidence refused", flush=True)
-    restore_confirmed(root, count, confirmed)
+    restore_confirmed(root, 3, confirmed)
 
 
 if __name__ == "__main__":

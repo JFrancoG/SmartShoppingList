@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF y #54-AG
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG y #54-AH
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF y #54-AG todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG y #54-AH todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -23,6 +23,7 @@ python3 recovery/ci_rehearsals.py timeline-rotation
 python3 recovery/ci_rehearsals.py witness-handoff
 python3 recovery/ci_rehearsals.py witness-recovery
 python3 recovery/ci_rehearsals.py receipt-continuity
+python3 recovery/ci_rehearsals.py interrupted-deletion
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -97,6 +98,10 @@ Ejecutar `python3 recovery/ci_rehearsals.py witness-recovery`. El [ensayo](../..
 ## Comprobante independiente de cada baja · #54-AG
 
 Ejecutar `python3 recovery/ci_rehearsals.py receipt-continuity`. El [ensayo](../../docs/validation/issue-54-receipt-continuity.md) añade al escritor y al testigo un tercer PostgreSQL que conserva una huella por baja. Interrumpe la aplicación del primer comprobante, comprueba la espera del servicio, descarta la respuesta y concilia la operación. Tras dos bajas concurrentes se pierde el escritor sin guardar un corte final. El diario del testigo debe coincidir con los comprobantes antes de restaurar.
+
+## Interrupción de la confirmación de una baja · #54-AH
+
+Ejecutar `python3 recovery/ci_rehearsals.py interrupted-deletion`. El [ensayo](../../docs/validation/issue-54-interrupted-deletion.md) cancela la espera de replicación, corta una conexión del servicio y pierde el escritor mientras el comprobante sigue pendiente. Contrasta la señal local con la evidencia externa, prueba el bloqueo del trabajador y exige que un segundo intento de recuperación respete la cuarentena. Tanto el filtro de respuestas como la autorización del trabajador solo existen en este laboratorio.
 
 ## Conciliación en cuarentena · #54-J
 

@@ -33,6 +33,7 @@ on:
       - codex/issue-54ad-wal-timeline-rotation
       - codex/issue-54ae-deletion-witness-handoff
       - codex/issue-54af-deletion-witness-recovery
+      - codex/issue-54ag-deletion-receipt-continuity
   push:
     branches: [main]
   workflow_dispatch:
@@ -254,6 +255,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py receipt-continuity
+      - name: Interrupt deletion confirmation and verify recovery quarantine
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py interrupted-deletion
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         working-directory: /home/recovery/server
         run: |
