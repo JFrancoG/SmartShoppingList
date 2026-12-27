@@ -100,6 +100,10 @@ def replacement_proof(receipt, base, end):
     return json.dumps([hashlib.sha256(receipt).hexdigest(), base, end]).encode()
 
 
+def rotation_intent(receipt, plan):
+    return json.dumps([hashlib.sha256(receipt).hexdigest(), sorted(plan.retire)]).encode()
+
+
 def retire(repo, now, *, after_vault=None, promoted=False):
     """Resume the same sealed decision after interruption. Never accept deletion paths as input."""
     root = repo.root
@@ -110,7 +114,11 @@ def retire(repo, now, *, after_vault=None, promoted=False):
         receipt = repo.read("control", "receipt")
         index = json.loads(receipt)
         pins = None
-        if promoted:
+        if "coordinated" in index:
+            from coordinated_retention import authorize
+            plan = authorize(repo, receipt, index, now)
+            pins = index["pins"]
+        elif promoted:
             from timeline_rotation import authorize
             plan = authorize(repo, receipt, index, now)
             pins = index["pins"]
@@ -120,7 +128,7 @@ def retire(repo, now, *, after_vault=None, promoted=False):
             # No cleanup until a real replacement restore and both deletion checks succeeded.
             expected = replacement_proof(receipt, plan.bases[0], index["records"][-1]["end"])
             require(repo.read("control", "successor") == expected, "unverified replacement")
-        intent = json.dumps([hashlib.sha256(receipt).hexdigest(), sorted(plan.retire)]).encode()
+        intent = rotation_intent(receipt, plan)
         if repo.path("control", "rotation").exists():
             require(repo.read("control", "rotation") == intent, "different rotation")
             inspect(repo, plan.keep, plan.retire, pins=pins)

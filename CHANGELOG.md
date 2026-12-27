@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): coordinate deletion expiry with WAL rotation
+
 - 2026-12-27 | ✅ test(recovery): rebuild subscribers after evidence expiry
 
 - 2026-12-27 | ✅ test(recovery): retire expired deletion evidence safely

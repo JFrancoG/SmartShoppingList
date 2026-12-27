@@ -66,11 +66,11 @@ def change_items(db, name):
     return db.execute("SELECT pg_current_wal_insert_lsn()::text").fetchone()[0]
 
 
-def capture(cluster, db, root, repo, system, size, *, versioned=False):
+def capture(cluster, db, root, repo, system, size, *, versioned=False, expected_cursor=0):
     start = time.monotonic()
     first = physical(cluster, root, repo, str(system), versioned)
     record = dict(state(db), first=first, backup_s=time.monotonic() - start, major=18, segment_size=size)
-    require(record["last"] == 0, "unexpected initial cursor")
+    require(record["last"] == record["floor"] == expected_cursor, "unexpected initial cursor")
     record["early_lsn"] = change_items(db, "Pan")
     record["target"] = db.execute("SELECT clock_timestamp()").fetchone()[0].isoformat()
     switch(db)
@@ -90,7 +90,7 @@ def capture(cluster, db, root, repo, system, size, *, versioned=False):
     return record
 
 
-def prepare_archive(root, *, baseline=12):
+def prepare_archive(root, *, baseline=12, versioned=False):
     check_root(root)
     cluster = Cluster()
     require(cluster.socket == (root / "source").resolve(), "unexpected publisher")
@@ -115,7 +115,7 @@ def prepare_archive(root, *, baseline=12):
             records = [capture(cluster, db, root, repo, system, size, versioned=True) for _ in range(3)]
             record = catalog(repo, records)
         else:
-            record = capture(cluster, db, root, repo, system, size)
+            record = capture(cluster, db, root, repo, system, size, versioned=versioned)
     return repo, record
 
 
@@ -197,7 +197,7 @@ def check_promotion_replay(db, earlier):
                 "missing or duplicated transaction")
 
 
-def restore(root, repo, cluster, record, accounts, earlier, *, marker=None, baseline=12):
+def restore(root, repo, cluster, record, accounts, earlier, *, marker=None, baseline=12, expected_cursor=0):
     from rehearsal import verify_survivor
 
     start = time.monotonic()
@@ -220,7 +220,16 @@ def restore(root, repo, cluster, record, accounts, earlier, *, marker=None, base
         items = db.execute("SELECT name FROM items WHERE created_by IN (SELECT id FROM rehearsal_control)")
         require(items.fetchall() == [(expected,)] * 3, "wrong replay point")
         cursor = state(db)
-        require(cursor["source"] == record["source"] and cursor["last"] == 0, "unexpected replay cursor")
+        require(cursor["source"] == record["source"] and cursor["last"] == cursor["floor"] == expected_cursor,
+                "unexpected replay cursor")
+        if expected_cursor:
+            require(db.execute("""
+                SELECT NOT EXISTS (SELECT FROM local_history.acceptances)
+                   AND NOT EXISTS (SELECT FROM local_history.receipts)
+                   AND NOT EXISTS (SELECT FROM local_history.confirmed_jobs)
+                   AND NOT EXISTS (SELECT FROM local_history.purged_positions)
+                   AND NOT EXISTS (SELECT FROM account_deletion_jobs WHERE accepted_at IS NOT NULL)
+            """).fetchone() == (True,), "expired deletion evidence restored")
         require(db.execute("SELECT count(*) FROM users WHERE id = %s AND deleting_at IS NULL",
                            (accounts[0],)).fetchone() == (1,), "missing post-cut deletion fixture")
         db.execute("DROP SCHEMA local_history CASCADE")

@@ -40,6 +40,7 @@ on:
       - codex/issue-54ak-interrupted-handoff
       - codex/issue-54al-dual-loss
       - codex/issue-54am-evidence-retention
+      - codex/issue-54an-retained-recovery
   push:
     branches: [main]
   workflow_dispatch:
@@ -310,6 +311,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py retained-recovery
+      - name: Coordinate deletion evidence expiry with physical backup and WAL rotation
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py coordinated-retention
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         working-directory: /home/recovery/server
         run: |

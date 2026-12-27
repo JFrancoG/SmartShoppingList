@@ -86,6 +86,18 @@ def retention_phases(lost=None):
 
 
 EVIDENCE = {
+    "coordinated-retention": (
+        "PASS coordinated, original physical base and two synchronous stores ready",
+        "PASS coordinated, pending purge refused and old evidence held independently",
+        "PASS coordinated, three bases sealed and later deletion confirmed beyond WAL",
+        "PASS coordinated, original target required both independent deletions",
+        "PASS coordinated, both successors recovered without the expired event",
+        "PASS coordinated, obsolete restore, divergent evidence and missing shared WAL refused",
+        "PASS coordinated, hold survived interrupted cleanup until both vaults agreed",
+        "PASS coordinated, interrupted receipt removal resumed without reviving the held event",
+        "PASS coordinated, both remaining bases replayed only the later deletion",
+        "PASS coordinated, five isolated physical restores verified",
+    ),
     "retained-recovery": retention_phases("witness") + retention_phases("receipts"),
     "evidence-retention": retention_phases(),
     "dual-loss": dual_phases("witness") + dual_phases("receipts"),
@@ -446,6 +458,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "coordinated-retention": ["bash", "recovery/rehearse.sh", "--coordinated-retention"],
         "retained-recovery": ["bash", "recovery/rehearse.sh", "--retained-recovery"],
         "evidence-retention": ["bash", "recovery/rehearse.sh", "--evidence-retention"],
         "dual-loss": ["bash", "recovery/rehearse.sh", "--dual-loss"],
