@@ -42,7 +42,21 @@ PITR_PHASES = (
     "PASS pitr, both isolated targets verified after source loss",
 )
 
+PROMOTED = (
+    "PASS promotion, verified synchronous receipt and destroyed original writer",
+    "PASS promotion, both vaults verified across the timeline switch",
+)
+
 EVIDENCE = {
+    "timeline-rotation": (
+        *PROMOTED,
+        "PASS timeline rotation, live parent and unverified replacements protected",
+        "PASS timeline rotation, both PITR targets and latest state from all three bases verified",
+        "PASS timeline rotation, expired restore, damaged history, shared WAL and journal gap rejected",
+        "PASS timeline rotation, interrupted removal resumed only with intact live dependencies",
+        "PASS timeline rotation, both child bases recovered from one vault with both deletions",
+        "PASS timeline rotation, seven isolated recoveries verified",
+    ),
     "wal-writes": (
         "PASS writes, initial denial and stale transaction rejected across admission windows",
         "PASS writes, missing WAL rolled back concurrent work and closed all public tables",
@@ -51,8 +65,7 @@ EVIDENCE = {
         "PASS writes, worker and application shut down after recovery",
     ),
     "wal-promotion": (
-        "PASS promotion, verified synchronous receipt and destroyed original writer",
-        "PASS promotion, both vaults verified across the timeline switch",
+        *PROMOTED,
         "PASS promotion, second writer lost and cross-timeline cleanup refused",
         "PASS promotion, incomplete WAL, history and deletion evidence rejected",
         "PASS promotion, new timeline restored with both receipts and both deletions",
@@ -241,15 +254,36 @@ def rotation_report(output):
             or report["retained_wal"] < 6 or report["retained_wal"] + report["removed_wal"] > 16
             or report["released_wal_bytes"] != report["removed_wal"] * segment):
         raise RuntimeError("invalid rotation evidence")
+    check_rotation_sizes(report, report["retained_wal"], report["removed_wal"])
+    return reports[0]
+
+
+def timeline_report(output):
+    reports = [line for line in output.splitlines() if line.startswith("TIMELINE ")]
+    if len(reports) != 1:
+        raise RuntimeError("expected one timeline report")
+    report = json.loads(reports[0].removeprefix("TIMELINE "))
+    counts = {"parent_removed", "child_removed", "child_kept", "remaining_bases"}
+    if (not isinstance(report, dict) or set(report) != counts | {"before", "after"}
+            or any(type(report[key]) is not int for key in counts)
+            or report["remaining_bases"] != 2 or not 3 <= report["parent_removed"] <= 16
+            or report["child_removed"] < 2 or report["child_kept"] < 6
+            or report["child_removed"] + report["child_kept"] > 16):
+        raise RuntimeError("invalid timeline rotation evidence")
+    check_rotation_sizes(report, report["child_kept"], report["parent_removed"] + report["child_removed"])
+    return reports[0]
+
+
+def check_rotation_sizes(report, kept, removed):
+    segment = 16 * 1024**2
     for step in ("before", "after"):
         sizes = report[step]
         if (not isinstance(sizes, dict) or set(sizes) != {"vault_a", "vault_b"}
                 or any(type(v) is not int for v in sizes.values()) or sizes["vault_a"] != sizes["vault_b"]):
             raise RuntimeError("invalid rotation inventory")
-    if (report["after"]["vault_a"] <= report["retained_wal"] * segment
-            or report["before"]["vault_a"] - report["after"]["vault_a"] <= report["released_wal_bytes"]):
+    if (report["after"]["vault_a"] <= kept * segment
+            or report["before"]["vault_a"] - report["after"]["vault_a"] <= removed * segment):
         raise RuntimeError("invalid rotation savings")
-    return reports[0]
 
 
 def wal_report(output):
@@ -305,6 +339,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "timeline-rotation": ["bash", "recovery/rehearse.sh", "--timeline-rotation"],
         "wal-writes": ["bash", "recovery/rehearse.sh", "--wal-writes"],
         "wal-promotion": ["bash", "recovery/rehearse.sh", "--wal-promotion"],
         "wal-rotation": ["bash", "recovery/rehearse.sh", "--wal-rotation"],
@@ -333,6 +368,8 @@ def run(server, drill, image=None):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "timeline-rotation":
+        print(timeline_report(result.stdout))
     if drill == "wal-promotion":
         print(promotion_report(result.stdout))
     if drill == "wal-rotation":

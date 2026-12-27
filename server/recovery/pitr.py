@@ -18,6 +18,7 @@ from archive import Archives, LIFETIME, private, publish, require
 from integrated import isolated, ledger
 from local import Cluster, HERE, state
 from pitr_archive import Repository, SEGMENT, SIZE, chain, check_root
+from promotion_archive import CHILD
 from reconcile import refused
 import vault
 import witness
@@ -28,17 +29,20 @@ def verify_backup(directory, wal):
                    capture_output=True, timeout=60)
 
 
-def physical(cluster, root, repo, system, versioned):
-    directory = root / "source/base"
+def physical(cluster, root, repo, system, versioned, *, promoted=False):
+    publisher = root / ("target" if promoted else "source")
+    require(cluster.socket == publisher.resolve() and (not promoted or not (root / "source").exists()),
+            "unexpected backup publisher")
+    directory = publisher / "base"
     subprocess.run(["pg_basebackup", "-D", directory, "--no-password", "--checkpoint=fast",
                     "--wal-method=none", "--manifest-checksums=SHA256"], env=cluster.env,
                    check=True, capture_output=True, timeout=90)
     manifest = json.loads((directory / "backup_manifest").read_bytes())
     require(str(manifest["System-Identifier"]) == system and
-            [r["Timeline"] for r in manifest["WAL-Ranges"]] == [1], "foreign backup")
+            [r["Timeline"] for r in manifest["WAL-Ranges"]] == [2 if promoted else 1], "foreign backup")
     first = (directory / "backup_label").read_text().split("(file ", 1)[1].split(")", 1)[0]
-    require(SEGMENT.fullmatch(first), "unexpected first segment")
-    verify_backup(directory, root / "source/db/pg_wal")
+    require((CHILD if promoted else SEGMENT).fullmatch(first), "unexpected first segment")
+    verify_backup(directory, publisher / "db/pg_wal")
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz", compresslevel=1) as output:
         output.add(directory, arcname="db")
@@ -152,7 +156,7 @@ def boot(root, repo, cluster, record, earlier):
     with tarfile.open(fileobj=io.BytesIO(repo.read("vault_b", record.get("base", "base"))), mode="r:gz") as backup:
         backup.extractall(target, filter="data")
     verify_backup(directory, target / "wal")
-    timeline = 2 if not earlier and "fork" in record else 1
+    timeline = 2 if "fork" in record and (not earlier or record.get("base_timeline") == 2) else 1
     settings = f"""archive_mode = off
 listen_addresses = ''
 hot_standby = off
@@ -204,7 +208,7 @@ def restore(root, repo, cluster, record, accounts, earlier, *, marker=None, base
         ledger(db, baseline, 12)
         expected = "Pan" if earlier else "Arroz"
         if "fork" in record:
-            check_promotion_replay(db, earlier)
+            check_promotion_replay(db, earlier and record.get("base_timeline") != 2)
             if not earlier:
                 expected = "Avena"
         if not earlier and "probe" in record:

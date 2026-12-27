@@ -79,6 +79,9 @@ def prepare(root):
     wait_for_archive(root, record["child_end"])
     verify(repo, record)
     record["promotion_s"] = time.monotonic() - started
+    if os.environ.get("SL_TIMELINE_ROTATION") == "1":
+        from rehearse_timeline_rotation import capture
+        record = capture(root, repo, record)
     repo.save("receipt", json.dumps(record).encode(), ("control",))
     publish(root / "writer.pin", source_instance(target))
     print("PASS promotion, both vaults verified across the timeline switch", flush=True)
@@ -100,9 +103,7 @@ def reject_damage(root, repo, record, parent, child):
     require(not (root / "target/wal").exists(), "partial restore exposed")
 
 
-def recover(root):
-    from wal_rotation import CUT, retire
-
+def lose_writer(root):
     target = root / "target"
     require(not (root / "source").exists() and private(root / "writer.pin").read_bytes() == source_instance(target),
             "unexpected second writer")
@@ -115,6 +116,13 @@ def recover(root):
     history = witness.history(root)
     require(history["last"] == 1, "missing witnessed deletion")
     vault.unseal(root)
+    return started, history
+
+
+def recover(root):
+    from wal_rotation import CUT, retire
+
+    started, history = lose_writer(root)
     repo = PromotionRepository(root)
     record = json.loads(repo.read("control", "receipt"))
     pitr.validate(record)
@@ -135,7 +143,7 @@ def recover(root):
     restore_start = time.monotonic()
     stage(root, repo, record)
     cluster = Cluster()
-    require(cluster.socket == target.resolve(), "unexpected restore target")
+    require(cluster.socket == (root / "target").resolve(), "unexpected restore target")
     _, verified = pitr.restore(root, repo, cluster, record, accounts, False, baseline=3)
     print("PASS promotion, new timeline restored with both receipts and both deletions", flush=True)
     earlier, _ = pitr.restore(root, repo, cluster, record, accounts, True, baseline=3)

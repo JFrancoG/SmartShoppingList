@@ -26,6 +26,7 @@ case ${1:-} in
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
+  --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
   --wal-rotation) export SL_LOSS=1 SL_PITR=1 SL_ROTATION=1 ;;
   --wal-coverage) export SL_LOSS=1 SL_PITR=1 SL_WAL_COVERAGE=1 ;;
@@ -182,6 +183,14 @@ if [[ ${SL_WAL_PROMOTION:-0} == 1 ]]; then
   swift test --skip-build --filter walPromotion
   test -s "$SL_LAB/control/receipt"
   export SL_SOCKET_DIR="$SL_LAB/target"
+  if [[ ${SL_TIMELINE_ROTATION:-0} == 1 ]]; then
+    "$SL_PYTHON" recovery/rehearse_timeline_rotation.py
+    for marker in parent across oldest-live successor newest earlier latest; do
+      test -f "$SL_LAB/$marker"
+    done
+    echo "PASS timeline rotation, seven isolated recoveries verified"
+    exit 0
+  fi
   "$SL_PYTHON" recovery/rehearse_promotion.py recover
   test -f "$SL_LAB/earlier"
   test -f "$SL_LAB/latest"
