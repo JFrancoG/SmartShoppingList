@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --wal-rotation) export SL_LOSS=1 SL_PITR=1 SL_ROTATION=1 ;;
   --wal-coverage) export SL_LOSS=1 SL_PITR=1 SL_WAL_COVERAGE=1 ;;
   --pitr) export SL_LOSS=1 SL_PITR=1 ;;
   --loss) export SL_LOSS=1 ;;
@@ -208,13 +209,25 @@ if [[ $SL_LOSS == 1 ]]; then
       cat "$SL_LAB/control/wal-report"
     fi
     test -s "$SL_LAB/control/receipt"
-    echo "PASS pitr, verified physical base and continuous WAL in both vaults"
+    if [[ ${SL_ROTATION:-0} != 1 ]]; then
+      echo "PASS pitr, verified physical base and continuous WAL in both vaults"
+    fi
     export SL_LOSS_TIME SL_LOSS_START
     read -r SL_LOSS_TIME SL_LOSS_START < <("$SL_PYTHON" -c 'import time; print(time.time(), time.monotonic())')
   fi
   pg_ctl -D "$SL_LAB/source/db" -m immediate -w stop >/dev/null
-  rm -rf "$SL_LAB"/{source,keys,backups,history,vault_a}
+  rm -rf "$SL_LAB"/{source,keys,backups,history}
   mkdir "$SL_LAB"/{keys,backups,history}
+  if [[ ${SL_ROTATION:-0} == 1 ]]; then
+    export SL_SOCKET_DIR="$SL_LAB/target"
+    "$SL_PYTHON" recovery/rehearse_rotation.py
+    for marker in before successor earlier latest; do
+      test -f "$SL_LAB/$marker"
+    done
+    echo "PASS rotation, all four restores verified after source loss"
+    exit 0
+  fi
+  rm -rf "$SL_LAB/vault_a"
   if [[ ${SL_PITR:-0} == 1 ]]; then
     export SL_SOCKET_DIR="$SL_LAB/target"
     "$SL_PYTHON" recovery/pitr.py

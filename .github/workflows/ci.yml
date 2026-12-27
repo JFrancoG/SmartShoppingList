@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75, #76, #77, #78, #79, #80, #81, #82, #83, #84 and #85.
+    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75, #76, #77, #78, #79, #80, #81, #82, #83, #84, #85 and #86.
     branches:
       - main
       - codex/issue-54a-backup-recovery
@@ -26,6 +26,7 @@ on:
       - codex/issue-54w-server-provisioning
       - codex/issue-54x-hosting-capacity
       - codex/issue-54y-point-in-time-recovery
+      - codex/issue-54z-wal-coverage
   push:
     branches: [main]
   workflow_dispatch:
@@ -198,6 +199,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py wal-coverage
+      - name: Rotate physical backups and shared WAL after losing the publisher
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py wal-rotation
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         working-directory: /home/recovery/server
         run: |
