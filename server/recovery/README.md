@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD y #54-AE
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE y #54-AF
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD y #54-AE todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE y #54-AF todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -21,6 +21,7 @@ python3 recovery/ci_rehearsals.py wal-promotion
 python3 recovery/ci_rehearsals.py wal-writes
 python3 recovery/ci_rehearsals.py timeline-rotation
 python3 recovery/ci_rehearsals.py witness-handoff
+python3 recovery/ci_rehearsals.py witness-recovery
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -37,7 +38,7 @@ python3 recovery/ci_rehearsals.py identity
 python3 recovery/ci_rehearsals.py domains
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 202 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia, conciliación, disponibilidad, tráfico, trabajadores, identidad, dominios, aprovisionamiento, alojamiento, recuperación a un instante, cobertura y rotación de WAL, promoción, rotación entre líneas temporales, transferencia del testigo y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 215 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia, conciliación, disponibilidad, tráfico, trabajadores, identidad, dominios, aprovisionamiento, alojamiento, recuperación a un instante, cobertura y rotación de WAL, promoción, rotación entre líneas temporales, transferencia y recuperación del testigo y control de la CI. Rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba, el ensayo anterior de Docker, la prueba integral de #54-K y el escritor de #54-M. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -87,6 +88,10 @@ Con los requisitos de #54-Y, ejecutar `python3 recovery/ci_rehearsals.py timelin
 ## Transferencia del testigo de bajas · #54-AE
 
 Con `pg_basebackup` y `pg_verifybackup` de PostgreSQL 18, ejecutar `python3 recovery/ci_rehearsals.py witness-handoff`. El [ensayo](../../docs/validation/issue-54-witness-handoff.md) registra una baja en el origen y otra tras promover la réplica con la misma suscripción lógica. Bloquea la aceptación hasta comprobar la continuidad del testigo. Tras perder ambos escritores restaura una copia anterior a las dos bajas y comprueba que solo permanece la cuenta de control.
+
+## Reinicio y pérdida del testigo de bajas · #54-AF
+
+Ejecutar `python3 recovery/ci_rehearsals.py witness-recovery`. El [ensayo](../../docs/validation/issue-54-witness-recovery.md) detiene el testigo después de la primera baja y elimina su clúster después de la segunda. El escritor debe conservar la ranura de replicación y un historial que coincida con la última confirmación independiente. El testigo reconstruido recibe una tercera baja. Tras perder el escritor, la restauración desde una copia anterior a las tres bajas conserva solo la cuenta de control.
 
 ## Conciliación en cuarentena · #54-J
 

@@ -48,6 +48,15 @@ PROMOTED = (
 )
 
 EVIDENCE = {
+    "witness-recovery": (
+        "PASS witness recovery, encrypted snapshot and synchronous witness ready",
+        "PASS witness recovery, stopped witness and refused unconfirmed commit",
+        "PASS witness recovery, restarted subscriber revalidated before retry",
+        "PASS witness recovery, original witness destroyed after two confirmations",
+        "PASS witness recovery, replacement reseeded from verified writer and readmitted",
+        "PASS witness recovery, three receipts and three witnessed acceptances verified",
+        "PASS witness recovery, all three deletions replayed after writer loss",
+    ),
     "witness-handoff": (
         "PASS witness, initial backup and synchronized failover slot verified",
         "PASS witness, first acceptance preserved after loss and promotion",
@@ -348,6 +357,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "witness-recovery": ["bash", "recovery/rehearse.sh", "--witness-recovery"],
         "witness-handoff": ["bash", "recovery/rehearse.sh", "--witness-handoff"],
         "timeline-rotation": ["bash", "recovery/rehearse.sh", "--timeline-rotation"],
         "wal-writes": ["bash", "recovery/rehearse.sh", "--wal-writes"],
