@@ -193,7 +193,10 @@ struct IntegratedLab {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
-        if phase.hasPrefix("interruption-") {
+        if phase.hasPrefix("recover-receipts-") {
+            try #require(Environment.get("SL_RECEIPT_RECOVERY") == "1")
+            script = "receipt_recovery.py"
+        } else if phase.hasPrefix("interruption-") {
             try #require(Environment.get("SL_INTERRUPTED_DELETION") == "1")
             script = "interrupted_deletion.py"
         } else if phase.hasPrefix("receipts-") {
