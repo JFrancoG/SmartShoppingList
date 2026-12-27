@@ -53,7 +53,9 @@ BEGIN
     IF NOT EXISTS (
         SELECT FROM local_history.admission a JOIN local_history.receipt_sender s
           ON a.receipt_pid = s.pid AND a.receipt_start = s.backend_start
-        WHERE a.policy = 'FIRST 2 (loss_witness, loss_receipts)'
+        WHERE a.policy = current_setting('synchronous_standby_names')
+          AND a.policy IN ('FIRST 2 (loss_witness, loss_receipts)',
+                           'FIRST 3 (handoff_replica, loss_witness, loss_receipts)')
     ) THEN
         RAISE EXCEPTION 'receipt subscriber not admitted' USING ERRCODE = 'P5401';
     END IF;

@@ -113,17 +113,21 @@ def prepare_backup(root, primary):
     primary.execute((HERE / "witness_guard.sql").read_text())
 
 
+def seed_handoff(primary, source, target):
+    seed_standby(primary, source, target, role="origin_stream", name="handoff_replica", witness_failover=True)
+    witness.wait_until(primary, """
+        SELECT EXISTS (SELECT FROM pg_replication_slots WHERE slot_name = 'handoff_physical' AND active)
+    """)
+    primary.execute("ALTER SYSTEM SET synchronized_standby_slots = 'handoff_physical'")
+    primary.execute("SELECT pg_reload_conf()")
+    witness.wait_until(primary, "SELECT current_setting('synchronized_standby_slots') = 'handoff_physical'")
+
+
 def start(root):
     source, target = root / "source", root / "target"
     with connect(source) as primary:
         prepare_backup(root, primary)
-        seed_standby(primary, source, target, role="origin_stream", name="handoff_replica", witness_failover=True)
-        witness.wait_until(primary, """
-            SELECT EXISTS (SELECT FROM pg_replication_slots WHERE slot_name = 'handoff_physical' AND active)
-        """)
-        primary.execute("ALTER SYSTEM SET synchronized_standby_slots = 'handoff_physical'")
-        primary.execute("SELECT pg_reload_conf()")
-        witness.wait_until(primary, "SELECT current_setting('synchronized_standby_slots') = 'handoff_physical'")
+        seed_handoff(primary, source, target)
         witness.subscribe(root, failover=True)
         primary.execute(sql.SQL("ALTER SYSTEM SET synchronous_standby_names = {}").format(sql.Literal(PAIR)))
         primary.execute("SELECT pg_reload_conf()")
@@ -145,6 +149,14 @@ def start(root):
     print("PASS witness, initial backup and synchronized failover slot verified", flush=True)
 
 
+def destroy_source(root):
+    source = root / "source"
+    require(pin(root, "source") == source_instance(source), "primary changed")
+    control(source, "stop")
+    require(not (source / "db/postmaster.pid").exists(), "old publisher present")
+    shutil.rmtree(source)
+
+
 def cutover(root):
     source, target = root / "source", root / "target"
     with connect(source) as primary, connect(target) as standby, witness.connect(root) as sub:
@@ -153,10 +165,7 @@ def cutover(root):
         require(digest(primary, 1) == digest(standby, 1) == digest(sub, 1), "first acceptance not replicated")
         publish(root / "control/first", digest(sub, 1))
         validate_slot(standby, sub)
-    require(pin(root, "source") == source_instance(source), "primary changed")
-    control(source, "stop")
-    require(not (source / "db/postmaster.pid").exists(), "old publisher present")
-    shutil.rmtree(source)
+    destroy_source(root)
     with witness.connect(root) as sub, connect(target) as standby:
         trusted(root, sub, True)
         sub.execute("ALTER SUBSCRIPTION loss_witness DISABLE")

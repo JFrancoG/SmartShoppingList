@@ -40,20 +40,23 @@ def receipts(root):
                            password=private(path / "password").read_text().strip())
 
 
-def receipt_oid(db):
+def receipt_oid(db, *, enabled=True, failover=False):
     rows = db.execute("""
         SELECT s.oid FROM pg_subscription s JOIN pg_subscription_rel r ON r.srsubid = s.oid
-        WHERE subname = 'loss_receipts' AND subenabled AND subsynccommit = 'on'
+        WHERE subname = 'loss_receipts' AND subenabled = %s AND subfailover = %s AND subsynccommit = 'on'
+          AND subdbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND (SELECT count(*) FROM pg_subscription_rel WHERE srsubid = s.oid) = 1
           AND subslotname = 'loss_receipts' AND subpublications = ARRAY['receipt_events']
           AND srrelid = 'local_history.receipts'::regclass AND srsubstate = 'r'
-    """).fetchall()
+    """, (enabled, failover)).fetchall()
     require(len(rows) == 1, "wrong receipt subscription")
     return str(rows[0][0]).encode()
 
 
-def check_store(root, db, *, restarted=False):
+def check_store(root, db, *, restarted=False, enabled=True, failover=False):
     isolated(db, root / "receipts")
-    require(receipt_oid(db) == pin(root, "receipt-oid"), "replaced receipt subscription")
+    require(receipt_oid(db, enabled=enabled, failover=failover) == pin(root, "receipt-oid"),
+            "replaced receipt subscription")
     current = witness.identity(db)
     previous = pin(root, "receipt-store")
     if restarted:
@@ -92,7 +95,7 @@ def compare(root, sub, store):
     return len(proofs), verify(pin(root, "origin"), header, events, proofs)
 
 
-def initialize(root, db, store):
+def initialize(root, db, store, *, failover=False):
     password = secrets.token_hex(24)
     passfile = root / "receipts/reader.pass"
     publish(passfile, f"*:*:*:receipt_reader:{password}\n".encode())
@@ -102,8 +105,8 @@ def initialize(root, db, store):
         GRANT SELECT ON local_history.receipts TO receipt_reader;
         CREATE PUBLICATION receipt_events FOR TABLE local_history.receipts
     """)
-    subscribe(store, reader_info(root, "receipt_reader", passfile), create_slot=True)
-    publish(root / "control/receipt-oid", receipt_oid(store))
+    subscribe(store, reader_info(root, "receipt_reader", passfile), create_slot=True, failover=failover)
+    publish(root / "control/receipt-oid", receipt_oid(store, failover=failover))
     publish(root / "control/receipt-store", witness.identity(store))
 
 
@@ -113,7 +116,7 @@ def reader_info(root, role, passfile):
                          connect_timeout=3)
 
 
-def subscribe(store, info, *, create_slot):
+def subscribe(store, info, *, create_slot, failover=False):
     store.execute("""
         CREATE SCHEMA local_history;
         CREATE TABLE local_history.receipts (
@@ -122,8 +125,8 @@ def subscribe(store, info, *, create_slot):
     """)
     store.execute(sql.SQL("""
         CREATE SUBSCRIPTION loss_receipts CONNECTION {} PUBLICATION receipt_events
-        WITH (synchronous_commit = 'on', copy_data = true, create_slot = {})
-    """).format(sql.Literal(info), sql.Literal(create_slot)))
+        WITH (synchronous_commit = 'on', copy_data = true, create_slot = {}, failover = {})
+    """).format(sql.Literal(info), sql.Literal(create_slot), sql.Literal(failover)))
     witness.wait_until(store, "SELECT count(*) = 1 AND bool_and(srsubstate = 'r') FROM pg_subscription_rel")
 
 
@@ -230,11 +233,11 @@ def crash(root):
     print("PASS receipts, concurrent acceptances followed by immediate writer loss", flush=True)
 
 
-def recovery_cut(root, sub, store, expected):
+def recovery_cut(root, sub, store, expected, *, failover=False):
     require(not (root / "source").exists(), "publisher still present")
     require(not (root / "control/quarantined").exists(), "recovery quarantined")
     trusted(root, sub, True)
-    check_store(root, store)
+    check_store(root, store, failover=failover)
     count, confirmed = compare(root, sub, store)
     require(count == expected, "missing acknowledged deletion")
     return confirmed

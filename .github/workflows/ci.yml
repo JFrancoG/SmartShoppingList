@@ -35,6 +35,7 @@ on:
       - codex/issue-54af-deletion-witness-recovery
       - codex/issue-54ag-deletion-receipt-continuity
       - codex/issue-54ah-interrupted-deletion
+      - codex/issue-54ai-receipt-recovery
   push:
     branches: [main]
   workflow_dispatch:
@@ -270,6 +271,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py receipt-recovery
+      - name: Transfer the deletion witness and receipt store across promotion
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py joint-handoff
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         working-directory: /home/recovery/server
         run: |
