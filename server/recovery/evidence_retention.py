@@ -121,26 +121,30 @@ def inventory(root, archives, names):
                     and history["last"] == header["last"], "different vault history")
 
 
+def install_tracking(db):
+    db.execute(GUARD)
+    # Tracking jobs expire before the recovery window. Do not retain their session hashes.
+    db.execute("""
+        CREATE TABLE local_history.purged_positions (
+            position bigint PRIMARY KEY REFERENCES local_history.acceptances(position) ON DELETE CASCADE
+        );
+        CREATE FUNCTION local_history.retire_confirmation() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE n bigint;
+        BEGIN
+            DELETE FROM local_history.confirmed_jobs WHERE job = OLD.id RETURNING position INTO STRICT n;
+            INSERT INTO local_history.purged_positions(position) VALUES(n);
+            RETURN OLD;
+        END $$;
+        CREATE TRIGGER retire_confirmation AFTER DELETE ON account_deletion_jobs
+        FOR EACH ROW WHEN (OLD.state = 'completed' AND OLD.completed_at IS NOT NULL AND OLD.lease_id IS NULL)
+        EXECUTE FUNCTION local_history.retire_confirmation();
+    """)
+
+
 def setup(root):
     joint.start(root)
     with writer(root) as db:
-        db.execute(GUARD)
-        # Tracking jobs expire before the recovery window. Do not retain their session hashes.
-        db.execute("""
-            CREATE TABLE local_history.purged_positions (
-                position bigint PRIMARY KEY REFERENCES local_history.acceptances(position) ON DELETE CASCADE
-            );
-            CREATE FUNCTION local_history.retire_confirmation() RETURNS trigger LANGUAGE plpgsql AS $$
-            DECLARE n bigint;
-            BEGIN
-                DELETE FROM local_history.confirmed_jobs WHERE job = OLD.id RETURNING position INTO STRICT n;
-                INSERT INTO local_history.purged_positions(position) VALUES(n);
-                RETURN OLD;
-            END $$;
-            CREATE TRIGGER retire_confirmation AFTER DELETE ON account_deletion_jobs
-            FOR EACH ROW WHEN (OLD.state = 'completed' AND OLD.completed_at IS NOT NULL AND OLD.lease_id IS NULL)
-            EXECUTE FUNCTION local_history.retire_confirmation();
-        """)
+        install_tracking(db)
         publish(root / "control/senders", senders(db))
 
 
@@ -160,12 +164,16 @@ def first(root):
 def terminal(root):
     # Age just the completed fixture. The real worker performs the tracking cleanup.
     with cluster(root) as nodes:
-        require(nodes[0].execute("""
-            UPDATE account_deletion_jobs SET completed_at = clock_timestamp() - interval '7 days 1 second',
-                expires_at = clock_timestamp() - interval '1 second'
-            WHERE state = 'completed' AND lease_id IS NULL
-              AND id IN (SELECT job FROM local_history.confirmed_jobs WHERE position = 1)
-        """).rowcount == 1, "wrong terminal job")
+        age_terminal(nodes[0])
+
+
+def age_terminal(db):
+    require(db.execute("""
+        UPDATE account_deletion_jobs SET completed_at = clock_timestamp() - interval '7 days 1 second',
+            expires_at = clock_timestamp() - interval '1 second'
+        WHERE state = 'completed' AND lease_id IS NULL
+          AND id IN (SELECT job FROM local_history.confirmed_jobs WHERE position = 1)
+    """).rowcount == 1, "wrong terminal job")
 
 
 def rotate(root):

@@ -52,6 +52,29 @@ func pendingDeletionHandoff() async throws {
     }
 }
 
+@Test("Rotate WAL and deletion evidence", .enabled(if: Environment.get("SL_COORDINATED_RETENTION") == "1"))
+func coordinatedRetention() async throws {
+    let lab = try IntegratedLab()
+    try await lab.withDatabase(.source, legacy: true) {}
+    try await lab.withDatabase(.source) {
+        _ = try await retentionControl()
+        let first = try await PendingDeletion.make()
+        let second = try await PendingDeletion.make()
+        try lab.step("coordinated-start")
+        try await acceptedOnce(first.client, first.request)
+        try lab.step("coordinated-confirm")
+        try await first.finish()
+        try lab.step("coordinated-terminal")
+        let cleanup = AccountDeletionWorker(service: first.client.service)
+        try #require(try await !cleanup.runNext())
+        try lab.step("coordinated-replace")
+        try await acceptedOnce(second.client, second.request)
+        try lab.step("coordinated-seal")
+        try await second.observe("accepted", confirmed: true)
+        try #require(try await second.client.userExists())
+    }
+}
+
 @Test("Retire only covered deletion evidence", .enabled(if: Environment.get("SL_EVIDENCE_RETENTION") == "1"))
 func deletionEvidenceRetention() async throws {
     let lab = try IntegratedLab()

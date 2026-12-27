@@ -14,6 +14,7 @@ SEGMENT = re.compile(r"0000000100000000[0-9A-F]{8}")
 BASE = re.compile(r"base\." + SEGMENT.pattern)
 ARCHIVE = re.compile(SEGMENT.pattern + r"(?:\.[0-9A-F]{8}\.backup)?")
 SIZE = 16 * 1024 * 1024
+CONTROL = ("receipt", "rotation", "successor", "initial", "generations", "hold", "release")
 
 
 def check_root(root):
@@ -37,7 +38,7 @@ class Repository:
         self.context = b"smart-list/pitr/v1/" + private(root / "control/system").read_bytes() + b"/"
 
     def path(self, directory, name):
-        require((directory == "control" and name in ("receipt", "rotation", "successor")) or
+        require((directory == "control" and name in CONTROL) or
                 (directory in VAULTS and (name == "base" or BASE.fullmatch(name) or ARCHIVE.fullmatch(name))),
                 "unexpected archive path")
         return private(self.root / directory, directory=True) / name

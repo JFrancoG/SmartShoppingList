@@ -49,6 +49,7 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
+  --coordinated-retention) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_BASELINE=3 ;;
   --wal-rotation) export SL_LOSS=1 SL_PITR=1 SL_ROTATION=1 ;;
   --wal-coverage) export SL_LOSS=1 SL_PITR=1 SL_WAL_COVERAGE=1 ;;
   --pitr) export SL_LOSS=1 SL_PITR=1 ;;
@@ -94,7 +95,8 @@ if [[ $SL_LOSS == 1 ]]; then
   if [[ ${SL_WAL_COVERAGE:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ]]; then
     mkdir "$SL_LAB"/{supervisor,primary,secondary}
   fi
-  if [[ ${SL_EVIDENCE_RETENTION:-0} == 1 || -n ${SL_DUAL_LOSS:-} ||
+  if [[ ${SL_COORDINATED_RETENTION:-0} == 1 || ${SL_EVIDENCE_RETENTION:-0} == 1 ||
+        -n ${SL_DUAL_LOSS:-} ||
         ${SL_RECEIPT_CONTINUITY:-0} == 1 || ${SL_INTERRUPTED_DELETION:-0} == 1 ||
         ${SL_RECEIPT_RECOVERY:-0} == 1 || ${SL_JOINT_HANDOFF:-0} == 1 || ${SL_PENDING_HANDOFF:-0} == 1 ]]; then
     mkdir "$SL_LAB/receipts"
@@ -117,7 +119,8 @@ if [[ $SL_LOSS == 1 ]]; then
       [[ $("$tool" --version) == *" 18."* ]] || exit 1
     done
   fi
-  if [[ ${SL_EVIDENCE_RETENTION:-0} == 1 || -n ${SL_DUAL_LOSS:-} ||
+  if [[ ${SL_COORDINATED_RETENTION:-0} == 1 || ${SL_EVIDENCE_RETENTION:-0} == 1 ||
+        -n ${SL_DUAL_LOSS:-} ||
         ${SL_WAL_PROMOTION:-0} == 1 || ${SL_WAL_WRITES:-0} == 1 ||
         ${SL_WITNESS_HANDOFF:-0} == 1 ||
         ${SL_WITNESS_RECOVERY:-0} == 1 || ${SL_RECEIPT_CONTINUITY:-0} == 1 ||
@@ -211,6 +214,19 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   exit 0
 fi
 "$SL_PYTHON" recovery/local.py keygen
+if [[ ${SL_COORDINATED_RETENTION:-0} == 1 ]]; then
+  export SL_SOURCE_PORT=$SL_PORT
+  swift test --skip-build --filter coordinatedRetention
+  test -s "$SL_LAB/control/receipt"
+  "$SL_PYTHON" recovery/coordinated_retention.py lose
+  export SL_SOCKET_DIR="$SL_LAB/target"
+  "$SL_PYTHON" recovery/coordinated_retention.py recover
+  for marker in before successor newest earlier latest; do
+    test -f "$SL_LAB/$marker"
+  done
+  echo "PASS coordinated, five isolated physical restores verified"
+  exit 0
+fi
 if [[ ${SL_EVIDENCE_RETENTION:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT
   swift test --skip-build --filter deletionEvidenceRetention
