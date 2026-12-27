@@ -72,6 +72,10 @@ def archive(name):
     data = Path.cwd()
     root = data.parents[1]
     check_root(root)
+    if data == root / "target/db":
+        from promotion_archive import archive_child
+        archive_child(root, name)
+        return
     require(data == root / "source/db" and ARCHIVE.fullmatch(name), "unexpected archive source")
     payload = private(data / "pg_wal" / name).read_bytes()
     if SEGMENT.fullmatch(name):

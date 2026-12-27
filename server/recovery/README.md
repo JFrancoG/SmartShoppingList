@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z y #54-AA
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA y #54-AB
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U y #54-V todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V y #54-AB todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -17,6 +17,7 @@ python3 recovery/check_archive_tests.py
 python3 recovery/ci_rehearsals.py pitr
 python3 recovery/ci_rehearsals.py wal-coverage
 python3 recovery/ci_rehearsals.py wal-rotation
+python3 recovery/ci_rehearsals.py wal-promotion
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -33,7 +34,7 @@ python3 recovery/ci_rehearsals.py identity
 python3 recovery/ci_rehearsals.py domains
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 161 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia, conciliación, disponibilidad, tráfico, trabajadores, identidad, dominios, aprovisionamiento, alojamiento, recuperación a un instante, cobertura y rotación de WAL y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 175 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia, conciliación, disponibilidad, tráfico, trabajadores, identidad, dominios, aprovisionamiento, alojamiento, recuperación a un instante, cobertura y rotación de WAL, promoción y control de la CI y rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba, el ensayo anterior de Docker, la prueba integral de #54-K y el escritor de #54-M. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -67,6 +68,10 @@ Con los requisitos de #54-Y, ejecutar `python3 recovery/ci_rehearsals.py wal-cov
 ## Rotación de copias físicas y WAL · #54-AA
 
 Con los requisitos de #54-Y, ejecutar `python3 recovery/ci_rehearsals.py wal-rotation`. El [ensayo de rotación](../../docs/validation/issue-54-wal-rotation.md) crea tres generaciones, restaura dos veces antes de retirar la primera y dos veces después. Interrumpe el proceso de limpieza entre los dos depósitos y comprueba la reanudación. Los plazos de conservación se simulan. Los archivos, la eliminación en directorios privados y las recuperaciones de PostgreSQL son reales. El programa solo admite el laboratorio desechable.
+
+## Archivado tras promover la réplica · #54-AB
+
+Con los requisitos de #54-Y, ejecutar `python3 recovery/ci_rehearsals.py wal-promotion`. El [ensayo de continuidad](../../docs/validation/issue-54-wal-promotion.md) pierde el origen y promueve una réplica física. Archiva la segunda línea temporal en ambos depósitos. Tras perder también el nuevo escritor y un depósito, recupera dos cortes desde la misma copia inicial. La limpieza de #54-AA se bloquea para esta cadena. Se exigen las dos bajas en ambas restauraciones.
 
 ## Conciliación en cuarentena · #54-J
 

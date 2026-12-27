@@ -43,6 +43,15 @@ PITR_PHASES = (
 )
 
 EVIDENCE = {
+    "wal-promotion": (
+        "PASS promotion, verified synchronous receipt and destroyed original writer",
+        "PASS promotion, both vaults verified across the timeline switch",
+        "PASS promotion, second writer lost and cross-timeline cleanup refused",
+        "PASS promotion, incomplete WAL, history and deletion evidence rejected",
+        "PASS promotion, new timeline restored with both receipts and both deletions",
+        "PASS promotion, original timestamp restored with both deletions",
+        "PASS promotion, verified both restores after two writer losses",
+    ),
     "wal-rotation": (
         "PASS rotation, three physical generations verified in both vaults",
         "PASS rotation, oldest timestamp and replacement through latest WAL restored",
@@ -195,6 +204,23 @@ def traffic_report(output):
     return timing_report(output, "traffic", ("read_ms", "receipt_ms"))
 
 
+def promotion_report(output):
+    reports = [line for line in output.splitlines() if line.startswith("PROMOTION ")]
+    if len(reports) != 1:
+        raise RuntimeError("expected one promotion report")
+    report = json.loads(reports[0].removeprefix("PROMOTION "))
+    counts = ("parent_segments", "child_segments", "wal_bytes", "base_bytes", "history_bytes")
+    times = ("promotion_s", "loss_to_verified_s", "latest_s", "earlier_s")
+    if (not isinstance(report, dict) or set(report) != set(counts + times)
+            or not all(type(report[k]) is int and report[k] > 0 for k in counts)
+            or not 3 <= report["parent_segments"] <= 16 or not 2 <= report["child_segments"] <= 16
+            or report["wal_bytes"] != (report["parent_segments"] + report["child_segments"]) * 16 * 1024**2
+            or not all(type(report[k]) in (float, int) and math.isfinite(report[k]) and report[k] > 0 for k in times)
+            or report["loss_to_verified_s"] < report["latest_s"]):
+        raise RuntimeError("invalid promotion evidence")
+    return reports[0]
+
+
 def rotation_report(output):
     reports = [line for line in output.splitlines() if line.startswith("ROTATION ")]
     if len(reports) != 1:
@@ -272,6 +298,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "wal-promotion": ["bash", "recovery/rehearse.sh", "--wal-promotion"],
         "wal-rotation": ["bash", "recovery/rehearse.sh", "--wal-rotation"],
         "wal-coverage": ["bash", "recovery/rehearse.sh", "--wal-coverage"],
         "pitr": ["bash", "recovery/rehearse.sh", "--pitr"],
@@ -298,6 +325,8 @@ def run(server, drill, image=None):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "wal-promotion":
+        print(promotion_report(result.stdout))
     if drill == "wal-rotation":
         print(rotation_report(result.stdout))
     if drill == "wal-coverage":

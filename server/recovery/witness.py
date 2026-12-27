@@ -63,17 +63,19 @@ def check_synchronous_wait(cluster, source, witness):
     require(done.wait(30), "commit did not resume")
 
 
-def subscribe(root):
+def subscribe(root, *, promoted=False):
+    publisher = root / ("target" if promoted else "source")
+    require(not promoted or not (root / "source").exists(), "old publisher present")
     cluster = Cluster()
-    require(cluster.socket == (root / "source").resolve(), "unexpected publisher")
+    require(cluster.socket == publisher.resolve(), "unexpected publisher")
     password = secrets.token_hex(24)
-    passfile = root / "source" / "replication.pass"
+    passfile = publisher / "replication.pass"
     publish(passfile, f"*:*:*:loss_reader:{password}\n".encode())
     conninfo = make_conninfo(host=str(cluster.socket), port=cluster.port, user="loss_reader",
                              passfile=str(passfile), dbname=os.environ["SL_SOURCE"], connect_timeout=3,
                              application_name="loss_witness")
     with cluster.connect(os.environ["SL_SOURCE"]) as source, connect(root) as witness:
-        check_instance(source, root / "source")
+        check_instance(source, publisher)
         check_instance(witness, root / "witness")
         source.execute(sql.SQL("CREATE ROLE loss_reader LOGIN REPLICATION PASSWORD {}").format(
             sql.Literal(password)))

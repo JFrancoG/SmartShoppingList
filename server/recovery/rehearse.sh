@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
   --wal-rotation) export SL_LOSS=1 SL_PITR=1 SL_ROTATION=1 ;;
   --wal-coverage) export SL_LOSS=1 SL_PITR=1 SL_WAL_COVERAGE=1 ;;
   --pitr) export SL_LOSS=1 SL_PITR=1 ;;
@@ -79,7 +80,14 @@ if [[ $SL_LOSS == 1 ]]; then
     done
     options+=" -c archive_mode=on"
   fi
-  start source 127.0.0.1 "$options"
+  if [[ ${SL_WAL_PROMOTION:-0} == 1 ]]; then
+    for file in .env .env.testing .env.development; do
+      [[ ! -e "$file" ]] || exit 1
+    done
+    start source "''" "$options"
+  else
+    start source 127.0.0.1 "$options"
+  fi
 elif [[ -n ${SL_BASELINE:-} || ${SL_IDENTITY:-0} == 1 ]]; then
   for file in .env .env.testing .env.development; do
     [[ ! -e "$file" ]] || exit 1
@@ -161,6 +169,17 @@ if [[ ${SL_ORIGIN_LOSS:-0} == 1 || ${SL_PARTITION:-0} == 1 ]]; then
   exit 0
 fi
 "$SL_PYTHON" recovery/local.py keygen
+if [[ ${SL_WAL_PROMOTION:-0} == 1 ]]; then
+  export SL_SOURCE_PORT=$SL_PORT SL_REPLICA=$SL_SOURCE
+  swift test --skip-build --filter walPromotion
+  test -s "$SL_LAB/control/receipt"
+  export SL_SOCKET_DIR="$SL_LAB/target"
+  "$SL_PYTHON" recovery/rehearse_promotion.py recover
+  test -f "$SL_LAB/earlier"
+  test -f "$SL_LAB/latest"
+  echo "PASS promotion, verified both restores after two writer losses"
+  exit 0
+fi
 if [[ ${SL_MONITOR:-0} == 1 ]]; then
   mkdir "$SL_LAB"/{supervisor,primary,secondary}
   "$SL_PYTHON" recovery/rehearse_monitor.py

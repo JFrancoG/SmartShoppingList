@@ -86,7 +86,7 @@ def capture(cluster, db, root, repo, system, size, *, versioned=False):
     return record
 
 
-def prepare(root):
+def prepare_archive(root, *, baseline=12):
     check_root(root)
     cluster = Cluster()
     require(cluster.socket == (root / "source").resolve(), "unexpected publisher")
@@ -105,13 +105,19 @@ def prepare(root):
         db.execute(sql.SQL("ALTER SYSTEM SET archive_command = {}").format(sql.Literal(command)))
         db.execute("SELECT pg_reload_conf()")
         witness.wait_until(db, "SELECT current_setting('archive_command') <> ''")
-        ledger(db, 12, 12)
+        ledger(db, baseline, 12)
         if os.environ.get("SL_ROTATION") == "1":
             from wal_rotation import catalog
             records = [capture(cluster, db, root, repo, system, size, versioned=True) for _ in range(3)]
             record = catalog(repo, records)
         else:
             record = capture(cluster, db, root, repo, system, size)
+    return repo, record
+
+
+def prepare(root):
+    repo, record = prepare_archive(root)
+    cluster = Cluster()
     witness.subscribe(root)
     if os.environ.get("SL_WAL_COVERAGE") == "1":
         from rehearse_wal import exercise
@@ -146,12 +152,13 @@ def boot(root, repo, cluster, record, earlier):
     with tarfile.open(fileobj=io.BytesIO(repo.read("vault_b", record.get("base", "base"))), mode="r:gz") as backup:
         backup.extractall(target, filter="data")
     verify_backup(directory, target / "wal")
-    settings = """archive_mode = off
+    timeline = 2 if not earlier and "fork" in record else 1
+    settings = f"""archive_mode = off
 listen_addresses = ''
 hot_standby = off
 wal_level = logical
 restore_command = 'cp ../wal/%f %p'
-recovery_target_timeline = '1'
+recovery_target_timeline = '{timeline}'
 recovery_target_action = 'promote'
 """
     if earlier:
@@ -178,7 +185,15 @@ recovery_target_action = 'promote'
     return name
 
 
-def restore(root, repo, cluster, record, accounts, earlier, *, marker=None):
+def check_promotion_replay(db, earlier):
+    if earlier:
+        require(db.execute("SELECT to_regclass('promotion_probe')").fetchone() == (None,), "late transaction")
+    else:
+        require(db.execute("SELECT id FROM promotion_probe ORDER BY id").fetchall() == [(1,), (2,)],
+                "missing or duplicated transaction")
+
+
+def restore(root, repo, cluster, record, accounts, earlier, *, marker=None, baseline=12):
     from rehearsal import verify_survivor
 
     start = time.monotonic()
@@ -186,8 +201,12 @@ def restore(root, repo, cluster, record, accounts, earlier, *, marker=None):
     with cluster.connect(name) as db:
         target = root / "target"
         isolated(db, target)
-        ledger(db, 12, 12)
+        ledger(db, baseline, 12)
         expected = "Pan" if earlier else "Arroz"
+        if "fork" in record:
+            check_promotion_replay(db, earlier)
+            if not earlier:
+                expected = "Avena"
         if not earlier and "probe" in record:
             require(db.execute("SELECT max(at_second) FROM wal_lab.probes").fetchone() == (record["probe"],),
                     "missing WAL coverage marker")
