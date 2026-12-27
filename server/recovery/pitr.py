@@ -102,9 +102,12 @@ def prepare(root):
             time.sleep(0.1)
         for name in names:
             require(repo.segment(name) == repo.read("vault_a", name), "different WAL copies")
-        repo.save("receipt", json.dumps(record).encode(), ("control",))
-    # No final switch or export after this point. Only the witness will see the new deletion.
     witness.subscribe(root)
+    if os.environ.get("SL_WAL_COVERAGE") == "1":
+        from rehearse_wal import exercise
+        exercise(root, cluster, repo, record)
+    repo.save("receipt", json.dumps(record).encode(), ("control",))
+    # No final switch or export after this point. Only the witness will see the new deletion.
     with cluster.connect(os.environ["SL_SOURCE"]) as db:
         # Deliberately leave one ordinary acknowledged change in the open WAL segment.
         change_items(db, "Sal")
@@ -174,8 +177,15 @@ def restore(root, repo, cluster, record, accounts, earlier):
         target = root / "target"
         isolated(db, target)
         ledger(db, 12, 12)
+        expected = "Pan" if earlier else "Arroz"
+        if not earlier and "probe" in record:
+            require(db.execute("SELECT max(at_second) FROM wal_lab.probes").fetchone() == (record["probe"],),
+                    "missing WAL coverage marker")
+            # No business traffic in quarantine. Remove the source-only guard before local purge.
+            db.execute("DROP SCHEMA wal_lab CASCADE")
+            expected = "Avena"
         items = db.execute("SELECT name FROM items WHERE created_by IN (SELECT id FROM rehearsal_control)")
-        require(items.fetchall() == [("Pan" if earlier else "Arroz",)] * 3, "wrong replay point")
+        require(items.fetchall() == [(expected,)] * 3, "wrong replay point")
         cursor = state(db)
         require(cursor["source"] == record["source"] and cursor["last"] == 0, "unexpected replay cursor")
         require(db.execute("SELECT count(*) FROM users WHERE id = %s AND deleting_at IS NULL",

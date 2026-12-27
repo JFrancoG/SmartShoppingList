@@ -21,7 +21,7 @@ def deliver(root, number, at, event, code):
     require(private(path).read_bytes() == message, "receipt mismatch")
 
 
-def tick(root: Path, now: int, observations=None, *, heartbeat=True):
+def tick(root: Path, now: int, observations=None, *, heartbeat=True, escalate_now=(), silence=SILENCE):
     """None runs only the watchdog. A missing measurement never clears a prior incident."""
     directory = private(root / "supervisor", directory=True)
     with closing(sqlite3.connect(directory / "events.sqlite", timeout=3)) as db:
@@ -35,7 +35,7 @@ def tick(root: Path, now: int, observations=None, *, heartbeat=True):
         db.execute("BEGIN IMMEDIATE")
         if observations is None:
             pulse = db.execute("SELECT at FROM pulse WHERE id=1").fetchone()
-            observations = {"monitor_silent": not pulse or not 0 <= now - pulse[0] < SILENCE}
+            observations = {"monitor_silent": not pulse or not 0 <= now - pulse[0] < silence}
         elif heartbeat:
             db.execute("INSERT OR REPLACE INTO pulse VALUES (1,?)", (now,))
         current = {row[0] for row in db.execute("SELECT code FROM active")}
@@ -50,6 +50,12 @@ def tick(root: Path, now: int, observations=None, *, heartbeat=True):
                 """, (now, code))
                 db.execute("DELETE FROM active WHERE code=?", (code,))
                 db.execute("INSERT INTO events(at,event,code) VALUES (?,'resolved',?)", (now, code))
+        for code in escalate_now:
+            db.execute("""
+                INSERT INTO events(at,event,code)
+                SELECT ?, 'escalated', code FROM active WHERE escalated=0 AND code=?
+            """, (now, code))
+            db.execute("UPDATE active SET escalated=1 WHERE code=?", (code,))
         db.execute("""
             INSERT INTO events(at,event,code)
             SELECT ?, 'escalated', code FROM active WHERE escalated=0 AND opened <= ?

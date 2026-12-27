@@ -34,13 +34,23 @@ REDUNDANCY_PHASES = (
     "PASS redundancy, both receipts on read-only replacement after writer outage",
 )
 
+PITR_PHASES = (
+    "PASS pitr, verified physical base and continuous WAL in both vaults",
+    "PASS pitr, missing and corrupt WAL and incomplete deletion history rejected",
+    "PASS pitr, last archived commit recovered and both deletions applied",
+    "PASS pitr, timestamp excludes later commit and preserves both deletions",
+    "PASS pitr, both isolated targets verified after source loss",
+)
+
 EVIDENCE = {
-    "pitr": (
-        "PASS pitr, verified physical base and continuous WAL in both vaults",
-        "PASS pitr, missing and corrupt WAL and incomplete deletion history rejected",
-        "PASS pitr, last archived commit recovered and both deletions applied",
-        "PASS pitr, timestamp excludes later commit and preserves both deletions",
-        "PASS pitr, both isolated targets verified after source loss",
+    "pitr": PITR_PHASES,
+    "wal-coverage": (
+        "PASS wal, idle marker verified and missing witness blocked deletion",
+        "PASS wal, expired grant denied in-flight commit and watchdog alerted",
+        "PASS wal, partial and double outage, warning, escalation and write protection",
+        "PASS wal, late retries stayed blocked until fresh dual coverage and drain",
+        "PASS wal, historical gap revoked admission and fresh proof restored writes",
+        *PITR_PHASES,
     ),
     "hosting": (
         "PASS hosting, 1/1 10 homes, 240 requests and 80 receipts",
@@ -177,6 +187,19 @@ def traffic_report(output):
     return timing_report(output, "traffic", ("read_ms", "receipt_ms"))
 
 
+def wal_report(output):
+    reports = [line for line in output.splitlines() if line.startswith("WAL ")]
+    if len(reports) != 1:
+        raise RuntimeError("expected one WAL report")
+    report = json.loads(reports[0].removeprefix("WAL "))
+    if (not isinstance(report, dict) or set(report) != {"queued", "wal_bytes", "failures", "blocked_s", "remaining"}
+            or not all(type(v) is int for v in report.values())
+            or report["queued"] < 2 or report["wal_bytes"] < report["queued"] * 16 * 1024**2
+            or report["failures"] < 1 or report["blocked_s"] != 840 or report["remaining"] != 0):
+        raise RuntimeError("invalid WAL evidence")
+    return reports[0]
+
+
 def pitr_report(output):
     reports = [line for line in output.splitlines() if line.startswith("PITR ")]
     if len(reports) != 1:
@@ -217,6 +240,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "wal-coverage": ["bash", "recovery/rehearse.sh", "--wal-coverage"],
         "pitr": ["bash", "recovery/rehearse.sh", "--pitr"],
         "hosting": [sys.executable, "recovery/hosting.py", image or "smartshoppinglistserver:ci", "--quick"],
         "provision": [sys.executable, "recovery/provision.py", image or "smartshoppinglistserver:ci"],
@@ -241,7 +265,9 @@ def run(server, drill, image=None):
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
-    if drill == "pitr":
+    if drill == "wal-coverage":
+        print(wal_report(result.stdout))
+    if drill in ("pitr", "wal-coverage"):
         print(pitr_report(result.stdout))
     if drill == "hosting":
         print(hosting_report(result.stdout))
