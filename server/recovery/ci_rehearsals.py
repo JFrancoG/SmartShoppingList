@@ -48,6 +48,15 @@ PROMOTED = (
 )
 
 EVIDENCE = {
+    "witness-handoff": (
+        "PASS witness, initial backup and synchronized failover slot verified",
+        "PASS witness, first acceptance preserved after loss and promotion",
+        "PASS witness, proof exchange and acceptance blocked during handoff",
+        "PASS witness, same subscription resumed and pending commit waited for remote apply",
+        "PASS witness, two distinct acceptances confirmed on the original witness",
+        "PASS witness, archived cursor and journal gap refused before recovery",
+        "PASS witness, both deletions replayed after losing both writers",
+    ),
     "timeline-rotation": (
         *PROMOTED,
         "PASS timeline rotation, live parent and unverified replacements protected",
@@ -339,6 +348,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "witness-handoff": ["bash", "recovery/rehearse.sh", "--witness-handoff"],
         "timeline-rotation": ["bash", "recovery/rehearse.sh", "--timeline-rotation"],
         "wal-writes": ["bash", "recovery/rehearse.sh", "--wal-writes"],
         "wal-promotion": ["bash", "recovery/rehearse.sh", "--wal-promotion"],

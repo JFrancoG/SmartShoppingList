@@ -51,7 +51,10 @@ def check_synchronous_wait(cluster, source, witness):
 
     witness.execute("ALTER SUBSCRIPTION loss_witness DISABLE")
     try:
-        wait_until(source, "SELECT NOT EXISTS (SELECT FROM pg_stat_replication)")
+        # A physical standby can remain connected during the handoff rehearsal.
+        wait_until(source, """
+            SELECT NOT EXISTS (SELECT FROM pg_stat_replication WHERE application_name = 'loss_witness')
+        """)
         Thread(target=commit, daemon=True).start()
         wait_until(source, """
             SELECT EXISTS (SELECT FROM pg_stat_activity WHERE wait_event = 'SyncRep'
@@ -63,7 +66,7 @@ def check_synchronous_wait(cluster, source, witness):
     require(done.wait(30), "commit did not resume")
 
 
-def subscribe(root, *, promoted=False):
+def subscribe(root, *, promoted=False, failover=False):
     publisher = root / ("target" if promoted else "source")
     require(not promoted or not (root / "source").exists(), "old publisher present")
     cluster = Cluster()
@@ -81,7 +84,7 @@ def subscribe(root, *, promoted=False):
             sql.Literal(password)))
         source.execute("""
             GRANT USAGE ON SCHEMA local_history TO loss_reader;
-            GRANT SELECT ON ALL TABLES IN SCHEMA local_history TO loss_reader;
+            GRANT SELECT ON local_history.cursor_state, local_history.acceptances TO loss_reader;
             CREATE PUBLICATION loss_events FOR TABLE local_history.cursor_state, local_history.acceptances
         """)
         witness.execute("""
@@ -96,8 +99,8 @@ def subscribe(root, *, promoted=False):
         """)
         witness.execute(sql.SQL("""
             CREATE SUBSCRIPTION loss_witness CONNECTION {} PUBLICATION loss_events
-            WITH (synchronous_commit = 'on')
-        """).format(sql.Literal(conninfo)))
+            WITH (synchronous_commit = 'on', failover = {})
+        """).format(sql.Literal(conninfo), sql.Literal(failover)))
         wait_until(witness, "SELECT count(*) = 2 AND bool_and(srsubstate = 'r') FROM pg_subscription_rel")
         source.execute("ALTER SYSTEM SET synchronous_standby_names = 'loss_witness'")
         source.execute("SELECT pg_reload_conf()")
@@ -106,7 +109,9 @@ def subscribe(root, *, promoted=False):
                 SELECT FROM pg_stat_replication WHERE application_name = 'loss_witness'
                 AND state = 'streaming' AND sync_state = 'sync')
         """)
-        check_synchronous_wait(cluster, source, witness)
+        # The handoff drill probes the joint policy once both senders are enrolled.
+        if not failover:
+            check_synchronous_wait(cluster, source, witness)
         publish(root / "control" / "witness", identity(witness))
 
 

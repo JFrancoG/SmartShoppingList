@@ -80,7 +80,8 @@ def synchronous_probe(writer_directory, primary, replica):
     applied(replica)
 
 
-def seed_standby(primary, source, target, *, role, name, stream_host=None, archive_after_promotion=False):
+def seed_standby(primary, source, target, *, role, name, stream_host=None, archive_after_promotion=False,
+                 witness_failover=False):
     isolated(primary, source)
     require(private(source, directory=True) != private(target, directory=True)
             and not any(target.iterdir()), "standby must be empty")
@@ -98,8 +99,15 @@ def seed_standby(primary, source, target, *, role, name, stream_host=None, archi
     publish(target / "stream.pass", f"*:*:*:{role}:{password}\n".encode())
     info = make_conninfo(host=str(stream_host or source), port=port, user=role, application_name=name,
                          passfile=str(target / "stream.pass"), connect_timeout=3)
+    if witness_failover:
+        info = make_conninfo(info, dbname=NAME)
+        primary.execute("SELECT pg_create_physical_replication_slot('handoff_physical', true)")
     with (target / "db/postgresql.auto.conf").open("a") as config:
         config.write(f"\nprimary_conninfo = '{info}'\n")
+        if witness_failover:
+            config.write("wal_level = logical\nsynchronous_commit = remote_apply\n"
+                         "primary_slot_name = 'handoff_physical'\nhot_standby_feedback = on\n"
+                         "sync_replication_slots = on\nwal_receiver_status_interval = '1s'\n")
         if archive_after_promotion:
             # Inherit the lab archive_command from the primary, but archive only once promoted.
             config.write("archive_mode = on\nwal_level = logical\nsynchronous_commit = remote_apply\n")

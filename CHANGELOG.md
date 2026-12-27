@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-27 | ✅ test(recovery): transfer the deletion witness across promotion
+
 - 2026-12-27 | ✅ test(recovery): rotate backups and WAL across promotion
 
 - 2026-12-27 | ✅ test(recovery): gate app and worker writes on WAL coverage

@@ -87,6 +87,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_domains_requires_trust_rollback_replay_and_membership(self):
         self.check_phases("domains", 6, "identity")
 
+    def test_witness_handoff_requires_both_acceptances_and_final_recovery(self):
+        self.check_phases("witness-handoff", 7, "wal-promotion")
+
     def test_timeline_rotation_requires_post_cleanup_recovery(self):
         self.check_phases("timeline-rotation", 8, "wal-promotion")
 
