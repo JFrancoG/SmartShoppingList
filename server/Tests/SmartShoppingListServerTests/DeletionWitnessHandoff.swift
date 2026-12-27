@@ -32,21 +32,30 @@ func deletionWitnessHandoff() async throws {
 
 @Test("Transfer the witness and receipts together", .enabled(if: Environment.get("SL_JOINT_HANDOFF") == "1"))
 func jointDeletionHandoff() async throws {
+    try await exerciseHandoff(prefix: "joint", phases: ["offline", "witness", "receipts", "both"])
+}
+
+@Test("Lose the writer and one independent record", .enabled(if: Environment.get("SL_DUAL_LOSS") != nil))
+func dualDeletionLoss() async throws {
+    try await exerciseHandoff(prefix: "dual", phases: ["survivor", "rebuild"])
+}
+
+private func exerciseHandoff(prefix: String, phases: [String]) async throws {
     let lab = try IntegratedLab()
     try await lab.withDatabase(.source, legacy: true) {}
-    let (receipt, later) = try await startHandoff(lab, phase: "joint-start")
-    try lab.step("joint-promote")
+    let (receipt, later) = try await startHandoff(lab, phase: prefix + "-start")
+    try lab.step(prefix + "-promote")
     try await lab.withDatabase(.replica) {
         let client = try await DeletionServiceFixture.make(user: later)
         let request = try await client.prepare()
         let worker = AccountDeletionWorker(service: client.service)
         // Neither partial path nor two connected but unverified senders authorize work.
-        for phase in ["joint-offline", "joint-witness", "joint-receipts", "joint-both"] {
-            try lab.step(phase)
+        for phase in phases {
+            try lab.step(prefix + "-" + phase)
             try await blockedBeforeExchange(client, request)
             try await blockedWorker(worker, client)
         }
-        try lab.step("joint-admit")
+        try lab.step(prefix + "-admit")
         try await acceptedOnce(client, request)
         for original in [receipt, request] {
             let response = try await client.service.status(operation: original.operation, secret: original.secret)
@@ -54,14 +63,14 @@ func jointDeletionHandoff() async throws {
             try #require(fields["operationId"]?.string == original.operation.uuidString.lowercased())
             try #require(fields["status"]?.string == "accepted")
         }
-        try lab.step("joint-confirm")
+        try lab.step(prefix + "-confirm")
         try #require(try await worker.runNext())
         let result = try await client.service.status(operation: receipt.operation, secret: receipt.secret)
         try #require(try DeletionServiceFixture.fields(result)["status"]?.string == "completed")
         try #require(try await client.userExists())
         try #require(await client.gateway.numberOfRevocations() == 2)
         try #require(await client.gateway.revokedTokens() == Set(["existing-refresh", "reauthenticated-refresh"]))
-        try lab.step("joint-final")
+        try lab.step(prefix + "-final")
     }
 }
 
