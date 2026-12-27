@@ -29,7 +29,7 @@ struct SharedStoreManagementRow: View {
 
     private var currentPrompt: Prompt? {
         guard let user = viewModel.session?.user.id, let capacity = viewModel.groupCapacity,
-              viewModel.storeManagementState == .loaded, blocked || allowed else { return nil }
+              viewModel.storeManagementState == .loaded, blocked || allowed || needsRoom else { return nil }
         return Prompt(user: user, store: store, capacity: capacity, action: action,
                       informational: blocked, pending: viewModel.pendingAddition != nil)
     }

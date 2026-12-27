@@ -1,7 +1,7 @@
 import Foundation
 
 enum ShoppingPanel: String, Identifiable {
-    case settings, draft, pendingAddition, stores, createGroup
+    case settings, draft, newInput, pendingAddition, stores, createGroup
     var id: String { rawValue }
 }
 

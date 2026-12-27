@@ -69,6 +69,39 @@
         }
       }
     },
+    "%@, %lld pending products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$lld productos pendientes"
+          }
+        }
+      }
+    },
+    "%@, one pending product" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, un producto pendiente"
+          }
+        }
+      }
+    },
+    "%lld products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld productos"
+          }
+        }
+      }
+    },
     "%lld products pending" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -330,6 +363,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añadir"
+          }
+        }
+      }
+    },
+    "Add one product to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir un producto a %@"
           }
         }
       }
@@ -1405,6 +1449,17 @@
         }
       }
     },
+    "Changes the store for the visible products in this section." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia la tienda de los productos visibles de esta sección."
+          }
+        }
+      }
+    },
     "Changing your group" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1531,6 +1586,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige una tienda del grupo o confirma el nombre que has revisado."
+          }
+        }
+      }
+    },
+    "Choose a store to buy or remove its pending products." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una tienda para confirmar la compra o retirar los productos pendientes."
           }
         }
       }
@@ -2341,13 +2407,13 @@
         }
       }
     },
-    "Discard last input" : {
+    "Discard last entry" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descartar último dictado"
+            "value" : "Descartar última entrada"
           }
         }
       }
@@ -2452,6 +2518,28 @@
         }
       }
     },
+    "Draft, one product" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrador, un producto"
+          }
+        }
+      }
+    },
+    "Draft, %lld products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrador, %lld productos"
+          }
+        }
+      }
+    },
     "During the transition you can use your current groups, but cannot add another. Your groups and draft are kept." : {
       "comment" : "Shown when server admission is blocked during the seven-day group transition and the account already has a group.",
       "extractionState" : "manual",
@@ -2534,6 +2622,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Introduce el nombre del producto."
+          }
+        }
+      }
+    },
+    "Enter a store name in the text field." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe el nombre de la tienda en el campo de texto."
           }
         }
       }
@@ -4042,6 +4141,17 @@
         }
       }
     },
+    "One product" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un producto"
+          }
+        }
+      }
+    },
     "Only the chosen member can accept or decline this transfer." : {
       "localizations" : {
         "es" : {
@@ -4163,6 +4273,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abre la solicitud de reembolso de Apple para la compra de prueba activa de esta cuenta."
+          }
+        }
+      }
+    },
+    "Opens the review before adding products." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre la revisión antes de añadir los productos."
           }
         }
       }
@@ -4766,6 +4887,17 @@
         }
       }
     },
+    "Purchase not confirmed. Retry the same purchase to check its status." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compra sin confirmar. Vuelve a intentar la misma compra para comprobar su estado."
+          }
+        }
+      }
+    },
     "Purchased" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5345,6 +5477,17 @@
         }
       }
     },
+    "Retry purchase" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar compra"
+          }
+        }
+      }
+    },
     "Retry purchase verification" : {
       "comment" : "Premium subscription and account-wide free group management.",
       "localizations" : {
@@ -5599,6 +5742,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revocada"
+          }
+        }
+      }
+    },
+    "Row %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fila %lld"
           }
         }
       }
@@ -6083,6 +6237,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tienda indicada: %@"
+          }
+        }
+      }
+    },
+    "Shows the added products and their stores." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los productos añadidos y sus tiendas."
           }
         }
       }
@@ -7515,6 +7680,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Para recuperar el envío, accede con la misma cuenta de Apple que lo inició."
+          }
+        }
+      }
+    },
+    "To restore %@, archive another store. Buy or remove all its pending products first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para restaurar «%@», archiva otra tienda. Antes, compra o retira todos sus productos pendientes."
           }
         }
       }

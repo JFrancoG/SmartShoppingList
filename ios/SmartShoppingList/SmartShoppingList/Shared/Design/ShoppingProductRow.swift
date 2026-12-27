@@ -9,6 +9,7 @@ struct ShoppingProductRow: View {
     var quantityChanged = false
     var readOnly = false
     var canEdit = true
+    var refreshing = false
     let toggle: () -> Void
     let edit: () -> Void
     @Environment(\.dynamicTypeSize) private var size
@@ -20,7 +21,7 @@ struct ShoppingProductRow: View {
             content.accessibilityElement(children: .combine)
         } else {
             Button(action: toggle) { content }
-                .buttonStyle(.plain)
+                .buttonStyle(ShoppingListRowButtonStyle(refreshing: refreshing))
                 .accessibilityLabel(Text(verbatim: [name, quantity].compactMap { $0 }.joined(separator: ", ")))
                 .accessibilityValue(modified ? Text("Modified") : Text(""))
                 .accessibilityAddTraits(selected ? .isSelected : [])

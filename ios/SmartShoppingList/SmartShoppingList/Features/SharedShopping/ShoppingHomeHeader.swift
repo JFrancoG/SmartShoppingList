@@ -4,6 +4,7 @@ struct ShoppingHomeHeader: View {
     @State private var manual = false
     @State private var progress = false
     let model: SharedShoppingViewModel
+    @Environment(\.homeFocus) private var homeFocus
     let open: (ShoppingPanel) -> Void
     var sidebar: (() -> Void)?
     var compactStore = false
@@ -39,6 +40,8 @@ struct ShoppingHomeHeader: View {
                     }
                 }
                 .accessibilityIdentifier("home.store")
+                .homeFocusTarget(.store, binding: homeFocus)
+                .accessibilityValue(model.homeStore == nil ? Text("") : Text("Pending products · \(model.homePendingCount)"))
             } else {
                 Text(model.group?.name ?? String(localized: "Smart List"))
             }
@@ -92,8 +95,9 @@ struct ShoppingHomeHeader: View {
                                 .foregroundStyle(.onPrimary)
                         }
                 }
-                .accessibilityLabel(model.pendingAddition != nil ? Text("Pending submission") : count == 0 ? Text("Recover draft") : Text("Draft · \(count)"))
+                .accessibilityLabel(model.pendingAddition != nil ? Text("Pending submission") : count == 0 ? Text("Recover draft") : count == 1 ? Text("Draft, one product") : Text("Draft, \(count) products"))
                 .accessibilityIdentifier("home.draft")
+                .homeFocusTarget(.draft, binding: homeFocus)
                 .disabled(!model.draft.hasLoaded)
             }
             Button {

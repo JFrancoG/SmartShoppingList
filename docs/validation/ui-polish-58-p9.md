@@ -162,3 +162,75 @@ Esta ronda no acredita entrega al servidor, deduplicación real, compras, elimin
 **Alcance pendiente.** Mantener abierta #58 para los casos restantes de la matriz V01–V14, la revisión de la entrega y la integración. Quedan el alta satisfactoria, voz y permisos reales, accesibilidad e idiomas, iPad y dos ventanas, y escenarios autorizados con cuentas y servicios reales. D1–D3 mantienen sus límites contractuales. Los enlaces públicos se coordinan con #54. No hace falta repetir los pasos 183–184 salvo cambio o regresión.
 
 [Registro en #58](https://github.com/JFrancoG/SmartShoppingList/issues/58#issuecomment-7970513492)
+
+### 23 de diciembre · Continuación de la prueba de cupo
+
+En el iPhone, las cuatro altas aparecieron en su destino sin actualizar manualmente. El grupo Casa quedó con Mercadona Centro (3), Día Norte (2), Lidl sur (1) y una tienda archivada. El usuario informó de destellos al volver a primer plano y de ausencia de vibración al añadir y marcar. La vibración al confirmar el café coincidió con un envío sin confirmar. El doble de altas simulaba un fallo de transporte al confirmar compras.
+
+Para retomar en Debug, iniciar con `-shopping-capacity-validation` como único argumento de escenario. Cada lanzamiento reconstruye los seis productos en memoria y deja las tres plazas ocupadas. Mantener la misma sesión durante el recorrido. El escenario de fallo y reintento sigue disponible con `-shopping-recovery-validation`.
+
+En el simulador iPhone 17 con iOS 27.2 pasaron `testManualAdditionShowsDestination`, `testCapacityPurchaseAfterActivation` y `testRetryPurchasePreservesSelectionAndCompletes`. El recorrido de cupo comprobó que se puede cancelar el archivo, archivar después y restaurar por separado. Fast compiló para pruebas, pero Xcode indicó que las dos pruebas seleccionadas estaban deshabilitadas. No se computan como ejecutadas.
+
+En el iPhone queda observar el icono de restaurar y la hoja al reactivar, marcar Café molido y comprobar la respuesta háptica. Confirmar la compra debe dejar Lidl sur vacía. Solo el archivo debe bajar el cupo a 2 de 3. Restaurar Tienda del barrio anterior requiere una acción aparte. Revisar el selector con contadores y, al final, una sola alta de prueba para comprobar el icono, el aviso y la vibración. No repetir las cuatro altas.
+
+### 24 de diciembre · Pasos 208–224 y siguiente comprobación
+
+En el iPhone 16 con datos de prueba, el usuario confirmó que tanto el icono desplegado como «Libera una plaza» permanecieron estables tras más de un minuto en segundo plano. Percibió vibración al marcar el café, archivar, restaurar y añadir Limones, pero no al confirmar la compra del café. Tras cancelar el aviso se mantuvo la selección. Al archivar se vio brevemente una hoja. El cupo pasó de 3 a 2 y de nuevo a 3 al restaurar por separado. El selector mostró 3, 2 y 0 pendientes, sin Lidl sur. El usuario confirmó el aviso de alta y la captura posterior mostró Limones, 1 kg y contador 1 sin refrescar.
+
+La revisión siguiente separa la vibración de compra del aviso de la tienda abierta, cierra la hoja al confirmar el archivo, simplifica el aviso y cambia solo el color de los textos de ayuda. En el simulador iPhone 17 con iOS 27.2 pasaron `testEmptyManualPromptsWithoutSaving` y `testCapacityPurchaseAfterActivation`, incluidas las comprobaciones del ancho de los botones y el texto del aviso. Compilación Debug firmada para iPhone 16.
+
+Comprobación física acotada con `-shopping-capacity-validation`. Revisar los textos de ayuda y cerrar el formulario vacío sin guardar. Revisar la explicación breve y los dos botones de «Libera una plaza». Confirmar el café precargado y comprobar la vibración. Revisar el aviso de archivo y comprobar si desapareció el destello al confirmar. No repetir altas, restauración ni ciclos en segundo plano salvo regresión.
+
+### 24 de diciembre · Pasos 225–233 y reactivación de Casa
+
+En el iPhone 16 se aceptó el tono de los textos de ayuda. Se comprobaron los botones del mismo ancho y el aviso abreviado. El usuario percibió vibración al marcar el café, confirmar la compra y archivar. Observó el cierre del aviso y la hoja sin destello. Casa quedó en 2 de 3 y Archivadas en 2 sin refresco manual. Bloque de liberación de plaza cerrado.
+
+Al desbloquear, el usuario observó un parpadeo en el selector vacío y después con Mercadona Centro y sus tres productos. Durante la revalidación, el estilo de los botones atenuaba el contenido al deshabilitarse. Se mantiene la intensidad de las filas durante el refresco y se conserva el bloqueo de interacción.
+
+En iPhone 17 simulado con iOS 27.2, `testHomeAppearanceDuringReactivation` falló antes del ajuste en la comparación del selector vacío y pasó después. Con respuesta demorada solo para la prueba, compara las capturas del selector vacío, el selector con tienda y Arroz integral antes y durante la revalidación y comprueba el bloqueo y la recuperación de los controles.
+
+Pasos 234 y 235 superados en el iPhone 16 con `-shopping-capacity-validation` sin demora artificial. Tras el bloqueo automático y el desbloqueo, el usuario no percibió parpadeos en «Selecciona una tienda» (234) ni en el nombre de Mercadona Centro, el contador o la lista de tres productos (235). Sin marcar productos, actualizar manualmente ni repetir altas o liberación de plaza. Comprobación del parpadeo de Casa cerrada.
+
+### 27 de diciembre · Pasos 236–329 y reanudación en el 330
+
+En el iPhone 16 se revisaron las acciones de Casa, la edición y la cancelación, el dictado simulado, la revisión por entradas, el vaciado cancelado, el descarte y Deshacer. El mensaje «Producto eliminado» se pudo leer al enfocarlo. Al volver al borrador aparecían ambas filas en «Todo el borrador». La confirmación conjunta dejó Yogurts con cantidad 6 en Mercadona Centro (4 pendientes) y cantidad 8 en Día Norte (3 pendientes) sin refrescar. La confirmación produjo vibración. El usuario vio brevemente «Productos añadidos» y «Ver». VoiceOver volvió a «Datos de prueba» tanto al confirmar como al cambiar de tienda.
+
+La revisión separa la apertura desde el icono de la revisión de entradas nuevas, saca el selector de la lista, adapta la altura a las filas visibles y distingue las acciones homónimas. Ajusta etiquetas, foco y señales al desmarcar y mover productos. El aviso de resultado dispone de cierre propio y de una acción «Ver» más grande. El temporizador de diez segundos se inicia con el aviso visible y se suspende con VoiceOver.
+
+Reanudar en el paso 330 con `-shopping-voiceover-validation` en Debug. Casa incluye un borrador local con dos Yogurts en Mercadona Centro (6 y 8, última entrada 8). Para aislar el aviso se puede añadir `-preview-addition-result`, que presenta un resultado simulado sobre dos filas existentes sin enviar productos. Primer gesto con VoiceOver en Casa, un toque en el icono de borrador para escuchar su contador. Verificar solo las etiquetas, la presentación, los retornos de foco, las vibraciones modificadas y la lectura y permanencia del aviso. No repetir altas, liberación de plaza ni el recorrido completo del borrador. Cerrar el bloque cuando las diferencias estén comprobadas o haya una incidencia concreta identificada. La voz, el foco efectivo y las vibraciones siguen pendientes del iPhone.
+
+En el simulador iPhone 17 pasaron las tres pruebas dirigidas de ShoppingUI (`testVoiceOverReviewStartsWithEntireDraftAndDistinguishesRows`, `testExistingProductFieldLabelsAndSaveState` y `testAdditionNoticeCanBeReadAndDismissedWithoutSubmitting`). Se verificaron el singular accesible, la distinción de filas, las etiquetas y estado inicial de Guardar, el tamaño mínimo de Ver de 80 × 48 puntos, la permanencia del aviso durante tres segundos y su cierre. Tras los últimos ajustes de foco se compiló Debug 1.0 (11) para iPhone16 de Jesús sin avisos de compilación y se verificó la firma local. Sin instalación en este paso.
+
+### 27 de diciembre · iPhone 16, pasos 330–387
+
+Se comprobó la apertura del borrador completo, la lectura del contador, la identificación de filas homónimas, el cambio de tienda con vibración, la altura de «Solo nuevos» y la locución «Añadir un producto». El editor del borrador recuperó el campo y el teclado. Al descartar volvió al lápiz. El cierre de «Revisar» devolvió el foco a «Borrador». Al elegir Mercadona Centro se anunció el selector con tres pendientes. Se percibió vibración al marcar y desmarcar. Guardar anunció su estado sin «Seleccionado». Se descartan repeticiones de estos recorridos.
+
+El ciclo completo del rotor observado dos veces fue Editar, Quitar, Quitar, Editar y Activar. En el paso 372, «Seguir editando» volvió a Cerrar sin teclado aunque conservó 3 briks. El descarte posterior mantuvo 2 briks. Durante el dictado simulado el foco saltó a Arroz integral. Al terminar se anunció «Revisar». El usuario verificó «Descartar última entrada» y el retorno desde el menú.
+
+El aviso simulado se anunció y siguió visible más de diez segundos con VoiceOver. Al desactivar VoiceOver para AirDrop desapareció. La secuencia fue mensaje, Ver y Cerrar. Cerrar devolvió el foco al selector. Ver abrió Mercadona Centro y enfocó Leche sin lactosa. No consta si vibró y no se requiere repetir esa activación. La captura mostró un botón Ver más alto que la X.
+
+### Reanudación en el paso 388
+
+Usar Debug con `-shopping-voiceover-validation -preview-addition-result`. Primer gesto, tocar una vez «Ver» para escuchar la nueva pista y comparar su altura con la X. Comprobar solo los cambios del selector, un ciclo completo del rotor, la vuelta a Cantidad con teclado y cursor, las etiquetas de tienda y el foco durante el dictado. No repetir altas, liberación de plaza, confirmaciones, conservación del borrador ni el recorrido completo. La prueba física de los cambios se mantiene separada de las comprobaciones del simulador.
+
+Compilación Debug 1.0 (11) de las 22:05:52 preparada para iPhone16 de Jesús, firma local verificada y sin avisos de compilación. No se instaló en esta fase. En iPhone 17 simulado pasaron seis comprobaciones dirigidas de ShoppingUI tras ajustar las etiquetas y consultar los selectores por su rol de botón desplegable. Cubren la continuación de la escritura en Cantidad sin tocarla de nuevo, el tamaño y cierre del aviso simulado, los contadores singular y plural, la apertura del menú de edición, los menús del borrador y la exposición del estado de dictado y del control de parada. También pasaron la validación del sistema de diseño y `git diff --check`. Falta comprobar en el dispositivo las locuciones, el ciclo del rotor y los cambios efectivos de foco. Los campos conservan la edición nativa y su marco visual sobre el valor editable.
+
+### Bloque de correcciones de VoiceOver cerrado en el paso 413
+
+Validación física del 27 de diciembre de 2026 en iPhone 16 con datos de prueba.
+
+- Pasos 388–400. Se verificaron la pista y el tamaño de «Ver», el foco en «Cambiar tienda», los contadores en singular y plural y el retorno al selector. El rotor recorrió «Quitar», «Editar» y «Activar, por omisión» sin duplicados. El editor anunció «Tienda» con un único rol de botón desplegable.
+- Pasos 401–405. «Seguir editando» recuperó teclado, foco en «Cantidad», valor «3 briks» y anuncio de inserción al final. Al descartar se conservaron «2 briks». El foco pasó a «Dictando» al iniciar el dictado y al campo de entrada al cancelarlo.
+- Pasos 406–410. Los selectores del borrador y del editor anunciaron el rol una sola vez. «Otra tienda» enfocó el campo con «Nombre de la nueva tienda». Al seguir editando, VoiceOver leyó «Indica una tienda». Tras descartar y cerrar se volvió a «Borrador, dos productos, botón» sin confirmar productos.
+- Paso 411. El cursor tampoco se distinguía al iniciar la edición de «Cantidad» con VoiceOver. Las capturas mostraron que el extremo derecho del marco coincidía con la posición del cursor al final del texto.
+- Pasos 412–413. Con Debug 1.0 (11) de las 22:47:48 y el margen horizontal de seis puntos, Jesús confirmó que el cursor verde parpadeaba separado del marco de VoiceOver al final de «2 briks» y «Leche sin lactosa». No modificó los valores. Se cierra este bloque sin repetir recorridos ya validados.
+
+### Regresión del 27 de diciembre tras el paso 413
+
+Xcode 27.3 (27C46), simulador iPhone 17 con iOS 27.3. Fast pasó 363 pruebas e Integration 14 según los resúmenes de xcresult. ShoppingUI pasó los 29 métodos habilitados de ShoppingHomeUITests. En total se verificaron 406 pruebas distintas, sin fallos pendientes. Se restablecieron Fast y el destino físico sin lanzar pruebas en el teléfono.
+
+La primera ejecución de ShoppingUI superó el límite de 300 segundos después de nueve pruebas superadas. El primer reintento de `testDraftUndoAndDiscardChanges` también se canceló tras esperas de XCTest por las animaciones. Se verificaron los otros 19 métodos en cuatro grupos y el caso de descarte pasó aislado sin cambiar las aserciones. El recuento excluye las ejecuciones canceladas. Se comprobó el resultado de cada método habilitado.
+
+Pasaron los validadores de contrato (40 operaciones, 134 ejemplos positivos y 50 peticiones negativas), diseño (71 pares y 26 recursos en cuatro variantes) y web (10 páginas y 122 referencias). No se repitió ShoppingWeb ni se validaron destinos públicos en esta ronda.
+
+La aceptación física en español con datos locales cubre las altas, la liberación de plaza y el bloque de VoiceOver hasta el paso 413. No repetir estos recorridos salvo cambios o regresiones. Para completar P9 quedan los casos de la matriz sin evidencia, en particular voz y permisos reales, ajustes de accesibilidad e idiomas, teclado físico, respuesta háptica en repeticiones, iPad y dos ventanas, recuperación y conflictos entre cuentas con servicios autorizados. Se mantienen los límites D1–D3 y la coordinación de los enlaces con #54. La integración depende de la revisión y de la CI de la PR #60.

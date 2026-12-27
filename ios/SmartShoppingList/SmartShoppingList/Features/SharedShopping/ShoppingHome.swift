@@ -19,8 +19,13 @@ struct ShoppingHome: View {
             .background(.canvas)
             .tint(.appPrimary)
             .shoppingFeedback(feedback)
-            .onChange(of: model.purchaseSuccess) { _, id in
-                if let id { feedback = .init(id: id, signal: .purchase) }
+            .onChange(of: model.recentAddition?.id) { _, id in
+                if let id, model.windows.presenter == windowID {
+                    feedback = .init(id: id, signal: .addition)
+                }
+            }
+            .onChange(of: model.purchaseFeedbackID) { _, id in
+                if let id, model.windows.presenter == windowID { feedback = .init(id: id, signal: .purchase) }
             }
             .task(id: model.selectedStoreID) {
                 await model.loadHomeStoreIfNeeded()
@@ -166,7 +171,10 @@ struct ShoppingHome: View {
         }
         writing = false
         composing = false
+        let wasSelected = model.isPurchaseSelected(item)
         model.togglePurchaseItem(item)
-        feedback = .init(id: UUID(), signal: .selection)
+        if wasSelected != model.isPurchaseSelected(item) {
+            feedback = .init(id: UUID(), signal: wasSelected ? .deselection : .selection)
+        }
     }
 }

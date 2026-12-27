@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Identifies the action independently from the product row used by ForEach.
 enum DraftItemAccessibilityTarget: Hashable {
-    case edit(UUID)
+    case edit(UUID), store(String), options, heading
 }
 
 struct DraftItemRow: View {
@@ -13,6 +13,14 @@ struct DraftItemRow: View {
 
     let item: ShoppingDraftItem
     var showsStore = true
+    var position: Int?
+    private var actionName: String {
+        guard let position else { return item.name }
+        let quantity = item.quantity.isEmpty ? String(localized: "Quantity not specified")
+            : String(localized: "Quantity: \(item.quantity)")
+        return [item.name, quantity, item.store, String(localized: "Row \(position)")]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
     let accessibilityFocus: AccessibilityFocusState<DraftItemAccessibilityTarget?>.Binding
     let onEdit: () -> Void
     let onRemove: () -> Void
@@ -64,7 +72,10 @@ struct DraftItemRow: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(item.quantity.isEmpty ? Text("Quantity not specified") : Text(""))
+            .accessibilityValue(Text(verbatim: [
+                item.quantity.isEmpty ? String(localized: "Quantity not specified") : "",
+                showsStore ? "" : item.store
+            ].filter { !$0.isEmpty }.joined(separator: ", ")))
 
             HStack(spacing: 4) {
                 Button("Edit", systemImage: "pencil") {
@@ -72,7 +83,7 @@ struct DraftItemRow: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(ShoppingIconButtonStyle())
-                .accessibilityLabel("Edit \(item.name)")
+                .accessibilityLabel("Edit \(actionName)")
                 .accessibilityFocused(accessibilityFocus, equals: .edit(item.id))
                 .id(DraftItemAccessibilityTarget.edit(item.id))
                 Button("Remove", systemImage: "trash", role: .destructive) {
@@ -80,7 +91,7 @@ struct DraftItemRow: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(ShoppingIconButtonStyle())
-                .accessibilityLabel("Remove \(item.name)")
+                .accessibilityLabel("Remove \(actionName)")
             }
             .fixedSize(horizontal: true, vertical: false)
         }

@@ -1,7 +1,21 @@
 import SwiftUI
 
+enum ShoppingHomeTarget: Hashable {
+    case draft, store, input
+}
+
 extension EnvironmentValues {
+    @Entry var homeFocus: AccessibilityFocusState<ShoppingHomeTarget?>.Binding?
+    @Entry var homeCovered = false
     @Entry var shoppingWindowID: UUID?
+}
+
+extension View {
+    @ViewBuilder func homeFocusTarget(_ target: ShoppingHomeTarget,
+                                      binding: AccessibilityFocusState<ShoppingHomeTarget?>.Binding?) -> some View {
+        if let binding { accessibilityFocused(binding, equals: target) }
+        else { self }
+    }
 }
 
 struct SharedRootView: View {
@@ -17,7 +31,9 @@ struct SharedRootView: View {
     private var windowID: UUID { sceneID ?? fallbackID }
     @Environment(\.scenePhase) private var scenePhase
     @State private var panel: ShoppingPanel?
-    @State private var panelActive = false
+    @AccessibilityFocusState(for: .voiceOver) private var homeFocus: ShoppingHomeTarget?
+    @State private var presentedPanel: ShoppingPanel?
+    private var panelActive: Bool { presentedPanel != nil }
     @State private var queuedPanel: ShoppingPanel?
     @State private var returnToInput = false
     @State private var cursor: TextSelection?
@@ -46,6 +62,8 @@ struct SharedRootView: View {
             open: requestPanel
         )
         .environment(\.shoppingWindowID, windowID)
+        .environment(\.homeFocus, $homeFocus)
+        .environment(\.homeCovered, panelActive || viewModel.draft.isEditorPresentationActive)
         .disabled(!ownsPresentation && (viewModel.hasSharedSheet || viewModel.windows.settingsOwner != nil))
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
@@ -97,8 +115,8 @@ struct SharedRootView: View {
                 ShoppingCreateGroupSheet(model: viewModel)
             case .stores:
                 ShoppingStorePicker(model: viewModel)
-            case .draft:
-                ShoppingDraftSheet(model: viewModel, draft: viewModel.draft)
+            case .draft, .newInput:
+                ShoppingDraftSheet(model: viewModel, draft: viewModel.draft, onlyNew: destination == .newInput)
             case .pendingAddition:
                 if let source = viewModel.pendingAddition {
                     PendingAdditionSheet(model: viewModel, source: source)
@@ -154,6 +172,7 @@ struct SharedRootView: View {
             savedCursor = cursor
             savedText = viewModel.draft.text
         }
+        homeFocus = nil
         writing = false
         queuedPanel = destination
         if panelActive { panel = nil }
@@ -164,16 +183,24 @@ struct SharedRootView: View {
         guard let next = queuedPanel, !panelActive, viewModel.canPresentRootNotice,
               viewModel.windows.beginSettings(in: windowID) else { return }
         queuedPanel = nil
-        panelActive = true
+        presentedPanel = next
         viewModel.setDraftVisible(false, in: windowID)
         if next == .stores { viewModel.openStoreQuery() }
-        panel = next == .draft && viewModel.pendingAddition != nil ? .pendingAddition : next
+        panel = (next == .draft || next == .newInput) && viewModel.pendingAddition != nil ? .pendingAddition : next
     }
 
     private func panelDismissed() {
         viewModel.closeStoreQuery()
         viewModel.windows.endSettings(in: windowID)
-        panelActive = false
+        let previous = presentedPanel
+        presentedPanel = nil
+        if ownsPresentation && queuedPanel == nil && viewModel.recentAddition == nil {
+            switch previous {
+            case .stores: homeFocus = .store
+            case .draft, .newInput: homeFocus = viewModel.draft.items.isEmpty && viewModel.draft.discarded.isEmpty ? .input : .draft
+            default: break
+            }
+        }
         if scenePhase == .active { viewModel.setDraftVisible(true, in: windowID) }
         if returnToInput && queuedPanel == nil {
             if savedText == viewModel.draft.text { cursor = savedCursor }

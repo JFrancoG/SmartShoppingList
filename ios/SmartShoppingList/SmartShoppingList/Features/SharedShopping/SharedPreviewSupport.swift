@@ -286,17 +286,24 @@ struct SharedPreviewFixture {
 @MainActor
 enum SharedPreviewSupport {
     #if DEBUG
-    static func aiValidationViewModel(emptyInterpretation: Bool) throws -> SharedShoppingViewModel {
+    static func aiValidationViewModel(emptyInterpretation: Bool, fullCapacity: Bool = false, review: Bool = false) throws -> SharedShoppingViewModel {
         let fixture = try SharedPreviewFixture.sample()
         let api = PreviewSharedShoppingAPI(fixture: fixture, user: fixture.session.user)
         api.permitsAdditions = true
-        return SharedShoppingViewModel(
+        if fullCapacity {
+            api.seedFullCapacity()
+        }
+        let model = SharedShoppingViewModel(
             api: api,
             configuration: fixture.configuration,
             credentials: MemorySharedCredentialStore(session: fixture.session),
-            draft: DraftPreviewSupport.aiValidationViewModel(emptyInterpretation: emptyInterpretation),
+            draft: DraftPreviewSupport.aiValidationViewModel(emptyInterpretation: emptyInterpretation, review: review),
             storeQuery: StoreQueryViewModel(speech: PreviewStoreQuerySpeech())
         )
+        if review && ProcessInfo.processInfo.arguments.contains("-preview-addition-result") {
+            model.initialPreviewAddition = ShoppingAddition(rows: fixture.items, notice: "Products added")
+        }
+        return model
     }
     #endif
 
@@ -474,12 +481,31 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
     private var storeReceipts: [UUID: PreviewStoreReceipt] = [:]
     private var storedItems: [SharedItem]
     #if DEBUG
+    private var hasReadUser = false
     var simulatePurchaseConflict = false
     var simulateRecovery = false
     private var interruptedPurchase: UUID?
     private var purchaseReceipts: [UUID: PurchaseResult] = [:]
     var permitsAdditions = false
     private var additions: [UUID: [SharedItem]] = [:]
+
+    func seedFullCapacity() {
+        let lidl = SharedStore(id: UUID(), groupId: fixture.group.id, name: "Lidl sur")
+        storedStores.append(lidl)
+        let rows: [(SharedStore, String, String?)] = [
+            (fixture.stores[0], "Arroz integral", "1 kg"),
+            (fixture.stores[1], "Tomates cherry", "2 bandejas"),
+            (fixture.stores[1], "Aguacates", nil),
+            (lidl, "Café molido", "2 paquetes")
+        ]
+        for (store, name, quantity) in rows {
+            storedItems.append(SharedItem(
+                id: UUID(), groupId: fixture.group.id, storeId: store.id,
+                name: name, quantity: quantity, status: "pending", version: 1,
+                createdBy: user.id, createdAt: fixture.group.createdAt, purchasedBy: nil, purchasedAt: nil
+            ))
+        }
+    }
     #endif
 
     init(
@@ -530,6 +556,12 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
     @MainActor
     func currentUser(token: String) async throws -> SharedUser {
         guard !readsUnavailable else { throw SharedAPIError.transport }
+        #if DEBUG
+        if hasReadUser && ProcessInfo.processInfo.arguments.contains("-slow-home-refresh") {
+            try await Task.sleep(for: .seconds(5))
+        }
+        hasReadUser = true
+        #endif
         var result = user
         let count = (user.group == nil ? 0 : 1) + additionalGroups.count
         let maximum = premiumIsActive ? 5 : (premiumScenario != nil || additionalGroups.isEmpty ? 1 : 3)
@@ -806,6 +838,7 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
                     if let store = storedStores.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
                         storeID = store.id
                     } else {
+                        guard storedStores.count < 3 else { throw SharedAPIError.configuration }
                         storeID = UUID()
                         storedStores.append(SharedStore(id: storeID, groupId: groupID, name: name))
                     }
@@ -840,9 +873,11 @@ private final class PreviewSharedShoppingAPI: SharedShoppingAPI, SharedAccountDe
         #if DEBUG
         if await MainActor.run(body: { simulateRecovery }) {
             try await Task.sleep(for: .milliseconds(1500))
+        }
+        if await MainActor.run(body: { simulateRecovery || permitsAdditions }) {
             return try await MainActor.run {
                 if let receipt = purchaseReceipts[request.operationId] { return receipt }
-                if interruptedPurchase == nil {
+                if simulateRecovery && interruptedPurchase == nil {
                     interruptedPurchase = request.operationId
                     throw SharedAPIError.transport
                 }

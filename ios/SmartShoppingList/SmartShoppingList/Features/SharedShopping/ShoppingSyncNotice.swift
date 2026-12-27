@@ -42,7 +42,7 @@ struct ShoppingSyncNotice: View {
                         if let until = model.retryNotBefore, until > context.date {
                             Label("Retry in \(Int(ceil(until.timeIntervalSince(context.date)))) s", systemImage: "clock")
                         } else {
-                            action("Submission unconfirmed", "Retry", symbol: "arrow.clockwise") {
+                            action("Purchase not confirmed", "Retry", symbol: "arrow.clockwise") {
                                 Task { await model.retryPendingOperation() }
                             }.disabled(!model.canRetryOperation)
                         }

@@ -15,6 +15,9 @@ struct DraftItemEditor: View {
     @State private var original: ShoppingDraftItem?
     @State private var previousFocus: DraftField?
     @State private var discard = false
+    @AccessibilityFocusState(for: .voiceOver) private var spokenField: DraftField?
+    @AccessibilityFocusState(for: .voiceOver) private var heading: Bool
+    @State private var storeFocusRequest: UUID?
     @State private var saving = false
     @State private var touched: Set<DraftField> = []
     @FocusState private var focus: DraftField?
@@ -36,6 +39,7 @@ struct DraftItemEditor: View {
             previousFocus = focus
             previousSelection = focus.flatMap { selections[$0] }
             focus = nil
+            storeFocusRequest = nil
             discard = true
         } else {
             viewModel.cancelEditor()
@@ -56,10 +60,18 @@ struct DraftItemEditor: View {
         }
     }
 
+    private var missingStore: Bool {
+        touched.contains(.store) && viewModel.editorItem.store.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var storeField: some View {
         TextField("Store", text: $viewModel.editorItem.store, selection: $selections[.store],
+                  prompt: Text("New store name").foregroundColor(.textTertiary),
                   axis: size.isAccessibilitySize ? .vertical : .horizontal)
             .focused($focus, equals: .store)
+            .accessibilityLabel("Store")
+            .accessibilityFocused($spokenField, equals: .store)
+            .accessibilityHint(missingStore ? Text("Specify a store") : Text(""))
             .submitLabel(.done)
             .onSubmit { focus = nil }
     }
@@ -74,6 +86,7 @@ struct DraftItemEditor: View {
                         viewModel.editorItem.store = name
                         customStore = false
                         focus = nil
+                        storeFocusRequest = nil
                     })) {
                         ForEach(shared.stores) { store in
                             Text(verbatim: store.name).tag(store.name)
@@ -88,11 +101,13 @@ struct DraftItemEditor: View {
                             customStore = true
                         }
                         focus = .store
+                        storeFocusRequest = UUID()
                     }
+                    .accessibilityHint("Enter a store name in the text field.")
                 } label: {
                     HStack {
                         if !customStore {
-                            if viewModel.editorItem.store.isEmpty { Text("Store").foregroundStyle(.secondary) }
+                            if viewModel.editorItem.store.isEmpty { Text("Store").foregroundStyle(.textTertiary) }
                             else { Text(verbatim: viewModel.editorItem.store).foregroundStyle(.primary) }
                             Spacer()
                         }
@@ -102,6 +117,7 @@ struct DraftItemEditor: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
+                .accessibilityRemoveTraits(.isButton)
                 .accessibilityLabel("Store")
                 .accessibilityValue(Text(verbatim: viewModel.editorItem.store))
                 .accessibilityIdentifier("manual.storeMenu")
@@ -118,8 +134,11 @@ struct DraftItemEditor: View {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("Product", text: $viewModel.editorItem.name, selection: $selections[.name],
+                                  prompt: Text("Product").foregroundColor(.textTertiary),
                                   axis: size.isAccessibilitySize ? .vertical : .horizontal)
                             .focused($focus, equals: .name)
+                            .accessibilityLabel("Product")
+                            .accessibilityFocused($spokenField, equals: .name)
                             .submitLabel(.next)
                             .onSubmit { focus = .quantity }
                             .accessibilityHint("Include any variants you need, such as lactose-free.")
@@ -135,8 +154,10 @@ struct DraftItemEditor: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("Quantity", text: $viewModel.editorItem.quantity, selection: $selections[.quantity],
+                                  prompt: Text("Quantity").foregroundColor(.textTertiary),
                                   axis: size.isAccessibilitySize ? .vertical : .horizontal)
                             .focused($focus, equals: .quantity)
+                            .accessibilityFocused($spokenField, equals: .quantity)
                             .submitLabel(.done)
                             .onSubmit { focus = nil }
                             .accessibilityIdentifier("manual.quantity")
@@ -150,7 +171,7 @@ struct DraftItemEditor: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         storeControl
-                        if touched.contains(.store), viewModel.editorItem.store.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if missingStore {
                             Text("Specify a store").font(.footnote).foregroundStyle(.danger)
                         }
                         if let message = viewModel.editorLengthMessage(for: .store) {
@@ -182,6 +203,10 @@ struct DraftItemEditor: View {
             .navigationTitle("Product")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Product").font(.headline).accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($heading)
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark", action: close)
                         .accessibilityIdentifier("manual.close").disabled(busy)
@@ -189,7 +214,7 @@ struct DraftItemEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: save) {
                         if saving { ProgressView() }
-                        else if addsDirectly { Text("Add") }
+                        else if addsDirectly { Label("Add", systemImage: "checkmark").labelStyle(.iconOnly) }
                         else { Label("Save", systemImage: "checkmark").labelStyle(.iconOnly) }
                     }
                     .accessibilityIdentifier("manual.save")
@@ -215,6 +240,17 @@ struct DraftItemEditor: View {
         .onChange(of: focus) { old, _ in
             if let old { touched.insert(old) }
         }
+        .task {
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            guard !discard, storeFocusRequest == nil else { return }
+            if viewModel.isAddingItem { spokenField = .name }
+            else if focus == nil { heading = true }
+        }
+        .task(id: storeFocusRequest) {
+            guard storeFocusRequest != nil else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            if customStore && focus == .store { spokenField = .store }
+        }
         .interactiveDismissDisabled(changed || busy)
         .background(ShoppingDismissGuard(blocking: changed || busy, attempt: close))
         .shoppingAlert(Text("Unsaved changes"), isPresented: $discard) {
@@ -224,11 +260,17 @@ struct DraftItemEditor: View {
             } cancel: { resumeEditing = true }
         } message: { EmptyView() }
         .task(id: resumeEditing) {
-            guard resumeEditing, let field = previousFocus else { return }
+            guard resumeEditing else { return }
+            guard let field = previousFocus else {
+                resumeEditing = false
+                heading = true
+                return
+            }
             // Let the alert relinquish first responder before restoring the insertion point.
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled, !discard, focus == nil, changed else { return }
             focus = field
+            spokenField = field
             await Task.yield()
             if focus == field { selections[field] = previousSelection }
             resumeEditing = false

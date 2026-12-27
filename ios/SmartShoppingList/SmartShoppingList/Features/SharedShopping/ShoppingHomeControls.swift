@@ -14,15 +14,27 @@ struct ShoppingHomeControls: View {
     @State private var confirming = false
     @State private var unavailable = false
     @State private var detail: ShoppingAddition?
+    @AccessibilityFocusState(for: .voiceOver) private var dictationFocused: Bool
     @State private var emphasis: Range<Int>?
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @Environment(\.homeCovered) private var covered
+    @Environment(\.homeFocus) private var homeFocus
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    private var visibleAddition: ShoppingAddition? {
+        guard !covered, model.windows.presenter == windowID, !model.hasSharedSheet,
+              draft.activity == .idle, !model.showsSyncNotice, !draft.storageBlocked,
+              draft.persistenceNotice == nil else { return nil }
+        return model.recentAddition
+    }
 
     private var message: ShoppingMessage? {
         if draft.storageBlocked { return .inaccessible }
         if draft.persistenceNotice != nil { return .storageFailure }
         if model.showsSyncNotice { return nil }
-        if model.recentAddition != nil { return .added }
+        if visibleAddition != nil { return .added }
         return nil
     }
     @Environment(\.shoppingWindowID) private var windowID
@@ -102,7 +114,12 @@ struct ShoppingHomeControls: View {
                 }
                 ShoppingCommandBar(
                     text: $draft.shoppingText, selected: composing ? 0 : count,
-                    busy: confirming, message: message, compact: compact,
+                    busy: confirming, message: message,
+                    additionNotice: model.recentAddition?.rows.count == 1 ? model.recentAddition?.notice : nil,
+                    dismissAddition: {
+                        if let result = model.recentAddition { model.finishAddition(result.id) }
+                    },
+                    compact: compact,
                     failedInput: draft.failedInput, allowMixedInput: true,
                     cursor: $selection, inputFocus: $writing,
                     reviewCount: model.purchaseRevisions.count,
@@ -110,6 +127,7 @@ struct ShoppingHomeControls: View {
                     add: add, dictate: dictate, send: send, confirm: confirm
                 ) { action in
                     if action == .added, let result = model.recentAddition {
+                        model.finishAddition(result.id)
                         if let first = result.rows.first, result.rows.allSatisfy({ $0.storeId == first.storeId }) {
                             Task { await model.revealAdded(first) }
                         } else { detail = result }
@@ -137,10 +155,16 @@ struct ShoppingHomeControls: View {
         .sheet(item: $detail) { result in
             AdditionDetails(model: model, result: result)
         }
-        .task(id: model.recentAddition?.id) {
-            guard let result = model.recentAddition else { return }
+        .onChange(of: draft.activity) { old, new in
+            if new == .idle && old != .interpreting && draft.inputReviewID == nil && draft.notice == nil &&
+                !covered && model.windows.presenter == windowID {
+                homeFocus?.wrappedValue = .input
+            }
+        }
+        .task(id: voiceOver ? nil : visibleAddition?.id) {
+            guard !voiceOver, let result = visibleAddition else { return }
             do {
-                try await Task.sleep(for: .seconds(7))
+                try await Task.sleep(for: .seconds(10))
                 model.finishAddition(result.id)
             } catch { return }
         }
@@ -166,7 +190,7 @@ struct ShoppingHomeControls: View {
             if id != nil && model.windows.presenter == windowID {
                 draft.finishInputReview()
                 composing = false
-                open(.draft)
+                open(.newInput)
             }
         }
     }
@@ -185,6 +209,13 @@ struct ShoppingHomeControls: View {
                     }
             }
             Text(interpreting ? "Interpreting…" : "Dictating…")
+                .accessibilityFocused($dictationFocused)
+                .task(id: draft.activity) {
+                    guard draft.activity == .recording else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled, !covered, model.windows.presenter == windowID else { return }
+                    dictationFocused = true
+                }
             if draft.activity == .recording {
                 Button {
                     draft.finishDictation()
@@ -216,6 +247,7 @@ struct ShoppingHomeControls: View {
 
     private func dictate() {
         focusWindow()
+        homeFocus?.wrappedValue = nil
         writing = false
         menu = false
         guard draft.availability == .available else {

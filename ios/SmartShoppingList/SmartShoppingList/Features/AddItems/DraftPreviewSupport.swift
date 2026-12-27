@@ -60,12 +60,18 @@ enum DraftPreviewSupport {
     }
 
     #if DEBUG
-    static func aiValidationViewModel(emptyInterpretation: Bool) -> ShoppingDraftViewModel {
-        ShoppingDraftViewModel(
+    static func aiValidationViewModel(emptyInterpretation: Bool, review: Bool = false) -> ShoppingDraftViewModel {
+        var snapshot = ShoppingDraftSnapshot()
+        if review {
+            let recent = ShoppingDraftItem(name: "Yogurts", quantity: "8", store: "Mercadona Centro")
+            snapshot.items = [ShoppingDraftItem(name: "Yogurts", quantity: "6", store: recent.store), recent]
+            snapshot.lastInputIDs = [recent.id]
+        }
+        return ShoppingDraftViewModel(
             interpreter: ValidationDraftInterpreter(emptyInterpretation: emptyInterpretation),
             speech: ValidationSpeechCapture(),
             persistence: MemoryDraftPersistence(),
-            initialDraft: ShoppingDraftSnapshot()
+            initialDraft: snapshot
         )
     }
     #endif

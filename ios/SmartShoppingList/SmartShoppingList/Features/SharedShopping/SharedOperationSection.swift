@@ -42,16 +42,20 @@ struct SharedOperationSection: View {
                     }
                 }
                 if viewModel.pendingAddition == nil && viewModel.pendingOperation != nil && !viewModel.requiresClientUpdate {
-                    Text("A submission is awaiting confirmation. Its data is kept so you can retry without duplicating it.")
+                    let title: LocalizedStringKey = viewModel.hasPendingPurchase ? "Retry purchase" : "Retry submission"
+                    let message: LocalizedStringKey = viewModel.hasPendingPurchase
+                        ? "Purchase not confirmed. Retry the same purchase to check its status."
+                        : "A submission is awaiting confirmation. Its data is kept so you can retry without duplicating it."
+                    Text(message)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Retry submission", systemImage: "arrow.clockwise") {
+                    Button(title, systemImage: "arrow.clockwise") {
                         Task {
                             await viewModel.retryPendingOperation()
                         }
                     }
                     .buttonStyle(ShoppingActionButtonStyle())
                     .disabled(!viewModel.canRetryOperation)
-                    .accessibilityHint("Retries the same submission that is awaiting confirmation.")
+                    .accessibilityHint(viewModel.hasPendingPurchase ? Text("Purchase not confirmed") : Text("Retries the same submission that is awaiting confirmation."))
                     if !viewModel.canRetryOperation && !viewModel.isBusy {
                         Text("To recover the submission, sign in with the same Apple Account that started it.")
                             .foregroundStyle(.textSecondary)

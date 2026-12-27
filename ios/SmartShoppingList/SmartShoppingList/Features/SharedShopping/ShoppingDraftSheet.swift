@@ -4,17 +4,27 @@ struct ShoppingDraftSheet: View {
     @Bindable var model: SharedShoppingViewModel
     @Bindable var draft: ShoppingDraftViewModel
     @Environment(\.dismiss) private var dismiss
-    @AccessibilityFocusState private var focus: DraftItemAccessibilityTarget?
+    @AccessibilityFocusState(for: .voiceOver) private var focus: DraftItemAccessibilityTarget?
     @State private var submitting = false
     @State private var feedback: ShoppingFeedbackEvent?
     @State private var emptying = false
-    @State private var onlyNew = true
+    @State private var onlyNew: Bool
+    @State private var editedID: UUID?
+    @State private var detent: PresentationDetent
+    @State private var pendingFocus: DraftItemAccessibilityTarget?
     @State private var merging: DraftMatch?
     @State private var showingLimit = false
     @State private var importing: DraftSource?
     @State private var moving: Set<UUID> = []
     @State private var storeName = ""
     @Environment(\.dynamicTypeSize) private var size
+
+    init(model: SharedShoppingViewModel, draft: ShoppingDraftViewModel, onlyNew: Bool = false) {
+        self.model = model
+        self.draft = draft
+        _onlyNew = State(initialValue: onlyNew)
+        _detent = State(initialValue: onlyNew || draft.items.count <= 1 ? .medium : .large)
+    }
 
     private var fresh: [ShoppingDraftItem] { draft.items.filter { draft.lastInputIDs.contains($0.id) } }
     private var filtering: Bool { !fresh.isEmpty && fresh.count < draft.items.count && draft.overflow.isEmpty }
@@ -36,18 +46,12 @@ struct ShoppingDraftSheet: View {
         NavigationStack {
             List {
                 recovery
-                if filtering {
-                    Picker("Review", selection: $onlyNew) {
-                        Text("New only").tag(true)
-                        Text("Entire draft").tag(false)
-                    }.pickerStyle(.segmented)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                }
                 ForEach(destinations, id: \.self) { destination in
                     let rows = visible.filter { $0.store == destination }
                     Section {
                         ForEach(rows) { item in
-                            DraftItemRow(item: item, showsStore: false, accessibilityFocus: $focus) {
+                            DraftItemRow(item: item, showsStore: false, position: duplicatePosition(item), accessibilityFocus: $focus) {
+                                editedID = item.id
                                 draft.beginEditingItem(item)
                             } onRemove: {
                                 draft.discardItem(id: item.id)
@@ -58,7 +62,7 @@ struct ShoppingDraftSheet: View {
                         Menu {
                             ForEach(model.stores) { store in
                                 Button {
-                                    draft.moveRows(Set(rows.map(\.id)), to: store.name)
+                                    move(Set(rows.map(\.id)), to: store.name)
                                 } label: {
                                     if store.name == destination { Label(store.name, systemImage: "checkmark") }
                                     else { Text(store.name) }
@@ -76,7 +80,10 @@ struct ShoppingDraftSheet: View {
                             }
                             .font(.headline).frame(minHeight: 44).textCase(nil)
                         }
-
+                        .accessibilityRemoveTraits(.isButton)
+                        .accessibilityValue(rows.count == 1 ? Text("One product") : Text("\(rows.count) products"))
+                        .accessibilityHint("Changes the store for the visible products in this section.")
+                        .accessibilityFocused($focus, equals: .store(destination))
                     }
                     .disabled(locked)
                 }
@@ -87,9 +94,25 @@ struct ShoppingDraftSheet: View {
                 }
                 if let message = draft.notice ?? model.notice { Text(message).foregroundStyle(.danger) }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if filtering {
+                    Picker("Review", selection: $onlyNew) {
+                        Text("New only").tag(true)
+                        Text("Entire draft").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .padding(.horizontal, ShoppingGeometry.margin).padding(.top, 8)
+                    .disabled(locked)
+                }
+            }
             .navigationTitle("Review")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Review").font(.headline).accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($focus, equals: .heading)
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
                         .accessibilityIdentifier("draft.close").disabled(submitting || draft.recovering)
@@ -97,14 +120,20 @@ struct ShoppingDraftSheet: View {
                 ToolbarItem(placement: .primaryAction) {
                     if fresh.isEmpty {
                         emptyButton
+                            .accessibilityFocused($focus, equals: .options)
                             .labelStyle(.iconOnly)
                             .disabled(locked || (draft.items.isEmpty && draft.overflow.isEmpty && draft.discarded.isEmpty))
                     } else {
                         Menu {
-                            Button("Discard last input", systemImage: "arrow.uturn.backward") { draft.discardInput() }
+                            Button("Discard last entry", systemImage: "arrow.uturn.backward") {
+                                draft.discardInput()
+                                feedback = .init(id: UUID(), signal: .removal)
+                                restore(.heading)
+                            }
                             emptyButton
                         } label: { Label("Draft options", systemImage: "ellipsis.circle") }
                         .accessibilityIdentifier("draft.options")
+                        .accessibilityFocused($focus, equals: .options)
                         .disabled(locked)
                     }
                 }
@@ -128,7 +157,8 @@ struct ShoppingDraftSheet: View {
                         ShoppingProgressButton(title: submitTitle, busy: submitting) {
                             submit(visible)
                         }
-                        .accessibilityLabel("Add \(visible.count) products to \(model.reviewedGroupName)")
+                        .accessibilityLabel(visible.count == 1 ? Text("Add one product to \(model.reviewedGroupName)")
+                            : Text("Add \(visible.count) products to \(model.reviewedGroupName)"))
                         .accessibilityIdentifier("draft.submit")
                         .dynamicTypeSize(...DynamicTypeSize.accessibility4)
                         .frame(maxWidth: 440).padding()
@@ -140,7 +170,11 @@ struct ShoppingDraftSheet: View {
             .onChange(of: draft.items.isEmpty) { _, empty in
                 if empty && draft.discarded.isEmpty && draft.overflow.isEmpty && !submitting { dismiss() }
             }
-            .sheet(isPresented: $draft.isEditorPresented, onDismiss: draft.editorPresentationDidDismiss) {
+            .sheet(isPresented: $draft.isEditorPresented, onDismiss: {
+                draft.editorPresentationDidDismiss()
+                if let editedID { restore(.edit(editedID)) }
+                editedID = nil
+            }) {
                 DraftItemEditor(viewModel: draft, shared: model, onSaved: {
                     feedback = .init(id: UUID(), signal: .savedEdit)
                 })
@@ -149,7 +183,7 @@ struct ShoppingDraftSheet: View {
                 ShoppingSheet(title: "Another store") {
                     TextField("Store", text: $storeName).textFieldStyle(.roundedBorder)
                     ShoppingProgressButton(title: "Save") {
-                        draft.moveRows(moving, to: storeName)
+                        move(moving, to: storeName)
                         moving = []
                     }
                     .disabled(ShoppingDraftRules.normalized(storeName)?.isEmpty != false
@@ -197,11 +231,43 @@ struct ShoppingDraftSheet: View {
         .shoppingFeedback(feedback)
         .interactiveDismissDisabled(submitting || draft.recovering)
         .tint(.appPrimary)
-        .presentationDetents(compactReview ? [.medium, .large] : [.large])
+        .presentationDetents(compactReview ? [.medium, .large] : [.large], selection: $detent)
+        .onChange(of: compactReview, initial: true) { _, compact in
+            detent = compact ? .medium : .large
+        }
+        .onChange(of: emptying) { _, active in
+            if !active && !draft.items.isEmpty { restore(.options) }
+        }
+        .onAppear { restore(.heading) }
+        .task(id: pendingFocus) {
+            guard let target = pendingFocus else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            focus = target
+            pendingFocus = nil
+        }
+    }
+
+    private func restore(_ target: DraftItemAccessibilityTarget) {
+        pendingFocus = target
+    }
+
+    private func duplicatePosition(_ item: ShoppingDraftItem) -> Int? {
+        guard visible.contains(where: { $0.id != item.id && $0.name == item.name }),
+              let index = visible.firstIndex(where: { $0.id == item.id }) else { return nil }
+        return index + 1
+    }
+
+    private func move(_ ids: Set<UUID>, to store: String) {
+        guard draft.items.contains(where: { ids.contains($0.id) && $0.store != store }) else { return }
+        draft.moveRows(ids, to: store)
+        guard draft.items.allSatisfy({ !ids.contains($0.id) || $0.store == store }) else { return }
+        feedback = .init(id: UUID(), signal: .storeChange)
+        restore(.store(store))
     }
 
     private var compactReview: Bool {
-        draft.items.count + draft.discarded.count <= 1 && !size.isAccessibilitySize && draft.overflow.isEmpty
+        visible.count <= 1 && size <= .large && draft.overflow.isEmpty
+            && draft.persistenceNotice == nil && model.recoverableDrafts.isEmpty && model.storeChoices.isEmpty
     }
 
     private var canUndo: Bool {

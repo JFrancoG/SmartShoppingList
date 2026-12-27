@@ -3,6 +3,7 @@ import SwiftUI
 struct ShoppingHomeList: View {
     @Bindable var model: SharedShoppingViewModel
     let showsSelector: Bool
+    @Environment(\.homeFocus) private var homeFocus
     let open: (ShoppingPanel) -> Void
     let toggle: (SharedItem) -> Void
     var writing = false
@@ -29,9 +30,11 @@ struct ShoppingHomeList: View {
             if showsSelector && !model.stores.isEmpty {
                 ShoppingStoreSelector(
                     name: model.homeStore?.name ?? String(localized: "Select a store"),
-                    count: model.homePendingCount
+                    count: model.homeStore == nil ? nil : model.homePendingCount,
+                    refreshing: model.refreshingList
                 ) { open(.stores) }
                 .accessibilityIdentifier("home.store")
+                .homeFocusTarget(.store, binding: homeFocus)
                 .disabled(!model.canQueryStore || model.draft.activity != .idle)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 24, trailing: 0))
                 .listRowBackground(Color.clear)
@@ -158,7 +161,8 @@ struct ShoppingHomeList: View {
                 nameChanged: model.highlights?.names.contains(item.id) == true,
                 quantityChanged: model.highlights?.quantities.contains(item.id) == true,
                 readOnly: model.hasRestrictedGroup,
-                canEdit: model.canChangeItem(item)
+                canEdit: false,
+                refreshing: model.refreshingList
             ) {
                 toggle(item)
             } edit: {
@@ -181,18 +185,14 @@ struct ShoppingHomeList: View {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                if model.canCancelItem(item) {
-                    Button("Remove", systemImage: "trash", role: .destructive) {
-                        removal = item
-                        confirmingRemoval = true
-                    }.labelStyle(.iconOnly)
+            .modifier(HomeProductActions(
+                canEdit: model.canChangeItem(item), canRemove: model.canCancelItem(item),
+                edit: { edit(item) },
+                remove: {
+                    removal = item
+                    confirmingRemoval = true
                 }
-                if model.canChangeItem(item) {
-                    Button("Edit", systemImage: "pencil") { edit(item) }
-                        .labelStyle(.iconOnly).tint(.appPrimary).accessibilityIdentifier("home.edit")
-                }
-            }
+            ))
         }
     }
 
@@ -204,5 +204,34 @@ struct ShoppingHomeList: View {
         focusWindow()
         editedID = item.id
         model.beginEditingItem(item)
+    }
+}
+
+/// Use one action source at a time. List can synthesize rotor entries from swipe actions.
+private struct HomeProductActions: ViewModifier {
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    let canEdit: Bool
+    let canRemove: Bool
+    let edit: () -> Void
+    let remove: () -> Void
+
+    func body(content: Content) -> some View {
+        if voiceOver {
+            content.accessibilityActions {
+                if canEdit { Button("Edit", action: edit) }
+                if canRemove { Button("Remove", role: .destructive, action: remove) }
+            }
+        } else {
+            content.swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if canRemove {
+                    Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+                        .labelStyle(.iconOnly)
+                }
+                if canEdit {
+                    Button("Edit", systemImage: "pencil", action: edit)
+                        .labelStyle(.iconOnly).tint(.appPrimary).accessibilityIdentifier("home.edit")
+                }
+            }
+        }
     }
 }

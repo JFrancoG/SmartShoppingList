@@ -29,6 +29,12 @@ struct SmartShoppingListApp: App {
 
     private static func makeShopping(environment: AppEnvironment) throws -> SharedShoppingViewModel {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-shopping-voiceover-validation") {
+            return try SharedPreviewSupport.aiValidationViewModel(emptyInterpretation: false, fullCapacity: true, review: true)
+        }
+        if ProcessInfo.processInfo.arguments.contains("-shopping-capacity-validation") {
+            return try SharedPreviewSupport.aiValidationViewModel(emptyInterpretation: false, fullCapacity: true)
+        }
         if ProcessInfo.processInfo.arguments.contains("-shopping-ai-validation")
             || ProcessInfo.processInfo.arguments.contains("-shopping-ai-empty-validation") {
             return try SharedPreviewSupport.aiValidationViewModel(

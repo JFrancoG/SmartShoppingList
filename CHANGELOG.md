@@ -112,6 +112,8 @@
 
 ### Fixed
 
+- 2026-12-27 | 🐛 fix(ios): restore shopping focus and feedback
+
 - 2026-12-15 | 🐛 fix(server): isolate deployment entitlements
 
 - 2026-12-15 | 🐛 fix(server): minimise request diagnostics

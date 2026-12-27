@@ -11,12 +11,26 @@ struct StoreCapacitySheet: View {
     @State private var premium = false
     @State private var managing: SharedStore?
 
-    private var available: [SharedStore] {
-        model.stores.filter { model.canChangeStoreState($0, action: .archive) }
+    // Keep the last verified layout during activation. Actions always use live permissions.
+    private struct Options: Equatable {
+        let stores: [SharedStore]
+        let available: [SharedStore]
+        let administrator: Bool
+        let hasRoom: Bool
+        let canShop: Bool
+    }
+
+    @State private var previous: Options?
+    private var verified: Options? {
+        guard !model.isBusy, model.storeManagementState == .loaded else { return nil }
+        return Options(stores: model.stores,
+                       available: model.stores.filter { model.canChangeStoreState($0, action: .archive) },
+                       administrator: model.isAdministrator, hasRoom: model.groupCapacity?.canCreateStore == true,
+                       canShop: model.canPerformShopping)
     }
 
     var body: some View {
-        ShoppingSheet(title: managing.map { LocalizedStringKey("\($0.name)") } ?? "Free up a slot") {
+        ShoppingSheet(title: managing.map { LocalizedStringKey("\($0.name)") } ?? "Free up a slot", closeOnLeadingEdge: true) {
             if let managing {
                 CapacityPendingProducts(model: model, store: managing) { freed in
                     self.managing = nil
@@ -24,7 +38,12 @@ struct StoreCapacitySheet: View {
                 }
             } else {
                 options
+                    .allowsHitTesting(!model.refreshingList)
+                    .accessibilityHidden(model.refreshingList)
             }
+        }
+        .onChange(of: verified, initial: true) { _, value in
+            if let value { previous = value }
         }
         .interactiveDismissDisabled(model.isBusy)
         .task { if model.storeManagementState != .loaded { await model.loadStoreManagement() } }
@@ -38,23 +57,27 @@ struct StoreCapacitySheet: View {
                     .toolbar { Button("Close", systemImage: "xmark") { premium = false } }
             }
         }
-        .shoppingAlert(Text("Archive store?"), isPresented: $confirming, presenting: candidate) { store in
+        .shoppingAlert(Text("Archive \(candidate?.name ?? "")?"), isPresented: $confirming, presenting: candidate) { store in
             ShoppingAlertActions(primaryTitle: Text("Archive")) {
-                Task {
-                    await model.changeStoreState(store, action: .archive)
-                    if model.archivedStores.contains(where: { $0.id == store.id }) || model.notice != nil {
-                        dismiss()
-                    }
-                }
+                guard !model.refreshingList, model.canChangeStoreState(store, action: .archive) else { return }
+                // Remove the sheet with the alert, before the store reload changes its height.
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { dismiss() }
+                Task { [model] in await model.changeStoreState(store, action: .archive) }
             } cancel: {}
-        } message: { store in
-            Text("Archive \(store.name)? It will stop appearing in shopping lists and will keep its history.")
+        } message: { _ in
+            Text("It will disappear from shopping lists. Its history will be kept.")
         }
     }
 
     private var options: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let restoring {
+        let display = verified ?? (model.refreshingList ? previous : nil)
+        let available = display?.available ?? []
+        return VStack(alignment: .leading, spacing: 12) {
+            if let restoring, display?.administrator == true, display?.hasRoom == false, available.isEmpty {
+                Text("To restore \(restoring.name), archive another store. Buy or remove all its pending products first.")
+            } else if let restoring {
                 Text("To restore \(restoring.name), archive an empty store first.")
             } else {
                 Text("To create \(model.editNewStore), archive an empty store first. Your product will remain unsaved.")
@@ -62,15 +85,20 @@ struct StoreCapacitySheet: View {
             if let message = model.storeManagementMessage, !model.isBusy {
                 Text(message).foregroundStyle(.warning)
                 Button("Retry") { Task { await model.loadStoreManagement() } }
-            } else if model.isBusy {
+            } else if display == nil {
                 ProgressView()
-            } else if !model.isAdministrator {
+            } else if display?.administrator == false {
                 Text("Only the current group administrator can archive or restore stores.")
-            } else if model.groupCapacity?.canCreateStore == true {
+            } else if display?.hasRoom == true {
                 Button("Close") { dismiss() }
             } else if available.isEmpty {
-                ForEach(model.stores.filter { ($0.pendingItemCount ?? 0) > 0 }) { store in
+                if restoring == nil {
+                    Text("Choose a store to buy or remove its pending products.")
+                        .foregroundStyle(.textSecondary)
+                }
+                ForEach((display?.stores ?? []).filter { ($0.pendingItemCount ?? 0) > 0 }) { store in
                     Button {
+                        guard model.canPerformShopping else { return }
                         managing = store
                     } label: {
                         HStack {
@@ -79,7 +107,8 @@ struct StoreCapacitySheet: View {
                             Text(store.pendingItemCount ?? 0, format: .number)
                             Image(systemName: "chevron.right")
                         }.frame(minHeight: 44)
-                    }.disabled(!model.canPerformShopping)
+                    }.disabled(display?.canShop != true)
+                    .accessibilityIdentifier("capacity.manage.\(store.name)")
                 }
             } else {
                 ForEach(available) { store in
@@ -95,11 +124,14 @@ struct StoreCapacitySheet: View {
                     .accessibilityAddTraits(candidate == store ? .isSelected : [])
                 }
             }
-            ShoppingSheetActions {
+            ShoppingSheetActions(equalWidth: true) {
                 ShoppingProgressButton(title: "View Premium", outlined: true) { premium = true }
             } primary: {
-                ShoppingProgressButton(title: "Archive", busy: model.isBusy) { confirming = true }
-                    .disabled(model.groupCapacity?.canCreateStore != false || !available.contains { $0 == candidate })
+                ShoppingProgressButton(title: "Archive", busy: model.isBusy && !model.refreshingList) {
+                    guard let candidate, model.canChangeStoreState(candidate, action: .archive) else { return }
+                    confirming = true
+                }
+                    .disabled(display?.hasRoom != false || !available.contains { $0 == candidate })
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility4)
         }
@@ -116,6 +148,7 @@ private struct CapacityPendingProducts: View {
     @State private var confirming = false
     @State private var failure: LocalizedStringResource?
     @State private var working = false
+    @State private var feedback: ShoppingFeedbackEvent?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -131,8 +164,10 @@ private struct CapacityPendingProducts: View {
                             name: item.name, quantity: item.quantity, selected: selected.contains(item.id),
                             readOnly: model.editingItem?.id == item.id, canEdit: false
                         ) {
+                            feedback = .init(id: UUID(), signal: .selection)
                             if !selected.insert(item.id).inserted { selected.remove(item.id) }
                         } edit: {}
+                        .clipShape(RoundedRectangle(cornerRadius: ShoppingGeometry.radius))
                         if model.editingItem?.id != item.id {
                             Button("Remove", systemImage: "trash", role: .destructive) {
                                 removal = item
@@ -150,7 +185,10 @@ private struct CapacityPendingProducts: View {
                 ProgressView()
             }
         }
-        .disabled(working || model.isBusy)
+        .shoppingFeedback(feedback)
+        .disabled(working || (model.isBusy && !model.refreshingList))
+        .allowsHitTesting(!model.refreshingList)
+        .accessibilityHidden(model.refreshingList)
         .task { await reload(refresh: false) }
         .shoppingAlert(Text("Cancel pending product?"), isPresented: $confirming, presenting: removal) { item in
             ShoppingAlertActions(primaryTitle: Text("No longer needed"), primaryRole: .destructive,
@@ -163,7 +201,7 @@ private struct CapacityPendingProducts: View {
     }
 
     private func submit(_ ids: Set<UUID>, cancelling: Bool) {
-        guard let inventory, !working else { return }
+        guard let inventory, model.canPerformShopping, !working else { return }
         working = true
         Task {
             await model.resolveCapacityItems(inventory, ids: ids, cancelling: cancelling)

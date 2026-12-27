@@ -5,6 +5,40 @@ import Testing
 @Suite(.tags(.fast))
 @MainActor
 struct StoreQuotaTests {
+    #if DEBUG
+    @Test
+    func fullCapacityPurchaseFreesStoreBeforeExplicitRestoration() async throws {
+        let model = try SharedPreviewSupport.aiValidationViewModel(emptyInterpretation: false, fullCapacity: true)
+        await model.load()
+        model.visibleStoreManagementGroupID = try #require(model.group).id
+        await model.loadStoreManagement()
+        #expect(model.stores.map(\.pendingItemCount) == [3, 2, 1])
+        let target = try #require(model.archivedStores.first)
+        let lidl = try #require(model.stores.first { $0.name == "Lidl sur" })
+        #expect(!model.canChangeStoreState(target, action: .restore))
+        let inventory = try await model.capacityInventory(for: lidl)
+        let coffee = try #require(inventory.products.first)
+        #expect(coffee.name == "Café molido" && coffee.quantity == "2 paquetes")
+        await model.refreshOnActivation()
+        #expect(model.purchaseFeedbackID == nil)
+        await model.resolveCapacityItems(inventory, ids: [coffee.id], cancelling: false)
+        #expect(model.purchaseFeedbackID != nil)
+        #expect(model.purchaseSuccess == nil)
+        await model.loadStoreManagement()
+        #expect(model.pendingOperation == nil)
+        #expect(model.stores.map(\.pendingItemCount) == [3, 2, 0])
+        let empty = try #require(model.stores.first { $0.id == lidl.id })
+        #expect(model.canChangeStoreState(empty, action: .archive))
+        await model.changeStoreState(empty, action: .archive)
+        #expect(model.stores.count == 2)
+        let restorable = try #require(model.archivedStores.first { $0.id == target.id })
+        #expect(model.canChangeStoreState(restorable, action: .restore))
+        await model.changeStoreState(restorable, action: .restore)
+        #expect(model.stores.contains { $0.id == target.id })
+        #expect(model.archivedStores.map(\.id) == [lidl.id])
+    }
+    #endif
+
     @Test
     func activationRevalidatesVisibleStoresWithoutRepeatingChanges() async throws {
         let fixture = try SharedPreviewFixture.sample()

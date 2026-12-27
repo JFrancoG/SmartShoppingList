@@ -48,6 +48,9 @@ final class SharedShoppingViewModel {
     }
 
     private(set) var recentAddition: ShoppingAddition?
+    #if DEBUG
+    var initialPreviewAddition: ShoppingAddition?
+    #endif
     var revealItemID: UUID?
 
     func revealAdded(_ item: SharedItem) async {
@@ -66,6 +69,8 @@ final class SharedShoppingViewModel {
     private var hasListBaseline = false
     var highlights: ShoppingHighlights?
     private(set) var storeChangeSuccess: UUID?
+    // A confirmed purchase can belong to a different store than the one shown on Home.
+    private(set) var purchaseFeedbackID: UUID?
     var purchaseSuccess: UUID?
     private(set) var submissionFailureID: UUID?
     private(set) var retryingPurchase = false
@@ -123,7 +128,7 @@ final class SharedShoppingViewModel {
     private var noticeHandledBySubmission = false
 
     var alertNotice: ShoppingNotice? {
-        noticeHandledBySubmission && pendingAddition != nil ? nil : presentedNotice
+        noticeHandledBySubmission && (pendingAddition != nil || hasPendingPurchase) ? nil : presentedNotice
     }
 
     private(set) var notice: LocalizedStringResource? {
@@ -770,6 +775,13 @@ final class SharedShoppingViewModel {
         initialLoadTask = task
         await task.value
         initialLoadTask = nil
+        #if DEBUG
+        // Exercise the post-confirmation controls with existing fixture rows and no write.
+        if let initialPreviewAddition, notice == nil, recentAddition == nil {
+            recentAddition = initialPreviewAddition
+            self.initialPreviewAddition = nil
+        }
+        #endif
     }
 
     private func restoreLocalState() async {
@@ -1481,7 +1493,8 @@ final class SharedShoppingViewModel {
             let refreshed = await refreshSessionAndLists()
             if case .purchase(_, _, let purchase, _) = operation {
                 if refreshed {
-                    if loadedStoreID == purchase.storeId { purchaseSuccess = UUID() }
+                    purchaseFeedbackID = purchase.operationId
+                    if loadedStoreID == purchase.storeId { purchaseSuccess = purchase.operationId }
                     completedStorePurchase = loadedStoreID == purchase.storeId && storeItemsState == .loaded && items.isEmpty
                     notice = nil
                 } else {
@@ -1570,7 +1583,7 @@ final class SharedShoppingViewModel {
             await handle(error)
             if error.isUncertain && (pendingAddition != nil || hasPendingPurchase) {
                 submissionFailureID = UUID()
-                noticeHandledBySubmission = pendingAddition != nil
+                noticeHandledBySubmission = true
             }
         } catch {
             // Cancellation and local storage failures cannot establish whether the server committed.
@@ -1885,7 +1898,7 @@ final class SharedShoppingViewModel {
             items = loaded
             loadedStoreID = storeID
             storeItemsState = .loaded
-            notice = nil
+            if recentAddition == nil { notice = nil }
             reconcilePurchaseSelection()
         } catch {
             guard groupContext == context, selectedStoreID == storeID else { return }

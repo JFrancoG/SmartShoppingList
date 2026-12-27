@@ -5,6 +5,9 @@ struct ShoppingCommandBar: View {
     let selected: Int
     var busy = false
     var message: ShoppingMessage?
+    var additionNotice: LocalizedStringResource?
+    var dismissAddition: (() -> Void)?
+    @Environment(\.homeFocus) private var homeFocus
     var compact = false
     var failedInput = false
     var allowMixedInput = false
@@ -55,10 +58,12 @@ struct ShoppingCommandBar: View {
                         }
                     } else {
                         sides {
-                            TextField("Add…", text: $text, selection: cursor ?? $fallbackCursor, axis: .vertical)
+                            TextField("Add…", text: $text, selection: cursor ?? $fallbackCursor,
+                                      prompt: Text("Add…").foregroundColor(.textTertiary), axis: .vertical)
                                 .focused(inputFocus ?? $fallbackFocus)
                                 .accessibilityLabel("Shopping text")
                                 .accessibilityIdentifier("home.input")
+                                .homeFocusTarget(.input, binding: homeFocus)
                                 .lineLimit(1...(compact || size.isAccessibilitySize ? 2 : 4))
                                 .frame(maxWidth: .infinity, minHeight: ShoppingGeometry.target, alignment: .leading)
                         }
@@ -70,8 +75,8 @@ struct ShoppingCommandBar: View {
                                      notice: integrated && message != nil)
         }
         .onChange(of: message) { _, latest in
-            if let latest {
-                AccessibilityNotification.Announcement(String(localized: latest.label)).post()
+            if let latest, latest != .added {
+                AccessibilityNotification.Announcement(String(localized: label(for: latest))).post()
             }
         }
         .animation((message == nil ? ShoppingMotion.noticeOut : .noticeIn).animation(reduced: reduced),
@@ -79,8 +84,13 @@ struct ShoppingCommandBar: View {
         .animation(ShoppingMotion.selection.animation(reduced: reduced), value: selected)
     }
 
+    private func label(for message: ShoppingMessage) -> LocalizedStringResource {
+        if message == .added, let additionNotice { return additionNotice }
+        return message.label
+    }
+
     private func notice(_ message: ShoppingMessage) -> some View {
-        ShoppingMessageView(message: message) { respond(message) }
+        ShoppingMessageView(message: message, title: label(for: message), dismiss: message == .added ? dismissAddition : nil) { respond(message) }
     }
 
     private func horizontalButton(short: Bool) -> some View {
@@ -120,6 +130,7 @@ struct ShoppingCommandBar: View {
                 Button(action: send) {
                     Label("Send", systemImage: "arrow.up.circle.fill").shoppingSymbol()
                 }.accessibilityIdentifier("home.send")
+                .accessibilityHint("Opens the review before adding products.")
             }
         }
         .labelStyle(.iconOnly)

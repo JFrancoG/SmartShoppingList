@@ -113,6 +113,7 @@ struct SharedStoreManagementView: View {
             do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             showsProgress = true
         }
+        .contentMargins(.bottom, ShoppingGeometry.margin, for: .scrollContent)
         .navigationTitle("Stores")
         .sensoryFeedback(ShoppingSignal.storeChange.feedback, trigger: viewModel.storeChangeSuccess)
         .navigationBarTitleDisplayMode(.inline)

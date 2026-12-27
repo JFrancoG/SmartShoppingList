@@ -2,7 +2,8 @@ import SwiftUI
 
 struct ShoppingStoreSelector: View {
     let name: String
-    let count: Int
+    let count: Int?
+    var refreshing = false
     let action: () -> Void
 
     var body: some View {
@@ -22,9 +23,9 @@ struct ShoppingStoreSelector: View {
             .padding(.horizontal, ShoppingGeometry.margin).padding(.vertical, 4)
             .shoppingCard()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ShoppingListRowButtonStyle(refreshing: refreshing))
         .accessibilityLabel(Text(verbatim: name))
-        .accessibilityValue(Text("Pending products · \(count)"))
+        .accessibilityValue(count.map { Text("Pending products · \($0)") } ?? Text(""))
         .accessibilityHint("Change store")
     }
 
@@ -35,7 +36,7 @@ struct ShoppingStoreSelector: View {
 
     private var indicator: some View {
         HStack(spacing: ShoppingGeometry.gap) {
-            if count > 0 {
+            if let count, count > 0 {
                 Text(count, format: .number).font(.subheadline.weight(.semibold))
                     .foregroundStyle(.appPrimary)
                     .padding(.horizontal, 10).padding(.vertical, 3)
