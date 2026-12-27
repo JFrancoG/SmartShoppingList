@@ -98,21 +98,25 @@ def grant(db, policy):
     """, (policy,)).rowcount == 1, "no synchronous sender")
 
 
-def start(root):
+def prepare_backup(root, primary):
     from rehearsal import cli
 
+    ledger(primary, 3, 12)
+    require(not primary.execute("SELECT FROM account_deletion_jobs WHERE accepted_at IS NOT NULL").fetchone(),
+            "capture started too late")
+    cli("install")
+    filename = cli("daily")
+    vault.seal(root)
+    with Archives() as store:
+        vault.replicate(root, store, filename)
+        require(vault.alert(root, store) is None, "invalid initial backup")
+    primary.execute((HERE / "witness_guard.sql").read_text())
+
+
+def start(root):
     source, target = root / "source", root / "target"
     with connect(source) as primary:
-        ledger(primary, 3, 12)
-        require(not primary.execute("SELECT FROM account_deletion_jobs WHERE accepted_at IS NOT NULL").fetchone(),
-                "capture started too late")
-        cli("install")
-        filename = cli("daily")
-        vault.seal(root)
-        with Archives() as store:
-            vault.replicate(root, store, filename)
-            require(vault.alert(root, store) is None, "invalid initial backup")
-        primary.execute((HERE / "witness_guard.sql").read_text())
+        prepare_backup(root, primary)
         seed_standby(primary, source, target, role="origin_stream", name="handoff_replica", witness_failover=True)
         witness.wait_until(primary, """
             SELECT EXISTS (SELECT FROM pg_replication_slots WHERE slot_name = 'handoff_physical' AND active)
@@ -252,24 +256,28 @@ def lose(root):
     require(not (target / "db/postmaster.pid").exists(), "writer still running")
     shutil.rmtree(target)
     target.mkdir(mode=0o700)
+    lose_backup(root)
+
+
+def lose_backup(root):
     shutil.rmtree(root / "vault_a")
     (root / "keys/recovery.key").unlink()
     for path in (root / "backups" / vault.latest(root), root / "history/history.enc"):
         private(path).unlink()
 
 
-def restore(root):
+def restore_backup(root, expected):
     from rehearsal import cli, verify_survivor
 
     require(not (root / "source").exists() and not (root / "vault_a").exists(), "incomplete writer loss")
     with witness.connect(root) as sub:
         trusted(root, sub, True)
     history = witness.history(root)
-    require(check_rows(history["source"], history["last"], history["floor"], history["rows"], 2)
+    require(check_rows(history["source"], history["last"], history["floor"], history["rows"], expected)
             == pin(root, "accepted"), "changed final history")
     filename = vault.latest(root)
     vault.unseal(root)
-    cutoff = f'{history["source"]}:2'
+    cutoff = f'{history["source"]}:{expected}'
     with Archives() as store:
         directory = private(vault.version(root, "vault_b", filename), directory=True)
         publish(store.backups / filename, private(directory / filename).read_bytes())
@@ -284,6 +292,10 @@ def restore(root):
     with cluster.connect("postgres") as db:
         isolated(db, root / "target")
     verify_survivor(cluster, cli("restore", filename, cutoff), marker="witness-restored")
+
+
+def restore(root):
+    restore_backup(root, 2)
     print("PASS witness, archived cursor and journal gap refused before recovery", flush=True)
 
 
