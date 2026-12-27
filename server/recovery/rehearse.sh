@@ -25,6 +25,7 @@ case ${1:-} in
   --integrated-3|--integrated-8) export SL_LOSS=0 SL_BASELINE=${1##*-} ;;
   --reconcile) export SL_LOSS=0 SL_RECONCILE=1 ;;
   --monitor) export SL_LOSS=1 SL_MONITOR=1 ;;
+  --wal-coverage) export SL_LOSS=1 SL_PITR=1 SL_WAL_COVERAGE=1 ;;
   --pitr) export SL_LOSS=1 SL_PITR=1 ;;
   --loss) export SL_LOSS=1 ;;
   "") export SL_LOSS=0 ;;
@@ -65,6 +66,9 @@ start() {
 
 if [[ $SL_LOSS == 1 ]]; then
   mkdir "$SL_LAB"/{witness,vault_a,vault_b,custodian,control}
+  if [[ ${SL_WAL_COVERAGE:-0} == 1 ]]; then
+    mkdir "$SL_LAB"/{supervisor,primary,secondary}
+  fi
   start witness "''"
   export SL_WITNESS_PORT=$SL_PORT
   options="-c wal_level=logical -c synchronous_commit=remote_apply"
@@ -199,6 +203,10 @@ if [[ $SL_LOSS == 1 ]]; then
   # Only paths inside this run's private mktemp tree. No final read or export.
   loss_start=$SECONDS
   if [[ ${SL_PITR:-0} == 1 ]]; then
+    if [[ ${SL_WAL_COVERAGE:-0} == 1 ]]; then
+      test -s "$SL_LAB/control/wal-report"
+      cat "$SL_LAB/control/wal-report"
+    fi
     test -s "$SL_LAB/control/receipt"
     echo "PASS pitr, verified physical base and continuous WAL in both vaults"
     export SL_LOSS_TIME SL_LOSS_START
