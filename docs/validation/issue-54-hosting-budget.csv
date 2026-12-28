@@ -1,0 +1,4 @@
+plan,nodes,registries,peak_bytes,minimum_gb,gb_per_vault,nodes_net,registries_net,vaults_net,operations_net,monthly_net,monthly_gross,renewal_gross,download_net,staging_net,recovery_gross,year1_gross,year2_gross,year1_with_time,year2_with_time
+A,2,0,34000000000,43,50,7.62,0.00,1.61,6.00,15.23,18.42,18.42,0.00,0.89,5.68,238.13,238.13,938.13,838.13
+B,2,2,118901858870,149,150,7.62,24.21,4.82,6.00,42.64,51.60,51.60,0.44,1.20,6.59,638.97,638.97,1738.97,1538.97
+C,3,2,118901858870,149,150,11.43,24.21,4.82,16.00,56.45,68.31,68.31,0.44,1.20,6.59,839.49,839.49,2739.49,2339.49

@@ -52,6 +52,7 @@ on:
       - codex/issue-54aw-http-deletions
       - codex/issue-54-parallel-recovery
       - codex/issue-54ax-client-restart
+      - codex/issue-54ay-inflight-coverage
   push:
     branches: [main]
   workflow_dispatch:

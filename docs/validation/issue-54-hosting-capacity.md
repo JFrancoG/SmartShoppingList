@@ -2,6 +2,8 @@
 
 27 de diciembre de 2026 · [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54) · Base [#83](https://github.com/JFrancoG/SmartShoppingList/pull/83) en `5b0d560`. Trabajo aislado de [#58](https://github.com/JFrancoG/SmartShoppingList/issues/58).
 
+> Para dimensionar el piloto, usar la [revisión de #54-AZ](issue-54-hosting-budget.md). Incorpora el segundo registro de bajas y la ventana WAL medida. Las cifras originales se conservan para comparar.
+
 ## Propuesta para decidir
 
 Empezaría la validación del **escenario B** con 2 vCPU, 4 GB y 40 GB SSD por entorno, producción y Sandbox en máquinas distintas, una API activa por entorno y PostgreSQL local. Reservaría un tercer servidor independiente para acreditar las bajas y dos destinos externos para copias. Para el piloto, probaría primero datos sintéticos. Quedan por aprobar el presupuesto, las pérdidas tolerables y la guardia. Ningún proveedor está elegido.
