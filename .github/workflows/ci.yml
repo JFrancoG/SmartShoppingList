@@ -42,6 +42,7 @@ on:
       - codex/issue-54am-evidence-retention
       - codex/issue-54an-retained-recovery
       - codex/issue-54ao-coordinated-retention
+      - codex/issue-54ap-wal-capacity
   push:
     branches: [main]
   workflow_dispatch:
@@ -326,6 +327,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py coordinated-retention
+      - name: Rotate backups and deletion evidence while PostgreSQL archives WAL
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-rotation
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         working-directory: /home/recovery/server
         run: |

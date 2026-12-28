@@ -126,6 +126,9 @@ def seal(root):
         for name in ("initial", "generations"):
             private(repo.path("control", name)).unlink()
     print("PASS coordinated, three bases sealed and later deletion confirmed beyond WAL", flush=True)
+    if os.environ.get("SL_LIVE_ROTATION") == "1":
+        from live_rotation import exercise
+        exercise(repo)
 
 
 def lose(root):
@@ -138,9 +141,9 @@ def lose(root):
         disable(store, "loss_receipts")
 
 
-def active(root, index, sub, store):
-    trusted(root, sub, False)
-    check_store(root, store, enabled=False)
+def active(root, index, sub, store, *, enabled=False):
+    trusted(root, sub, enabled)
+    check_store(root, store, enabled=enabled)
     require(compare(root, sub, store, expected_floor=1)[0] == 1, "missing active deletion")
     rows = events(sub)
     require(proof(index["records"][0]["source"], rows, 2, floor=1).hex() == index["active"],
@@ -177,13 +180,18 @@ def authorize(repo, receipt, index, now):
 
 
 def replay(repo, index, now, record, marker, earlier):
-    root, cluster = repo.root, Cluster()
-    require(cluster.socket == (root / "target").resolve(), "unexpected target")
+    root = repo.root
     require(record["base"] in classify(index, now).bases, "expired generation")
     with witness.connect(root) as sub, receipts(root) as store:
         rows = [active(root, index, sub, store)]
         if record["last"] == 0:
             rows.insert(0, held(repo, sub, store))
+    restore_rows(root, repo, record, rows, marker, earlier)
+
+
+def restore_rows(root, repo, record, rows, marker, earlier):
+    cluster = Cluster()
+    require(cluster.socket == private(root / "target", directory=True), "unexpected target")
     journal = dict(source=record["source"], last=2, floor=record["last"], time=int(time.time()),
                    rows=[[n, str(account)] for n, account, _ in rows])
     with Archives() as archives:
@@ -220,30 +228,34 @@ def release(repo, now, *, after_receipt=None):
                 require(rotation(index, now, earlier, later) == plan, "changed expiry plan")
                 repo.save("release", intent, ("control",))
             require(repo.read("control", "release") == intent, "different release")
-            # Remove the receipt first. The dated witness can still be checked independently on retry.
-            with store.transaction():
-                store.execute("LOCK TABLE local_history.held IN EXCLUSIVE MODE")
-                if store.execute("SELECT FROM local_history.held").fetchone() is not None:
-                    held(repo, sub, store)
-                    require(store.execute("DELETE FROM local_history.held WHERE position = 1").rowcount == 1,
-                            "missing held receipt")
-            if after_receipt:
-                after_receipt()
-            with sub.transaction():
-                sub.execute("LOCK TABLE local_history.held IN EXCLUSIVE MODE")
-                rows = sub.execute("SELECT position, account, recorded_at FROM local_history.held").fetchall()
-                if rows:
-                    require(proof(index["records"][0]["source"], rows, 1) == repo.read("control", "hold"),
-                            "changed held deletion")
-                    require(sub.execute("DELETE FROM local_history.held WHERE position = 1").rowcount == 1,
-                            "missing held deletion")
-            for node in (sub, store):
-                require(not node.execute("SELECT FROM local_history.held").fetchall(), "expired evidence retained")
+            remove_held(repo, index["records"][0]["source"], sub, store, after_receipt)
             active(root, index, sub, store)
         path = repo.path("control", "hold")
         if path.exists():
             private(path).unlink()
         require(now <= index["records"][0]["original"] + MAX_AGE, "late evidence removal")
+
+
+def remove_held(repo, origin, sub, store, after_receipt=None):
+    # Remove the receipt first. The dated witness can still be checked independently on retry.
+    with store.transaction():
+        store.execute("LOCK TABLE local_history.held IN EXCLUSIVE MODE")
+        if store.execute("SELECT FROM local_history.held").fetchone() is not None:
+            held(repo, sub, store)
+            require(store.execute("DELETE FROM local_history.held WHERE position = 1").rowcount == 1,
+                    "missing held receipt")
+    if after_receipt:
+        after_receipt()
+    with sub.transaction():
+        sub.execute("LOCK TABLE local_history.held IN EXCLUSIVE MODE")
+        rows = sub.execute("SELECT position, account, recorded_at FROM local_history.held").fetchall()
+        if rows:
+            require(proof(origin, rows, 1) == repo.read("control", "hold"),
+                    "changed held deletion")
+            require(sub.execute("DELETE FROM local_history.held WHERE position = 1").rowcount == 1,
+                    "missing held deletion")
+    for node in (sub, store):
+        require(not node.execute("SELECT FROM local_history.held").fetchall(), "expired evidence retained")
 
 
 def interrupted_release(repo):

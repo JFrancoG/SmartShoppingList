@@ -1,8 +1,12 @@
 """Private archive_command for the disposable PostgreSQL 18 PITR lab only."""
+import fcntl
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
 import sys
+import time
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -14,7 +18,9 @@ SEGMENT = re.compile(r"0000000100000000[0-9A-F]{8}")
 BASE = re.compile(r"base\." + SEGMENT.pattern)
 ARCHIVE = re.compile(SEGMENT.pattern + r"(?:\.[0-9A-F]{8}\.backup)?")
 SIZE = 16 * 1024 * 1024
-CONTROL = ("receipt", "rotation", "successor", "initial", "generations", "hold", "release")
+LIVE_SEGMENTS = 4
+CONTROL = ("receipt", "rotation", "successor", "initial", "generations", "hold", "release", "live-end")
+CONTROL += tuple(f"tail.{i}" for i in range(1, LIVE_SEGMENTS + 1))
 
 
 def check_root(root):
@@ -69,6 +75,34 @@ class Repository:
         return data
 
 
+def tail_proof(receipt, name, payload):
+    return json.dumps([hashlib.sha256(receipt).hexdigest(), name, hashlib.sha256(payload).hexdigest()]).encode()
+
+
+def append_live(repo, name, payload):
+    """The live drill can only append after the sealed cut. Never recreate expired files on retry."""
+    with private(repo.root / "control/system").open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        receipt = repo.read("control", "receipt")
+        end = json.loads(receipt)["records"][-1]["end"]
+        require(SEGMENT.fullmatch(name) and name > end and len(payload) == SIZE, "outside live suffix")
+        position = len(chain(end, name)) - 1
+        require(position <= LIVE_SEGMENTS, "live suffix limit")
+        if repo.path("control", f"tail.{position}").exists():
+            require(repo.read("control", f"tail.{position}") == tail_proof(receipt, name, payload),
+                    "different live retry")
+        if position > 1:
+            repo.read("control", f"tail.{position - 1}")
+        repo.save(name, payload, ("vault_a",))
+        # The lab can pause the real archive_command at the two-vault boundary.
+        deadline = time.monotonic() + 30
+        while (repo.root / "control/pause").exists():
+            require(time.monotonic() < deadline, "archive pause timeout")
+            time.sleep(0.05)
+        repo.save(name, payload, ("vault_b",))
+        repo.save(f"tail.{position}", tail_proof(receipt, name, payload), ("control",))
+
+
 def archive(name):
     data = Path.cwd()
     root = data.parents[1]
@@ -81,7 +115,12 @@ def archive(name):
     payload = private(data / "pg_wal" / name).read_bytes()
     if SEGMENT.fullmatch(name):
         require(len(payload) == SIZE, "invalid WAL size")
-    Repository(root).save(name, payload)
+    repo = Repository(root)
+    if os.environ.get("SL_LIVE_ROTATION") == "1" and any(
+            repo.path("control", key).exists() for key in ("receipt", "successor", "rotation", "release")):
+        append_live(repo, name, payload)
+    else:
+        repo.save(name, payload)
 
 
 if __name__ == "__main__":

@@ -85,11 +85,25 @@ def retention_phases(lost=None):
     )
 
 
+COORDINATED_START = (
+    "PASS coordinated, original physical base and two synchronous stores ready",
+    "PASS coordinated, pending purge refused and old evidence held independently",
+    "PASS coordinated, three bases sealed and later deletion confirmed beyond WAL",
+)
+
 EVIDENCE = {
+    "live-rotation": (
+        *COORDINATED_START,
+        "PASS live rotation, three isolated restores verified with publisher online",
+        "PASS live rotation, partial publication and missing suffix blocked cleanup",
+        "PASS live rotation, WAL advanced during removal and the sealed cleanup resumed",
+        "PASS live rotation, WAL advanced during interrupted evidence release",
+        "PASS live rotation, final post-cleanup commit archived in both vaults",
+        "PASS live rotation, both successors recovered and all concurrent commits and deletions verified",
+        "PASS live rotation, five isolated physical restores verified",
+    ),
     "coordinated-retention": (
-        "PASS coordinated, original physical base and two synchronous stores ready",
-        "PASS coordinated, pending purge refused and old evidence held independently",
-        "PASS coordinated, three bases sealed and later deletion confirmed beyond WAL",
+        *COORDINATED_START,
         "PASS coordinated, original target required both independent deletions",
         "PASS coordinated, both successors recovered without the expired event",
         "PASS coordinated, obsolete restore, divergent evidence and missing shared WAL refused",
@@ -486,6 +500,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "live-rotation": ["bash", "recovery/rehearse.sh", "--live-rotation"],
         "coordinated-retention": ["bash", "recovery/rehearse.sh", "--coordinated-retention"],
         "retained-recovery": ["bash", "recovery/rehearse.sh", "--retained-recovery"],
         "evidence-retention": ["bash", "recovery/rehearse.sh", "--evidence-retention"],
