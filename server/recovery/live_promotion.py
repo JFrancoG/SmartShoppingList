@@ -64,7 +64,7 @@ def replayed(repo, replica, sub, store):
             == [row[:2]], "missing confirmation")
 
 
-def cutover(repo, receipt, plan, end):
+def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
     root = repo.root
     index = json.loads(receipt)
     record = dict(index["records"][-1], end=end)
@@ -92,7 +92,7 @@ def cutover(repo, receipt, plan, end):
         inspect(repo, plan.keep | parent.keys(), plan.retire, pins=index["pins"] | parent)
         require(all(not repo.path("vault_a", name).exists() and repo.path("vault_b", name).exists()
                     for name in plan.retire), "wrong interruption point")
-    destroy_source(root)
+    destroy(root)
     print("PASS live promotion, writer lost between vaults with an acknowledged open segment", flush=True)
     with (connect(root / "target") as replica, witness.connect(root) as sub, receipts(root) as store):
         handoff.stores(root, sub, store, {handoff.WITNESS, handoff.RECEIPTS})
@@ -164,8 +164,15 @@ def verify(repo, receipt, plan, record, *, retiring=False, recovery=False):
         require(name == HISTORY or len(data) == SIZE, "invalid promoted WAL")
         require(repo.read("control", "proof." + name) == tail_proof(cut, name, data), "wrong promoted proof")
         suffix[name] = hashlib.sha256(data).hexdigest()
+    if "replacement" in record:
+        from interrupted_backup import replacement_pins
+        suffix.update(replacement_pins(repo, cut, record, child))
+    else:
+        require(not repo.path("control", "restart").exists(), "unfinished replacement")
     inspect(repo, plan.keep | suffix.keys(), plan.retire if retiring else frozenset(),
             pins=index["pins"] | suffix, destinations=("vault_b",) if recovery else vault.VAULTS)
+    if not retiring and os.environ.get("SL_INTERRUPTED_BACKUP") == "1":
+        require("replacement" in record, "missing verified replacement")
     return [*parent, HISTORY, *child]
 
 
@@ -237,6 +244,11 @@ def finish(repo, receipt, plan, record):
     refused(lambda: resume(repo, receipt, plan, record), "stale promoted frontier")
     record.update(frontier)
     resume(repo, receipt, plan, record, retiring=True)
+    if os.environ.get("SL_INTERRUPTED_BACKUP") == "1":
+        from interrupted_backup import capture, check_faults
+        refused(lambda: resume(repo, receipt, plan, record), "missing verified replacement")
+        capture(repo, receipt, plan, record)
+        check_faults(repo, receipt, plan, record, resume)
     try:
         resume(repo, receipt, plan, record, interrupt=True)
     except InterruptedError as error:
@@ -288,14 +300,26 @@ def recover(root):
     print("PASS live promotion, parent restored with the surviving deletion after second loss", flush=True)
 
     def stage(lab, archive, candidate):
-        pitr.validate(candidate)
+        # validate() covers the original timeline. verify() checked the promoted range and manifest pins.
+        pitr.validate(record)
         target = private(lab / "target", directory=True)
         require(not (target / "wal").exists(), "WAL already staged")
         with tempfile.TemporaryDirectory(dir=target) as scratch:
-            for name in names:
+            segments = names
+            if candidate.get("base_timeline") == 2:
+                first = candidate["first"]
+                segments = [HISTORY, *names[names.index(first):]]
+            for name in segments:
                 publish(Path(scratch) / name, archive.read("vault_b", name))
             Path(scratch).rename(target / "wal")
 
+    if os.environ.get("SL_INTERRUPTED_BACKUP") == "1":
+        row = record["replacement"]
+        fresh = dict(record, **row, base_timeline=2)
+        live.restore_latest(repo, index, fresh, None, "replacement", stage=stage)
+        pitr.stop_restore(root / "target")
+        shutil.rmtree(root / "target/wal")
+        print("PASS interrupted backup, promoted base recovered the post-backup commit and deletion", flush=True)
     live.restore_latest(repo, index, record, None, "latest", stage=stage)
     print("PASS live promotion, child recovered all four changes and the pending confirmation", flush=True)
 
@@ -307,11 +331,24 @@ def exercise(repo):
     live.advance(repo, 1)
     result = {}
 
+    interrupted = os.environ.get("SL_INTERRUPTED_BACKUP") == "1"
+
     def during():
-        result["end"], _ = live.advance(repo, 2)
+        if interrupted:
+            # Starting the physical backup will close this segment.
+            with writer(repo.root) as db, db.transaction():
+                db.execute("INSERT INTO rotation_probe VALUES (2)")
+                pitr.change_items(db, "Live 2")
+                result["end"], = db.execute("SELECT pg_walfile_name(pg_current_wal_insert_lsn())").fetchone()
+        else:
+            result["end"], _ = live.advance(repo, 2)
 
     def between():
-        result["record"] = cutover(repo, receipt, plan, result["end"])
+        if interrupted:
+            from interrupted_backup import interrupt
+            result["record"] = interrupt(repo, receipt, plan, result["end"], cutover)
+        else:
+            result["record"] = cutover(repo, receipt, plan, result["end"])
 
     refused(lambda: live.cleanup(repo, 1, during_first=during, after_first=between), "no surviving writer")
     refused(lambda: live.cleanup(repo, 2, release=True), "old writer fenced")

@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from archive import private, publish, require
-from pitr_archive import ARCHIVE, Repository, SEGMENT, SIZE, chain, tail_proof
+from pitr_archive import ARCHIVE, Repository, SEGMENT, SIZE, chain, parse_history, tail_proof
 from vault import VAULTS
 
 HISTORY = "00000002.history"
@@ -21,8 +21,8 @@ def branch_object(name):
 
 class PromotionRepository(Repository):
     def path(self, directory, name):
-        if directory == "control" and (name == "promotion" or
-                                       (name.startswith("proof.") and branch_object(name[6:]))):
+        if directory == "control" and (name in ("promotion", "replacement", "restart", "replacement-history") or
+                (name.startswith("proof.") and (branch_object(name[6:]) or CHILD_BACKUP.fullmatch(name[6:])))):
             return private(self.root / directory, directory=True) / name
         if directory in VAULTS and (branch_object(name) or CHILD_BACKUP.fullmatch(name) or CHILD_BASE.fullmatch(name)):
             return private(self.root / directory, directory=True) / name
@@ -44,7 +44,12 @@ def attestation(record):
     return json.dumps({k: record[k] for k in ("first", "end", "ack", "fork")}, sort_keys=True).encode()
 
 
-def archive_child(root, name, *, live=False):
+def replacement_history(name, data, previous):
+    require(CHILD_BACKUP.fullmatch(name) and CHILD.fullmatch(previous), "invalid replacement history")
+    return parse_history(name, data, previous, "sl54au-replacement", 2, CHILD)
+
+
+def archive_child(root, name, *, live=False, replacement=False):
     require(not (root / "source").exists(), "old publisher present")
     repo = PromotionRepository(root)
     permit = json.loads(repo.read("control", "promotion"))
@@ -69,8 +74,15 @@ def archive_child(root, name, *, live=False):
     else:
         require(len(payload) == SIZE, "invalid WAL size")
     if live:
-        require(branch_object(name), "unexpected live backup")
         cut = repo.read("control", "rotation") + attestation(permit)
+        if backup and replacement:
+            intent, previous = json.loads(repo.read("control", "restart"))
+            require(intent == cut.hex(), "wrong replacement request")
+            replacement_history(name, payload, previous)
+            # One request may retry its own history, never introduce another candidate.
+            repo.save("replacement-history", name.encode(), ("control",))
+        else:
+            require(branch_object(name), "unexpected live backup")
         proof = tail_proof(cut, name, payload)
         if repo.path("control", "proof." + name).exists():
             require(repo.read("control", "proof." + name) == proof, "different promoted retry")

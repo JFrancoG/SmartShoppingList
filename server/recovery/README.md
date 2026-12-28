@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS y #54-AT
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT y #54-AU
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS y #54-AT todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT y #54-AU todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -36,6 +36,7 @@ python3 recovery/ci_rehearsals.py live-rotation
 python3 recovery/ci_rehearsals.py live-deletions
 python3 recovery/ci_rehearsals.py live-backups
 python3 recovery/ci_rehearsals.py live-promotion
+python3 recovery/ci_rehearsals.py interrupted-backup
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -162,6 +163,10 @@ Ejecutar `python3 recovery/ci_rehearsals.py live-backups`. El [ensayo](../../doc
 ## Promoción durante la rotación · #54-AT
 
 Ejecutar `python3 recovery/ci_rehearsals.py live-promotion`. El [ensayo](../../docs/validation/issue-54-live-promotion.md) pierde el escritor después de retirar la copia caducada en un solo depósito. Promueve la réplica, vuelve a conectar los dos registros de bajas y verifica el WAL de ambas líneas temporales antes de continuar. Publica WAL durante el borrado en cada depósito e interrumpe la retirada de evidencias. Al perder también el servidor promovido, la clave activa y un depósito, restaura un punto anterior y otro posterior a la promoción.
+
+## Promoción durante una copia física en curso · #54-AU
+
+Ejecutar `python3 recovery/ci_rehearsals.py interrupted-backup`. El [ensayo](../../docs/validation/issue-54-interrupted-backup.md) pierde el origen mientras `pg_basebackup` envía datos. Descarta la transferencia incompleta y promueve la réplica con las dos suscripciones originales. Crea y verifica otra copia desde cero antes de liberar las evidencias caducadas. Tras perder el segundo escritor, la clave activa y un depósito, recupera un punto anterior y comprueba el mismo cambio posterior a la nueva copia desde dos bases de líneas temporales distintas.
 
 ## Conciliación en cuarentena · #54-J
 
