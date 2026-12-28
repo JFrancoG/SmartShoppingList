@@ -81,7 +81,7 @@ def synchronous_probe(writer_directory, primary, replica):
 
 
 def seed_standby(primary, source, target, *, role, name, stream_host=None, archive_after_promotion=False,
-                 witness_failover=False):
+                 witness_failover=False, seed=None):
     isolated(primary, source)
     require(private(source, directory=True) != private(target, directory=True)
             and not any(target.iterdir()), "standby must be empty")
@@ -89,11 +89,14 @@ def seed_standby(primary, source, target, *, role, name, stream_host=None, archi
     password = secrets.token_hex(32)
     primary.execute(sql.SQL("CREATE ROLE {} LOGIN REPLICATION PASSWORD {}").format(
         sql.Identifier(role), sql.Literal(password)))
-    env = dict(PATH=os.environ["PATH"], PGHOST=str(source), PGPORT=str(port),
-               PGUSER=role, PGPASSWORD=password, PGCONNECT_TIMEOUT="5")
-    subprocess.run(["pg_basebackup", "-D", target / "db", "--no-password", "--checkpoint=fast",
-                    "--wal-method=stream"], env=env, capture_output=True, check=True, timeout=90)
-    subprocess.run(["pg_verifybackup", target / "db"], check=True, capture_output=True, timeout=60)
+    if seed is not None:
+        seed(target)
+    else:
+        env = dict(PATH=os.environ["PATH"], PGHOST=str(source), PGPORT=str(port),
+                   PGUSER=role, PGPASSWORD=password, PGCONNECT_TIMEOUT="5")
+        subprocess.run(["pg_basebackup", "-D", target / "db", "--no-password", "--checkpoint=fast",
+                        "--wal-method=stream"], env=env, capture_output=True, check=True, timeout=90)
+        subprocess.run(["pg_verifybackup", target / "db"], check=True, capture_output=True, timeout=60)
     # Configure only this replica. The initial backup predates the synchronous standby setting.
     publish(target / "password", private(source / "password").read_bytes())
     publish(target / "stream.pass", f"*:*:*:{role}:{password}\n".encode())

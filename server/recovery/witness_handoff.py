@@ -115,8 +115,9 @@ def prepare_backup(root, primary):
     primary.execute((HERE / "witness_guard.sql").read_text())
 
 
-def seed_handoff(primary, source, target):
-    seed_standby(primary, source, target, role="origin_stream", name="handoff_replica", witness_failover=True)
+def seed_handoff(primary, source, target, *, archive_seed=None):
+    seed_standby(primary, source, target, role="origin_stream", name="handoff_replica", witness_failover=True,
+                 archive_after_promotion=archive_seed is not None, seed=archive_seed)
     witness.wait_until(primary, """
         SELECT EXISTS (SELECT FROM pg_replication_slots WHERE slot_name = 'handoff_physical' AND active)
     """)

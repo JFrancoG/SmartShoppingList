@@ -159,7 +159,11 @@ def cleanup(repo, position, *, last=2, release=False, during_first=None, after_f
         plan = classify(index, now)
         intent = rotation_intent(receipt, plan)
         require(not (root / "preview").exists(), "preview in progress")
-        retention.check_restores(repo, receipt)
+        if os.environ.get("SL_LIVE_PROMOTION") == "1":
+            from live_promotion import check_standby
+            check_standby(repo, receipt)
+        else:
+            retention.check_restores(repo, receipt)
         for folder in (() if release else vault.VAULTS):
             # Snapshot both inventories under the publication lock. Only the sealed prefix may be removed.
             with exclusive(root / "control/system", "archive in flight"), writer(root) as db, \
@@ -330,14 +334,14 @@ def recover(root):
         print("PASS live rotation, both successors recovered and all concurrent commits and deletions verified")
 
 
-def restore_latest(repo, index, record, rows, marker):
+def restore_latest(repo, index, record, rows, marker, *, stage=pitr.stage):
     from rehearsal import verify_survivor
 
     root = repo.root
     concurrent = rows is not None
     cluster = Cluster()
     require(cluster.socket == private(root / "target", directory=True), "unexpected restore target")
-    pitr.stage(root, repo, record)
+    stage(root, repo, record)
     name = pitr.boot(root, repo, cluster, record, False)
     with cluster.connect(name) as db, witness.connect(root) as sub, receipts(root) as store:
         isolated(db, root / "target")
@@ -353,7 +357,7 @@ def restore_latest(repo, index, record, rows, marker):
         require(state(db)["last"] == rows[-1][0] and {row[0] for row in db.execute("""
             SELECT id FROM users WHERE deleting_at IS NOT NULL
         """)} == set(accounts), "missing pending purge")
-        if concurrent:
+        if concurrent or "fork" in record:
             require(db.execute("""
                 SELECT position, account FROM local_history.confirmed_jobs ORDER BY position
             """).fetchall() == [(n, user) for n, user, _ in rows], "missing confirmation in WAL")

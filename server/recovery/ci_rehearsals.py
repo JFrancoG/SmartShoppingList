@@ -92,6 +92,17 @@ COORDINATED_START = (
 )
 
 EVIDENCE = {
+    "live-promotion": (
+        *COORDINATED_START,
+        "PASS live rotation, three isolated restores verified with publisher online",
+        "PASS live promotion, writer lost between vaults with an acknowledged open segment",
+        "PASS live promotion, both original subscriptions followed the promoted writer",
+        "PASS live promotion, stale cleaner and incomplete branch blocked retirement",
+        "PASS live promotion, new WAL verified before resuming interrupted evidence release",
+        "PASS live promotion, parent restored with the surviving deletion after second loss",
+        "PASS live promotion, child recovered all four changes and the pending confirmation",
+        "PASS live promotion, five isolated physical restores verified",
+    ),
     "live-backups": (
         *COORDINATED_START,
         "PASS live rotation, three isolated restores verified with publisher online",
@@ -526,6 +537,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "live-promotion": ["bash", "recovery/rehearse.sh", "--live-promotion"],
         "live-backups": ["bash", "recovery/rehearse.sh", "--live-backups"],
         "live-deletions": ["bash", "recovery/rehearse.sh", "--live-deletions"],
         "live-rotation": ["bash", "recovery/rehearse.sh", "--live-rotation"],

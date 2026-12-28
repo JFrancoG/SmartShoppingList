@@ -74,11 +74,12 @@ def classify(index, now):
     return Plan(frozenset(keep), frozenset(all_names - keep), tuple(bases))
 
 
-def inspect(repo, required, optional=frozenset(), *, pins=None):
+def inspect(repo, required, optional=frozenset(), *, pins=None, destinations=VAULTS):
     """Authenticate every present file. Only a sealed in-progress deletion allows absences."""
     sizes = {}
     seen = {}
-    for vault in VAULTS:
+    require(destinations in (VAULTS, ("vault_b",)), "unexpected inventory scope")
+    for vault in destinations:
         folder = private(repo.root / vault, directory=True)
         names = {p.name for p in folder.iterdir()}
         require(required <= names <= required | optional, "incomplete or unknown inventory")

@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-28 | ✅ test(recovery): promote a replica during live WAL rotation
+
 - 2026-12-28 | ✅ test(recovery): create physical backups during live WAL rotation
 
 - 2026-12-28 | ✅ test(recovery): preserve new deletions during live WAL rotation

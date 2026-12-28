@@ -49,6 +49,7 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
+  --live-promotion) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_PROMOTION=1 SL_BASELINE=3 ;;
   --live-backups)
     export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_DELETIONS=1 SL_LIVE_BACKUPS=1 SL_BASELINE=3 ;;
   --live-deletions) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_DELETIONS=1 SL_BASELINE=3 ;;
@@ -223,6 +224,16 @@ if [[ ${SL_COORDINATED_RETENTION:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT
   swift test --skip-build --filter coordinatedRetention
   test -s "$SL_LAB/control/receipt"
+  if [[ ${SL_LIVE_PROMOTION:-0} == 1 ]]; then
+    "$SL_PYTHON" recovery/live_promotion.py promote
+    export SL_SOCKET_DIR="$SL_LAB/target"
+    "$SL_PYTHON" recovery/live_promotion.py recover
+    for marker in before successor newest earlier latest; do
+      test -f "$SL_LAB/$marker"
+    done
+    echo "PASS live promotion, five isolated physical restores verified"
+    exit 0
+  fi
   "$SL_PYTHON" recovery/coordinated_retention.py lose
   export SL_SOCKET_DIR="$SL_LAB/target"
   if [[ ${SL_LIVE_ROTATION:-0} == 1 ]]; then

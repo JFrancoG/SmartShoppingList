@@ -38,14 +38,18 @@ def start(root):
     with connect(root / "source") as db, receipts(root) as store:
         isolated(store, root / "receipts")
         db.execute((HERE / "witness_guard.sql").read_text())
-        install_pair(root, db, store)
+        promotion = os.environ.get("SL_LIVE_PROMOTION") == "1"
+        if promotion:
+            from live_promotion import seed
+            seed(repo, first, db)
+        install_pair(root, db, store, failover=promotion)
         install_tracking(db)
     print("PASS coordinated, original physical base and two synchronous stores ready", flush=True)
 
 
 def live(root, db, sub, store, floor, *, count=1):
     trusted(root, sub, True)
-    check_store(root, store)
+    check_store(root, store, failover=os.environ.get("SL_LIVE_PROMOTION") == "1")
     require(db.execute(READY).fetchone() == (True,), "lost synchronous coverage")
     observed = compare(root, sub, store, expected_floor=floor)
     require(observed == compare(root, db, db, expected_floor=floor) and observed[0] == count
@@ -126,6 +130,8 @@ def seal(root):
         for name in ("initial", "generations"):
             private(repo.path("control", name)).unlink()
     print("PASS coordinated, three bases sealed and later deletion confirmed beyond WAL", flush=True)
+    if os.environ.get("SL_LIVE_PROMOTION") == "1":
+        return  # Drop Swift connections before destroying the publisher mid-rotation.
     if os.environ.get("SL_LIVE_BACKUPS") == "1":
         from live_backups import exercise
         exercise(repo)
@@ -149,7 +155,7 @@ def lose(root):
 
 def active(root, index, sub, store, *, enabled=False):
     trusted(root, sub, enabled)
-    check_store(root, store, enabled=enabled)
+    check_store(root, store, enabled=enabled, failover=os.environ.get("SL_LIVE_PROMOTION") == "1")
     require(compare(root, sub, store, expected_floor=1)[0] == 1, "missing active deletion")
     rows = events(sub)
     require(proof(index["records"][0]["source"], rows, 2, floor=1).hex() == index["active"],

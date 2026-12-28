@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from archive import private, publish, require
-from pitr_archive import ARCHIVE, Repository, SEGMENT, SIZE, chain
+from pitr_archive import ARCHIVE, Repository, SEGMENT, SIZE, chain, tail_proof
 from vault import VAULTS
 
 HISTORY = "00000002.history"
@@ -15,11 +15,16 @@ CHILD_BASE = re.compile(r"base\." + CHILD.pattern)
 PARTIAL = re.compile(r"0000000100000000[0-9A-F]{8}\.partial")
 
 
+def branch_object(name):
+    return name == HISTORY or CHILD.fullmatch(name) or PARTIAL.fullmatch(name)
+
+
 class PromotionRepository(Repository):
     def path(self, directory, name):
-        if ((directory == "control" and name == "promotion") or
-                (directory in VAULTS and (name == HISTORY or CHILD.fullmatch(name) or PARTIAL.fullmatch(name)
-                                          or CHILD_BACKUP.fullmatch(name) or CHILD_BASE.fullmatch(name)))):
+        if directory == "control" and (name == "promotion" or
+                                       (name.startswith("proof.") and branch_object(name[6:]))):
+            return private(self.root / directory, directory=True) / name
+        if directory in VAULTS and (branch_object(name) or CHILD_BACKUP.fullmatch(name) or CHILD_BASE.fullmatch(name)):
             return private(self.root / directory, directory=True) / name
         return super().path(directory, name)
 
@@ -39,7 +44,7 @@ def attestation(record):
     return json.dumps({k: record[k] for k in ("first", "end", "ack", "fork")}, sort_keys=True).encode()
 
 
-def archive_child(root, name):
+def archive_child(root, name, *, live=False):
     require(not (root / "source").exists(), "old publisher present")
     repo = PromotionRepository(root)
     permit = json.loads(repo.read("control", "promotion"))
@@ -63,7 +68,15 @@ def archive_child(root, name):
                 payload.splitlines()[0], "invalid promoted backup history")
     else:
         require(len(payload) == SIZE, "invalid WAL size")
+    if live:
+        require(branch_object(name), "unexpected live backup")
+        cut = repo.read("control", "rotation") + attestation(permit)
+        proof = tail_proof(cut, name, payload)
+        if repo.path("control", "proof." + name).exists():
+            require(repo.read("control", "proof." + name) == proof, "different promoted retry")
     repo.save(name, payload)
+    if live:
+        repo.save("proof." + name, proof, ("control",))
 
 
 def dependencies(record, history):

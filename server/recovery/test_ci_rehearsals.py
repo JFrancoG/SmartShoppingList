@@ -90,6 +90,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_evidence_retention_requires_expiry_interruption_and_replay(self):
         self.check_phases("evidence-retention", 9, "joint-handoff")
 
+    def test_live_promotion_requires_both_timelines_and_both_losses(self):
+        self.check_phases("live-promotion", 11, "live-rotation")
+
     def test_live_backups_requires_both_concurrent_backups_and_seven_restores(self):
         self.check_phases("live-backups", 14, "live-deletions")
 
