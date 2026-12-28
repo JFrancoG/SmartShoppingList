@@ -92,6 +92,18 @@ COORDINATED_START = (
 )
 
 EVIDENCE = {
+    "live-deletions": (
+        *COORDINATED_START,
+        "PASS live rotation, three isolated restores verified with publisher online",
+        "PASS live deletions, third acceptance during WAL removal survived interrupted cleanup",
+        "PASS live deletions, stale release and faulty receipts blocked before witness removal",
+        "PASS live deletions, fourth acceptance survived interrupted evidence release and retry",
+        "PASS live rotation, final post-cleanup commit archived in both vaults",
+        "PASS live deletions, missing last receipt blocked recovery after source and vault loss",
+        "PASS live deletions, early restore replayed all three pending deletions",
+        "PASS live deletions, latest restore matched three confirmations and four changes before purge",
+        "PASS live deletions, five isolated physical restores verified",
+    ),
     "live-rotation": (
         *COORDINATED_START,
         "PASS live rotation, three isolated restores verified with publisher online",
@@ -500,6 +512,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "live-deletions": ["bash", "recovery/rehearse.sh", "--live-deletions"],
         "live-rotation": ["bash", "recovery/rehearse.sh", "--live-rotation"],
         "coordinated-retention": ["bash", "recovery/rehearse.sh", "--coordinated-retention"],
         "retained-recovery": ["bash", "recovery/rehearse.sh", "--retained-recovery"],

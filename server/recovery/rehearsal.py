@@ -113,6 +113,12 @@ def verify():
 
 def verify_survivor(cluster, name, marker="verified"):
     with cluster.connect(name) as db:
+        preview = os.environ.get("SL_LIVE_DELETIONS") == "1" and marker in ("before", "successor", "newest")
+        if preview:
+            check(db.execute("""
+                SELECT position FROM rehearsal_future JOIN users USING (id)
+                WHERE deleting_at IS NULL ORDER BY position
+            """).fetchall() == [(3,), (4,)], "missing future accounts in preview")
         for table, field, expected in [
             ("users", "id", 1),
             ("app_sessions", "user_id", 1),
@@ -125,7 +131,18 @@ def verify_survivor(cluster, name, marker="verified"):
                 SELECT count(*), count(*) FILTER (WHERE {field} IN (SELECT id FROM rehearsal_control))
                 FROM {table}
             """).fetchone()
+            if preview:
+                # The two future requests have not been made at this recovery point.
+                per_user = {"app_sessions": 2, "items": 0}.get(table, 1)
+                counts = db.execute(f"""
+                    SELECT count(t.{field}) FROM rehearsal_future f LEFT JOIN {table} t ON t.{field} = f.id
+                    GROUP BY f.position
+                """).fetchall()
+                check(counts == [(per_user,)] * 2, f"changed future account in {table}")
+                total -= 2 * per_user
             check(total == retained == expected, f"unexpected rows in {table} after deletion replay")
+        if os.environ.get("SL_LIVE_DELETIONS") == "1":
+            db.execute("DROP TABLE rehearsal_future")
         check(db.execute("SELECT to_regnamespace('local_history') IS NULL").fetchone() == (True,), "history copied")
     (ROOT / marker).touch(exist_ok=False)
 

@@ -244,8 +244,8 @@ def restore(root, repo, cluster, record, accounts, earlier, *, marker=None, base
                    AND NOT EXISTS (SELECT FROM local_history.purged_positions)
                    AND NOT EXISTS (SELECT FROM account_deletion_jobs WHERE accepted_at IS NOT NULL)
             """).fetchone() == (True,), "expired deletion evidence restored")
-        require(db.execute("SELECT count(*) FROM users WHERE id = %s AND deleting_at IS NULL",
-                           (accounts[0],)).fetchone() == (1,), "missing post-cut deletion fixture")
+        require(accounts and db.execute("SELECT count(*) FROM users WHERE id = ANY(%s) AND deleting_at IS NULL",
+                                        (accounts,)).fetchone() == (len(accounts),), "missing post-cut deletion fixture")
         db.execute("DROP SCHEMA local_history CASCADE")
         cluster.apply_deletions(db, name, accounts)
     verify_survivor(cluster, name, marker=marker or ("earlier" if earlier else "latest"))

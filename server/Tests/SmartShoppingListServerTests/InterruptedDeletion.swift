@@ -60,6 +60,18 @@ func coordinatedRetention() async throws {
         _ = try await retentionControl()
         let first = try await PendingDeletion.make()
         let second = try await PendingDeletion.make()
+        var concurrent = [PendingDeletion]()
+        if Environment.get("SL_LIVE_DELETIONS") == "1" {
+            let sql = try shoppingSQL(database)
+            try await sql.raw("CREATE TABLE rehearsal_future (position int PRIMARY KEY, id uuid UNIQUE NOT NULL)").run()
+            for position in 3...4 {
+                let pending = try await PendingDeletion.make()
+                try await sql.raw("""
+                    INSERT INTO rehearsal_future VALUES (\(bind: position), \(bind: pending.client.user.id))
+                    """).run()
+                concurrent.append(pending)
+            }
+        }
         try lab.step("coordinated-start")
         try await acceptedOnce(first.client, first.request)
         try lab.step("coordinated-confirm")
@@ -69,9 +81,41 @@ func coordinatedRetention() async throws {
         try #require(try await !cleanup.runNext())
         try lab.step("coordinated-replace")
         try await acceptedOnce(second.client, second.request)
-        try lab.step("coordinated-seal")
+        if concurrent.isEmpty {
+            try lab.step("coordinated-seal")
+        } else {
+            try await acceptDuringRotation(lab, requests: concurrent)
+        }
         try await second.observe("accepted", confirmed: true)
         try #require(try await second.client.userExists())
+    }
+}
+
+private func acceptDuringRotation(_ lab: IntegratedLab, requests: [PendingDeletion]) async throws {
+    let cleaner = try lab.launch("coordinated-seal")
+    defer {
+        if cleaner.isRunning {
+            cleaner.terminate()
+        }
+    }
+    let control = lab.root.appendingPathComponent("control")
+    for (offset, pending) in requests.enumerated() {
+        let position = offset + 3
+        let signal = control.appendingPathComponent("accept-\(position)")
+        let deadline = ContinuousClock.now + .seconds(90)
+        while !FileManager.default.fileExists(atPath: signal.path) {
+            try #require(cleaner.isRunning && ContinuousClock.now < deadline)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await acceptedOnce(pending.client, pending.request)
+        try await pending.observe("accepted", confirmed: false)
+        try Data().write(to: control.appendingPathComponent("observed-\(position)"), options: .withoutOverwriting)
+    }
+    cleaner.waitUntilExit()
+    try #require(cleaner.terminationStatus == 0)
+    for pending in requests {
+        try await pending.observe("accepted", confirmed: true)
+        try #require(try await pending.client.userExists())
     }
 }
 

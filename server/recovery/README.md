@@ -1,4 +1,4 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP y #54-AQ
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ y #54-AR
 
 Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO y #54-AQ todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U y #54-V también utilizan HTTP sobre sockets Unix privados.
 
@@ -33,6 +33,7 @@ python3 recovery/ci_rehearsals.py evidence-retention
 python3 recovery/ci_rehearsals.py retained-recovery
 python3 recovery/ci_rehearsals.py coordinated-retention
 python3 recovery/ci_rehearsals.py live-rotation
+python3 recovery/ci_rehearsals.py live-deletions
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -147,6 +148,10 @@ Ejecutar `python3 recovery/ci_rehearsals.py coordinated-retention`. El [ensayo](
 ## Rotación con el archivador WAL en marcha · #54-AQ
 
 Ejecutar `python3 recovery/ci_rehearsals.py live-rotation`. El [ensayo](../../docs/validation/issue-54-live-rotation.md) verifica las tres bases con el escritor activo. Solo permite retirar el prefijo caducado del catálogo inicial. Interrumpe la publicación entre depósitos y la limpieza mientras se archivan cuatro cambios posteriores al corte. Tras perder el origen, la clave activa y un depósito, recupera las dos copias supervivientes, comprueba los cuatro cambios en el último punto y completa la baja pendiente.
+
+## Nuevas bajas durante la rotación · #54-AR
+
+Ejecutar `python3 recovery/ci_rehearsals.py live-deletions`. El [ensayo](../../docs/validation/issue-54-live-deletions.md) acepta dos bajas mientras se retiran los archivos antiguos y el comprobante caducado. Una decisión desactualizada debe detener la retirada del testigo. Tras perder el origen, la clave activa y un depósito, las dos restauraciones finales deben aplicar las tres bajas pendientes sin perder los cambios de la cuenta de control.
 
 ## Conciliación en cuarentena · #54-J
 
