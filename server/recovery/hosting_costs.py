@@ -1,4 +1,4 @@
-"""Editable, offline hosting scenarios. EUR before tax unless specified. See #54-X."""
+"""Historical #54-X comparisons. Use hosting_budget.py for the two-registry pilot (#54-AZ)."""
 import argparse
 from decimal import Decimal as D, InvalidOperation, ROUND_HALF_UP
 

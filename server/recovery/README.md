@@ -1,4 +1,4 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX y #54-AY
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY y #54-AZ
 
 Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX y #54-AY todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW, #54-AX y #54-AY también utilizan HTTP sobre sockets Unix privados.
 
@@ -360,6 +360,10 @@ La base restaurada sigue en cuarentena. La #54-J cubre un corte sintético con e
 El perfil de CI `--capacity-small` añade 10 hogares y 1.500 artículos antes de la copia de tres migraciones. Para repetir con 100 hogares y 15.000 artículos, ejecutar `./recovery/rehearse.sh --capacity-standard`. Ambos miden hasta el segundo arranque verificado y ejercitan uno y cuatro clientes en un clon. La línea `CAPACITY` resume tiempos, bytes, CPU y latencias. Comprobar también la salida cero y la marca `PASS capacity` del perfil.
 
 La [guía de medición](../../docs/validation/issue-54-capacity-recovery.md) recoge los resultados locales y los límites para estimar la capacidad del alojamiento.
+
+## Arquitectura y presupuesto del piloto · #54-AZ
+
+Con el entorno Python de recuperación activo, ejecutar `python3 recovery/hosting_budget.py` desde `server/`. El [presupuesto actualizado](../../docs/validation/issue-54-hosting-budget.md) incluye ambos registros de bajas, dos depósitos, las restauraciones y el tiempo del operador. Usa la muestra sintética de la #112. Para comprobar un límite, `python3 recovery/hosting_budget.py --profile high --quota-gb 150` debe rechazar la cuota antes de escribir ninguna fila. Los importes de #54-X se conservan como referencia histórica.
 
 ## Dimensionamiento y costes del alojamiento · #54-X
 
