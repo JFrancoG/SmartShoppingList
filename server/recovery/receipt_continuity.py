@@ -130,20 +130,20 @@ def subscribe(store, info, *, create_slot, failover=False):
     witness.wait_until(store, "SELECT count(*) = 1 AND bool_and(srsubstate = 'r') FROM pg_subscription_rel")
 
 
-def install_pair(root, db, store):
+def install_pair(root, db, store, *, failover=False):
     db.execute((HERE / "receipt_guard.sql").read_text())
     origin, = db.execute("SELECT source FROM local_history.cursor_state").fetchone()
     publish(root / "control/origin", str(origin).encode())
     publish(root / "control/source", source_instance(root / "source"))
     witness.subscribe(root, failover=True)
-    initialize(root, db, store)
+    initialize(root, db, store, failover=failover)
     db.execute(sql.SQL("ALTER SYSTEM SET synchronous_standby_names = {}").format(sql.Literal(PAIR)))
     db.execute("SELECT pg_reload_conf()")
     witness.wait_until(db, READY)
     with witness.connect(root) as sub:
         publish(root / "control/subscription", subscription(sub, True))
         trusted(root, sub, True)
-        check_store(root, store)
+        check_store(root, store, failover=failover)
         require(compare(root, sub, store)[0] == 0, "dirty history")
         grant(db, PAIR)
 

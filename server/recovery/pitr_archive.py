@@ -162,7 +162,12 @@ def archive(name):
     check_root(root)
     if data == root / "target/db":
         from promotion_archive import archive_child
-        archive_child(root, name)
+        if os.environ.get("SL_LIVE_PROMOTION") == "1":
+            with private(root / "control/system").open("rb") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                archive_child(root, name, live=True)
+        else:
+            archive_child(root, name)
         return
     require(data == root / "source/db" and ARCHIVE.fullmatch(name), "unexpected archive source")
     payload = private(data / "pg_wal" / name).read_bytes()
