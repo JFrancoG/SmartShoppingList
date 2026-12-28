@@ -250,11 +250,15 @@ def restore(root, repo, cluster, record, accounts, earlier, *, marker=None, base
         cluster.apply_deletions(db, name, accounts)
     verify_survivor(cluster, name, marker=marker or ("earlier" if earlier else "latest"))
     verified = time.monotonic()
+    stop_restore(target)
+    return verified - start, verified
+
+
+def stop_restore(target):
     directory = target / "db"
     subprocess.run(["pg_ctl", "-D", directory, "-m", "fast", "-w", "stop"],
                    check=True, capture_output=True, timeout=60)
     shutil.rmtree(directory)
-    return verified - start, verified
 
 
 def recover(root):

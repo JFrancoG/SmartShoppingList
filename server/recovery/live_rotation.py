@@ -20,7 +20,7 @@ from integrated import isolated, ledger
 from local import Cluster, state
 from origin_loss import NAME
 import pitr
-from pitr_archive import LIVE_SEGMENTS, Repository, append_live, chain, check_root, tail_proof
+from pitr_archive import LIVE_SEGMENTS, Repository, append_live, chain, check_root, live_limit, tail_proof
 from receipt_continuity import compare, receipts
 from reconcile import refused
 import vault
@@ -44,7 +44,7 @@ def frontier(receipt, end, position):
     index = json.loads(receipt)
     start = index["records"][-1]["end"]
     names = chain(start, end)[1:]
-    require(1 <= len(names) == position <= LIVE_SEGMENTS, "wrong archive frontier")
+    require(1 <= len(names) == position <= live_limit(), "wrong archive frontier")
     return names
 
 
@@ -117,7 +117,14 @@ def advance(repo, position, partial=None):
         return end, lsn
 
 
-def checked_suffix(repo, receipt, index, position, db):
+def inventory(repo, receipt, end, position):
+    if os.environ.get("SL_LIVE_BACKUPS") == "1":
+        from live_backups import additions
+        return additions(repo, receipt, end, position)
+    return tail(repo, receipt, end, position), []
+
+
+def archive_tip(db):
     end, healthy = db.execute("""
         SELECT last_archived_wal, failed_count = 0 AND NOT pg_is_in_recovery()
           AND current_setting('archive_mode') = 'on'
@@ -125,7 +132,11 @@ def checked_suffix(repo, receipt, index, position, db):
         FROM pg_stat_archiver
     """).fetchone()
     require(healthy and end, "archive not caught up")
-    pins = tail(repo, receipt, end, position)
+    return end
+
+
+def checked_suffix(repo, receipt, index, position, db):
+    pins, _ = inventory(repo, receipt, archive_tip(db), position)
     require(not pins.keys() & index["pins"].keys(), "overlapping archive suffix")
     return pins
 
@@ -137,7 +148,8 @@ def pending(repo, index, db, sub, store, last):
     return confirmed(repo, index, sub, store, last, db=db)
 
 
-def cleanup(repo, position, *, last=2, release=False, during_first=None, after_first=None, after_receipt=None):
+def cleanup(repo, position, *, last=2, release=False, during_first=None, after_first=None, after_receipt=None,
+            backup_folder=None):
     root = repo.root
     check_root(root)
     with exclusive(repo.path("control", "receipt"), "other cleaner"):
@@ -166,7 +178,11 @@ def cleanup(repo, position, *, last=2, release=False, during_first=None, after_f
                     repo.save("rotation", intent, ("control",))
 
             # The archiver is free to append throughout the unlinks and directory sync.
-            remove_prefix(repo, folder, plan, after_unlink=during_first if folder == "vault_a" else None)
+            if folder == backup_folder:
+                from live_backups import capture
+                capture(repo, receipt, folder, plan, position)
+            else:
+                remove_prefix(repo, folder, plan, after_unlink=during_first if folder == "vault_a" else None)
             if folder == "vault_a" and after_first:
                 after_first()
         if not release:
@@ -267,15 +283,13 @@ def exercise(repo):
 def finish(repo, receipt, plan):
     index = json.loads(receipt)
     end, lsn = advance(repo, LIVE_SEGMENTS)
-    pins = tail(repo, receipt, end, LIVE_SEGMENTS)
+    pins, _ = inventory(repo, receipt, end, LIVE_SEGMENTS)
     inspect(repo, plan.keep | pins.keys(), pins=index["pins"] | pins)
     repo.save("live-end", json.dumps([hashlib.sha256(receipt).hexdigest(), end, lsn]).encode(), ("control",))
     print("PASS live rotation, final post-cleanup commit archived in both vaults", flush=True)
 
 
 def recover(root):
-    from rehearsal import verify_survivor
-
     require(not (root / "source").exists() and not (root / "keys/recovery.key").exists(), "incomplete loss")
     shutil.rmtree(private(root / "vault_a", directory=True))
     vault.unseal(root)
@@ -287,15 +301,16 @@ def recover(root):
     plan = classify(index, CUT + 2)
     require(repo.read("control", "release") == rotation_intent(receipt, plan)
             and not repo.path("control", "hold").exists(), "unfinished cleanup")
-    pins = tail(repo, receipt, end, LIVE_SEGMENTS)
+    pins, added = inventory(repo, receipt, end, LIVE_SEGMENTS)
     require({p.name for p in (root / "vault_b").iterdir()} == plan.keep | pins.keys(), "unexpected survivors")
-    for name in plan.keep:
-        require(hashlib.sha256(repo.read("vault_b", name)).hexdigest() == index["pins"][name],
+    survivors = index["pins"] | pins
+    for name in plan.keep | pins.keys():
+        require(hashlib.sha256(repo.read("vault_b", name)).hexdigest() == survivors[name],
                 "changed survivor")
     _, middle, latest = index["records"]
-    concurrent = os.environ.get("SL_LIVE_DELETIONS") == "1"
-    if concurrent:
-        from live_deletions import confirmed, verify_recovery
+    rows = None
+    if os.environ.get("SL_LIVE_DELETIONS") == "1":
+        from live_deletions import verify_recovery
         with witness.connect(root) as sub, receipts(root) as store:
             rows = verify_recovery(repo, index, sub, store)
         require(middle["base"] in plan.bases, "expired generation")
@@ -303,7 +318,23 @@ def recover(root):
         print("PASS live deletions, early restore replayed all three pending deletions", flush=True)
     else:
         retention.replay(repo, index, CUT + 2, middle, "earlier", True)
-    record = dict(latest, end=end, late_lsn=lsn)
+    for slot, extra in enumerate(added, 1):
+        restore_latest(repo, index, dict(extra, end=end, late_lsn=lsn), rows, f"added-{slot}")
+        pitr.stop_restore(root / "target")
+        shutil.rmtree(root / "target/wal")
+        print(f"PASS live backups, new base {slot} recovered all changes and deletions", flush=True)
+    restore_latest(repo, index, dict(latest, end=end, late_lsn=lsn), rows, "latest")
+    if rows is not None:
+        print("PASS live deletions, latest restore matched three confirmations and four changes before purge")
+    else:
+        print("PASS live rotation, both successors recovered and all concurrent commits and deletions verified")
+
+
+def restore_latest(repo, index, record, rows, marker):
+    from rehearsal import verify_survivor
+
+    root = repo.root
+    concurrent = rows is not None
     cluster = Cluster()
     require(cluster.socket == private(root / "target", directory=True), "unexpected restore target")
     pitr.stage(root, repo, record)
@@ -312,6 +343,7 @@ def recover(root):
         isolated(db, root / "target")
         ledger(db, 3, 12)
         if concurrent:
+            from live_deletions import confirmed
             require(confirmed(repo, index, sub, store, 4) == rows, "changed recovery evidence")
         else:
             rows = [retention.active(root, index, sub, store)]
@@ -331,11 +363,7 @@ def recover(root):
                 .fetchall() == [(f"Live {LIVE_SEGMENTS}",)] * 3, "missing final change")
         db.execute("DROP SCHEMA local_history CASCADE")
         cluster.apply_deletions(db, name, accounts)
-    verify_survivor(cluster, name, marker="latest")
-    if concurrent:
-        print("PASS live deletions, latest restore matched three confirmations and four changes before purge")
-    else:
-        print("PASS live rotation, both successors recovered and all concurrent commits and deletions verified")
+    verify_survivor(cluster, name, marker=marker)
 
 
 if __name__ == "__main__":

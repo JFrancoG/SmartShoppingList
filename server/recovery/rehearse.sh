@@ -49,6 +49,8 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
+  --live-backups)
+    export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_DELETIONS=1 SL_LIVE_BACKUPS=1 SL_BASELINE=3 ;;
   --live-deletions) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_DELETIONS=1 SL_BASELINE=3 ;;
   --live-rotation) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_BASELINE=3 ;;
   --coordinated-retention) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_BASELINE=3 ;;
@@ -228,7 +230,11 @@ if [[ ${SL_COORDINATED_RETENTION:-0} == 1 ]]; then
     for marker in before successor newest earlier latest; do
       test -f "$SL_LAB/$marker"
     done
-    if [[ ${SL_LIVE_DELETIONS:-0} == 1 ]]; then
+    if [[ ${SL_LIVE_BACKUPS:-0} == 1 ]]; then
+      test -f "$SL_LAB/added-1"
+      test -f "$SL_LAB/added-2"
+      echo "PASS live backups, seven isolated physical restores verified"
+    elif [[ ${SL_LIVE_DELETIONS:-0} == 1 ]]; then
       echo "PASS live deletions, five isolated physical restores verified"
     else
       echo "PASS live rotation, five isolated physical restores verified"

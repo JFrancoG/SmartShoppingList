@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # Temporary targets for the recovery stack on #62, #64, #67, #68, #69, #70, #71, #72, #73, #74, #75, #76, #77, #78, #79, #80, #81, #82, #83, #84, #85, #86, #87, #88, #89, #90, #91 and #92.
+    # Temporary recovery stack targets. Remove each branch once its dependent PR is integrated.
     branches:
       - main
       - codex/issue-54a-backup-recovery
@@ -44,6 +44,7 @@ on:
       - codex/issue-54ao-coordinated-retention
       - codex/issue-54ap-wal-capacity
       - codex/issue-54aq-live-rotation
+      - codex/issue-54ar-live-deletions
   push:
     branches: [main]
   workflow_dispatch:
@@ -342,6 +343,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-deletions
+      - name: Create and recover physical backups during live WAL rotation
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-backups
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         working-directory: /home/recovery/server
         run: |
