@@ -361,6 +361,9 @@ def restore_latest(repo, index, record, rows, marker, *, stage=pitr.stage):
             require(db.execute("""
                 SELECT position, account FROM local_history.confirmed_jobs ORDER BY position
             """).fetchall() == [(n, user) for n, user, _ in rows], "missing confirmation in WAL")
+        if "replacement" in record:
+            require(db.execute("SELECT marker FROM after_replacement").fetchall() == [(1,)],
+                    "missing post-backup change")
         require(db.execute("SELECT position FROM rotation_probe ORDER BY position").fetchall()
                 == [(i,) for i in range(1, LIVE_SEGMENTS + 1)], "lost live change")
         require(db.execute("SELECT name FROM items WHERE created_by IN (SELECT id FROM rehearsal_control)")

@@ -91,17 +91,21 @@ def history(name, data, slot, previous):
     """Match PostgreSQL's backup history filename, label and both timeline-one WAL positions."""
     require(slot in (1, 2) and ARCHIVE.fullmatch(name) and name.endswith(".backup"),
             "invalid backup history")
+    return parse_history(name, data, previous, f"sl54as-{slot}", 1, SEGMENT)
+
+
+def parse_history(name, data, previous, label, timeline, segment):
     require(data.isascii(), "invalid backup history")
     lines = data.decode("ascii").splitlines()
-    require([line for line in lines if line.startswith("LABEL:")] == [f"LABEL: sl54as-{slot}"]
+    require([line for line in lines if line.startswith("LABEL:")] == [f"LABEL: {label}"]
             and [line for line in lines if line.startswith(("START TIMELINE:", "STOP TIMELINE:"))]
-            == ["START TIMELINE: 1", "STOP TIMELINE: 1"], "wrong backup identity")
+            == [f"START TIMELINE: {timeline}", f"STOP TIMELINE: {timeline}"], "wrong backup identity")
     points = []
     for kind in ("START", "STOP"):
         matches = [line for line in lines if line.startswith(kind + " WAL LOCATION:")]
         require(len(matches) == 1, "missing WAL location")
         row = re.fullmatch(kind + r" WAL LOCATION: (0/[0-9A-F]+) \(file ([0-9A-F]{24})\)", matches[0])
-        require(row and SEGMENT.fullmatch(row[2]), "wrong backup timeline")
+        require(row and segment.fullmatch(row[2]), "wrong backup timeline")
         offset = int(row[1][2:], 16)
         require(int(row[2][-8:], 16) == (offset - int(kind == "STOP")) // SIZE, "wrong history segment")
         points.append((row[2], row[1], offset))
@@ -165,7 +169,7 @@ def archive(name):
         if os.environ.get("SL_LIVE_PROMOTION") == "1":
             with private(root / "control/system").open("rb") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                archive_child(root, name, live=True)
+                archive_child(root, name, live=True, replacement=os.environ.get("SL_INTERRUPTED_BACKUP") == "1")
         else:
             archive_child(root, name)
         return

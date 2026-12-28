@@ -1,4 +1,5 @@
 """Two new physical bases during one sealed, single-timeline rotation."""
+from contextlib import contextmanager
 import hashlib
 import io
 import json
@@ -9,7 +10,7 @@ import tarfile
 import tempfile
 import time
 
-from archive import private, publish, require
+from archive import Blocked, private, publish, require
 import coordinated_retention as retention
 from live_deletions import accept, confirmed
 from local import Cluster
@@ -26,13 +27,17 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def stream(root, slot, remove):
-    """Advance the actual backup stream between the first and last unlink."""
+def backup_command(label):
+    return ["pg_basebackup", "-D", "-", "--format=tar", "--checkpoint=fast", "--no-password",
+            "--wal-method=none", "--manifest-checksums=SHA256", "--label", label]
+
+
+@contextmanager
+def in_flight(root, label):
+    """Hold a real PostgreSQL sender on the client pipe while the caller injects a fault."""
     cluster = Cluster()
     require(cluster.socket == private(root / "source", directory=True), "wrong backup source")
-    label = f"sl54as-{slot}"
-    command = ["pg_basebackup", "-D", "-", "--format=tar", "--checkpoint=fast", "--no-password",
-               "--wal-method=none", "--manifest-checksums=SHA256", "--label", label]
+    command = backup_command(label)
     query = """
         SELECT p.pid, p.backup_streamed FROM pg_stat_progress_basebackup p JOIN pg_stat_activity a USING (pid)
         WHERE a.application_name = %s AND p.backup_streamed > 0 AND a.wait_event = 'ClientWrite'
@@ -50,6 +55,9 @@ def stream(root, slot, remove):
 
         prefix = bytearray()
 
+        def check_sender():
+            require(sender()[0] == pid, "backup sender changed")
+
         def transfer():
             while len(prefix) < 4 * 1024**2:
                 require(select.select([process.stdout], [], [], 10)[0], "backup stalled")
@@ -57,28 +65,44 @@ def stream(root, slot, remove):
                 require(chunk, "short physical backup")
                 prefix.extend(chunk)
             current, sent = sender()
-            require(current == pid and sent > initial, "backup did not advance during removal")
+            require(current == pid and sent > initial, "backup sender did not advance")
 
         try:
             pid, initial = sender()
-            remove(transfer)
-            require(prefix and sender()[0] == pid, "backup ended before removal")
-            payload, _ = process.communicate(timeout=90)
-            require(process.returncode == 0, "physical backup failed")
+            yield process, prefix, transfer, check_sender
         finally:
             if process.poll() is None:
                 process.kill()
-    return bytes(prefix) + payload
 
 
-def package(repo, slot, previous, payload):
+def stream(root, slot, remove):
+    """Advance the actual backup stream between the first and last unlink."""
+    with in_flight(root, f"sl54as-{slot}") as (process, prefix, transfer, check_sender):
+        remove(transfer)
+        require(prefix, "missing backup progress")
+        check_sender()
+        payload, _ = process.communicate(timeout=90)
+        require(process.returncode == 0, "physical backup failed")
+        return bytes(prefix) + payload
+
+
+def unpack(payload, directory):
+    try:
+        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:") as backup:
+            backup.extractall(directory, filter="data")
+    except (tarfile.TarError, EOFError) as error:
+        raise Blocked("incomplete physical backup") from error
+    require(all((directory / f).is_file() for f in ("backup_manifest", "backup_label")),
+            "incomplete physical backup")
+
+
+def package(repo, slot, previous, payload, *, child=None):
     """Verify against the archived WAL, not the writer's local pg_wal."""
     with tempfile.TemporaryDirectory(dir=repo.root) as scratch:
         directory = Path(scratch) / "db"
         wal = Path(scratch) / "wal"
         wal.mkdir()
-        with tarfile.open(fileobj=io.BytesIO(payload), mode="r:") as backup:
-            backup.extractall(directory, filter="data")
+        unpack(payload, directory)
         manifest = json.loads((directory / "backup_manifest").read_bytes())
         system = private(repo.root / "control/system").read_text()
         require(str(manifest["System-Identifier"]) == system, "foreign physical backup")
@@ -89,11 +113,21 @@ def package(repo, slot, previous, payload):
         require(len(names) == 1, "missing or ambiguous backup history")
         name, = names
         data = repo.read("vault_b", name)
-        first, end, start, stop = history(name, data, slot, previous)
-        require(manifest["WAL-Ranges"] == [{"Timeline": 1, "Start-LSN": start, "End-LSN": stop}]
+        if child is None:
+            first, end, start, stop = history(name, data, slot, previous)
+            segments = chain(first, end)
+        else:
+            from promotion_archive import replacement_history
+            first, end, start, stop = replacement_history(name, data, previous)
+            require(first in child and end in child, "replacement outside archived chain")
+            segments = child[child.index(first):child.index(end) + 1]
+        timeline = 1 if child is None else 2
+        require(manifest["WAL-Ranges"] == [{"Timeline": timeline, "Start-LSN": start, "End-LSN": stop}]
                 and label.splitlines()[0] == data.decode().splitlines()[0], "different manifest range")
-        for segment in chain(first, end):
-            publish(wal / segment, repo.segment(segment))
+        for segment in segments:
+            contents = repo.read("vault_b", segment)
+            require(len(contents) == SIZE, "invalid WAL size")
+            publish(wal / segment, contents)
         pitr.verify_backup(directory, wal)
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w:gz", compresslevel=1) as output:

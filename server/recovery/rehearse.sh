@@ -49,6 +49,8 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
+  --interrupted-backup)
+    export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_PROMOTION=1 SL_INTERRUPTED_BACKUP=1 SL_BASELINE=3 ;;
   --live-promotion) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_PROMOTION=1 SL_BASELINE=3 ;;
   --live-backups)
     export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_DELETIONS=1 SL_LIVE_BACKUPS=1 SL_BASELINE=3 ;;
@@ -231,7 +233,12 @@ if [[ ${SL_COORDINATED_RETENTION:-0} == 1 ]]; then
     for marker in before successor newest earlier latest; do
       test -f "$SL_LAB/$marker"
     done
-    echo "PASS live promotion, five isolated physical restores verified"
+    if [[ ${SL_INTERRUPTED_BACKUP:-0} == 1 ]]; then
+      test -f "$SL_LAB/replacement"
+      echo "PASS interrupted backup, six isolated physical restores verified"
+    else
+      echo "PASS live promotion, five isolated physical restores verified"
+    fi
     exit 0
   fi
   "$SL_PYTHON" recovery/coordinated_retention.py lose
