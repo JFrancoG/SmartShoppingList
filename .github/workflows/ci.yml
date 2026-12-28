@@ -48,6 +48,7 @@ on:
       - codex/issue-54as-live-backups
       - codex/issue-54at-live-promotion
       - codex/issue-54au-interrupted-backup
+      - codex/issue-54av-promotion-deletions
   push:
     branches: [main]
   workflow_dispatch:
@@ -374,6 +375,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py promotion-deletions
+      - name: Check HTTP deletion responses during promotion and lost confirmation
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py http-deletions
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         working-directory: /home/recovery/server
         run: |

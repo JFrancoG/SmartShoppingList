@@ -1,4 +1,5 @@
 """Private handoff of an accepted operation and admission of its successor."""
+from contextlib import nullcontext
 import hashlib
 
 from archive import publish, require
@@ -36,11 +37,13 @@ def pending(root, index, db, sub, store):
     return pending_digest(index, events(sub), jobs, confirmations)
 
 
-def accept_before_loss(root, index, db, sub, store):
+def accept_before_loss(root, index, db, sub, store, *, http=None):
     handoff.stores(root, sub, store, {handoff.WITNESS, handoff.RECEIPTS})
     handoff.install_lease_guards(db)
     grant(db, handoff.TRIO)
     publish(root / "control/accept-3", b"ready")
+    if http:
+        http.lose_response()
     wait_signal(root / "control/observed-3")
     digest = pending(root, index, db, sub, store)
     print("PASS promotion deletions, accepted job still unconfirmed on the original writer", flush=True)
@@ -78,13 +81,15 @@ def check_jobs(db, index, rows, expected):
             "changed pending operation")
 
 
-def admit(repo, index, db, sub, store, expected):
+def admit(repo, index, db, sub, store, expected, *, http=None):
     root = repo.root
     control = root / "control"
 
     def blocked(phase, enabled):
         handoff.stores(root, sub, store, enabled)
         publish(control / phase, b"ready")
+        if http:
+            http.blocked(db)
         wait_signal(control / ("checked-" + phase))
         require(pending(root, index, db, sub, store) == expected, "changed pending operation")
 
@@ -102,6 +107,8 @@ def admit(repo, index, db, sub, store, expected):
     handoff.enable(sub, handoff.WITNESS)
     witness.wait_until(db, READY)
     blocked("unverified", {handoff.WITNESS, handoff.RECEIPTS})
+    if http:
+        print("PASS HTTP deletions, four admission states returned bounded retryable responses", flush=True)
     print("PASS promotion deletions, admission and worker blocked until sender verification", flush=True)
 
     senders = handoff.probe_senders(root, db, sub, store)
@@ -116,26 +123,45 @@ def admit(repo, index, db, sub, store, expected):
         require(store.execute("DELETE FROM local_history.receipts WHERE position = 3").rowcount == 1,
                 "missing handoff fault")
         refused(lambda: confirm(3), "receipt gap")
+    if http:
+        http.first.withheld()
     unconfirmed(repo, db, 3)
     blocked_lease(db, 3)
     confirm(3)
     print("PASS promotion deletions, original operation confirmed only with both histories", flush=True)
 
+    if http:
+        http.prepare_promoted()
     # The witness can advance while receipt apply and the service COMMIT are held.
     with store.transaction():
         store.execute("LOCK TABLE local_history.receipts IN SHARE MODE")
-        publish(control / "accept-4", b"ready")
-        witness.wait_until(sub, "SELECT last_id = 4 FROM local_history.cursor_state")
-        witness.wait_until(db, "SELECT EXISTS(SELECT 1 " + WAITER + ")")
-        refused(lambda: confirm(4), "receipt gap")
-        unconfirmed(repo, db, 4)
-        require(not (control / "observed-4").exists(), "early client response")
-    wait_signal(control / "observed-4")
+        if not http:
+            publish(control / "accept-4", b"ready")
+        with http.second.accept() if http else nullcontext() as client:
+            witness.wait_until(sub, "SELECT last_id = 4 FROM local_history.cursor_state")
+            witness.wait_until(db, "SELECT EXISTS(SELECT 1 " + WAITER + ")")
+            refused(lambda: confirm(4), "receipt gap")
+            unconfirmed(repo, db, 4)
+            if http:
+                http.interrupt(db, store, client)
+            else:
+                require(not (control / "observed-4").exists(), "early client response")
+    if http:
+        witness.wait_until(store, "SELECT EXISTS (SELECT FROM local_history.receipts WHERE position = 4)")
+        http.second.withheld()
+    else:
+        wait_signal(control / "observed-4")
     blocked_lease(db, 4)
     refused(lambda: confirmed(repo, index, sub, store, 3, db=db), "different independent evidence")
     confirm(4)
-    publish(control / "confirmed-4", b"ready")
+    if http:
+        http.finish()
+    else:
+        publish(control / "confirmed-4", b"ready")
     wait_signal(control / "checked-4")
+    if http:
+        print("PASS HTTP deletions, both private receipts and four sessions reconciled without duplicate exchange",
+              flush=True)
     rows = events(sub)
     with db.transaction(force_rollback=True):
         db.execute("""

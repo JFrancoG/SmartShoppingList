@@ -57,20 +57,26 @@ func coordinatedRetention() async throws {
     let lab = try IntegratedLab()
     try await lab.withDatabase(.source, legacy: true) {}
     let promoting = Environment.get("SL_PROMOTION_DELETIONS") == "1"
-    let requests = try await lab.withDatabase(.source) {
+    let http = Environment.get("SL_HTTP_DELETIONS") == "1"
+    let (requests, sessions) = try await lab.withDatabase(.source) {
         _ = try await retentionControl()
         let first = try await PendingDeletion.make()
         let second = try await PendingDeletion.make()
         var concurrent = [PendingDeletion]()
+        var sessions = [DeletionSessions]()
         if Environment.get("SL_LIVE_DELETIONS") == "1" {
             let sql = try shoppingSQL(database)
             try await sql.raw("CREATE TABLE rehearsal_future (position int PRIMARY KEY, id uuid UNIQUE NOT NULL)").run()
             for position in 3...4 {
-                let pending = try await PendingDeletion.make()
+                let pending = try await DeletionSessions.make()
                 try await sql.raw("""
                     INSERT INTO rehearsal_future VALUES (\(bind: position), \(bind: pending.client.user.id))
                     """).run()
-                concurrent.append(pending)
+                if http {
+                    sessions.append(pending)
+                } else {
+                    concurrent.append(try await pending.prepare())
+                }
             }
         }
         try lab.step("coordinated-start")
@@ -89,9 +95,11 @@ func coordinatedRetention() async throws {
         }
         try await second.observe("accepted", confirmed: true)
         try #require(try await second.client.userExists())
-        return concurrent
+        return (concurrent, sessions)
     }
-    if promoting {
+    if http {
+        try await rehearseDeletionHTTP(lab, sessions: sessions)
+    } else if promoting {
         try await acceptAcrossPromotion(lab, requests: requests)
     }
 }
@@ -246,9 +254,8 @@ private func retentionControl() async throws -> ShoppingFixture.User {
     return survivor
 }
 
-private struct PendingDeletion {
+struct DeletionSessions {
     let client: DeletionServiceFixture
-    let request: DeletionServiceFixture.Preparation
     let otherToken: String
 
     static func make() async throws -> Self {
@@ -263,7 +270,21 @@ private struct PendingDeletion {
             FROM app_sessions WHERE user_id = \(bind: client.user.id)
             """).run()
         try #require(try await !client.service.deletionAcceptedForSession(token))
-        return try await Self(client: client, request: client.prepare(), otherToken: token)
+        return Self(client: client, otherToken: token)
+    }
+
+    fileprivate func prepare() async throws -> PendingDeletion {
+        try await PendingDeletion(client: client, request: client.prepare(), otherToken: otherToken)
+    }
+}
+
+private struct PendingDeletion {
+    let client: DeletionServiceFixture
+    let request: DeletionServiceFixture.Preparation
+    let otherToken: String
+
+    static func make() async throws -> Self {
+        try await DeletionSessions.make().prepare()
     }
 
     func onCurrentWriter() throws -> Self {

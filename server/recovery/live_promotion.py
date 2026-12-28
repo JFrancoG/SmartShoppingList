@@ -74,6 +74,10 @@ def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
     root = repo.root
     index = json.loads(receipt)
     record = dict(index["records"][-1], end=end)
+    http = None
+    if os.environ.get("SL_HTTP_DELETIONS") == "1":
+        from http_deletions import DeletionHTTP
+        http = DeletionHTTP(root)
     with (writer(root) as db, connect(root / "target") as replica,
           witness.connect(root) as sub, receipts(root) as store):
         refused(lambda: eligible(replica, root, pin(root, "standby")), "primary not destroyed")
@@ -87,7 +91,7 @@ def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
               AND EXISTS (SELECT FROM local_history.receipt_sender)
         """)
         if os.environ.get("SL_PROMOTION_DELETIONS") == "1":
-            record["pending"] = admissions.accept_before_loss(root, index, db, sub, store)
+            record["pending"] = admissions.accept_before_loss(root, index, db, sub, store, http=http)
         with db.transaction():
             db.execute("INSERT INTO rotation_probe VALUES (3)")
             pitr.change_items(db, "Live 3")
@@ -127,7 +131,7 @@ def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
         handoff.redirect(root, replica, sub, handoff.WITNESS, "loss_reader")
         handoff.redirect(root, replica, store, handoff.RECEIPTS, "receipt_reader")
         if "pending" in record:
-            record["deletions"] = admissions.admit(repo, index, replica, sub, store, record["pending"])
+            record["deletions"] = admissions.admit(repo, index, replica, sub, store, record["pending"], http=http)
         else:
             handoff.set_policy(replica, PAIR)
             handoff.enable(sub, handoff.WITNESS)

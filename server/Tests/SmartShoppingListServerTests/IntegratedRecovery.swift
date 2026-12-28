@@ -189,12 +189,15 @@ struct IntegratedLab {
         try #require(process.terminationStatus == 0)
     }
 
-    func launch(_ phase: String, rebuilding: Bool = false) throws -> Process {
+    func launch(_ phase: String, rebuilding: Bool = false, input: Pipe? = nil) throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: try #require(Environment.get("SL_PYTHON")))
         let script: String
         if phase == "promote" && Environment.get("SL_PROMOTION_DELETIONS") == "1" {
             script = "live_promotion.py"
+            if let input {
+                process.standardInput = input
+            }
         } else if phase.hasPrefix("coordinated-") {
             try #require(Environment.get("SL_COORDINATED_RETENTION") == "1")
             script = "coordinated_retention.py"
