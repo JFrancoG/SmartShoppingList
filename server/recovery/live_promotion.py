@@ -75,7 +75,10 @@ def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
     index = json.loads(receipt)
     record = dict(index["records"][-1], end=end)
     http = None
-    if os.environ.get("SL_HTTP_DELETIONS") == "1":
+    if os.environ.get("SL_CLIENT_RESTART") == "1":
+        from client_restart import RestartHTTP
+        http = RestartHTTP(root)
+    elif os.environ.get("SL_HTTP_DELETIONS") == "1":
         from http_deletions import DeletionHTTP
         http = DeletionHTTP(root)
     with (writer(root) as db, connect(root / "target") as replica,

@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV y #54-AW
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW y #54-AX
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV y #54-AW todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V y #54-AW también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW y #54-AX todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW y #54-AX también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -39,6 +39,7 @@ python3 recovery/ci_rehearsals.py live-promotion
 python3 recovery/ci_rehearsals.py interrupted-backup
 python3 recovery/ci_rehearsals.py promotion-deletions
 python3 recovery/ci_rehearsals.py http-deletions
+python3 recovery/ci_rehearsals.py client-restart
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -177,6 +178,10 @@ Ejecutar `python3 recovery/ci_rehearsals.py promotion-deletions`. El [ensayo](..
 ## Respuestas HTTP de bajas durante una promoción · #54-AW
 
 Ejecutar `python3 recovery/ci_rehearsals.py http-deletions`. El [ensayo](../../docs/validation/issue-54-http-deletions.md) envía solicitudes del contrato 0.6 a dos servidores Vapor por sockets Unix privados. Pierde una respuesta tras la aceptación local e interrumpe otra confirmación mientras el comprobante se retrasa. Comprueba qué ve cada sesión, cuándo se puede consultar el estado privado y qué ocurre al reintentar. El filtro de respuestas solo se instala en los servidores de prueba. Se mantienen las seis restauraciones de la #54-AV.
+
+## Reinicio del cliente durante la promoción · #54-AX
+
+Ejecutar `python3 recovery/ci_rehearsals.py client-restart`. El [ensayo](../../docs/validation/issue-54-client-restart.md) termina dos procesos cliente y recupera cada baja desde un comprobante privado cifrado. Los procesos nuevos consultan el estado sin volver a enviar la baja. Comprueba los datos locales de prueba, las cuatro sesiones, las dos operaciones originales y las seis restauraciones. El cliente de laboratorio y el filtro HTTP experimental se limitan a datos sintéticos.
 
 ## Conciliación en cuarentena · #54-J
 

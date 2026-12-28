@@ -27,12 +27,16 @@ def check_response(status, expected, retry, body):
         require(body.get("code") == "invalid_session", "unexpected retry rejection")
 
 
-def receive(client, expected):
+def read_response(client):
     with client.getresponse() as response:
         require(response.getheader("Content-Type", "").startswith("application/json"), "unexpected content type")
-        body = json.loads(response.read())
-        check_response(response.status, expected, response.getheader("Retry-After"), body)
-        return body
+        return response.status, response.getheader("Retry-After"), json.loads(response.read())
+
+
+def receive(client, expected):
+    status, retry, body = read_response(client)
+    check_response(status, expected, retry, body)
+    return body
 
 
 def check_status(body, receipt, state):
@@ -44,10 +48,31 @@ def check_signal(body, expected):
     require(set(body) == {"deletionAccepted"} and body["deletionAccepted"] is expected, "wrong session signal")
 
 
-class Account:
+def wait_for_receipt_lock(store):
+    witness.wait_until(store, """
+        SELECT EXISTS (SELECT FROM pg_stat_subscription s JOIN pg_locks l ON s.pid = l.pid
+            WHERE s.subname = 'loss_receipts' AND NOT l.granted
+              AND l.relation = 'local_history.receipts'::regclass)
+    """)
+
+
+class SessionProbe:
     def __init__(self, client, credentials):
         self.client = client
         self.credentials = credentials
+
+    def sessions(self, accepted):
+        for key in ("token", "other"):
+            token = self.credentials[key]
+            if accepted is None:
+                self.client.request("deletion-session-status", token, {}, 503)
+            else:
+                check_signal(self.client.request("deletion-session-status", token, {}), accepted)
+
+
+class Account(SessionProbe):
+    def __init__(self, client, credentials):
+        super().__init__(client, credentials)
         self.receipt = dict(operationId=str(uuid4()), statusSecret=secrets.token_urlsafe(32))
 
     def preview(self):
@@ -60,14 +85,6 @@ class Account:
         self.payload = dict(self.preparation, challengeId=challenge["id"], identityToken=proof, authorizationCode=proof)
         check_status(self.client.request("deletions/status", body=self.receipt), self.receipt, "prepared")
         self.sessions(False)
-
-    def sessions(self, accepted):
-        for key in ("token", "other"):
-            token = self.credentials[key]
-            if accepted is None:
-                self.client.request("deletion-session-status", token, {}, 503)
-            else:
-                check_signal(self.client.request("deletion-session-status", token, {}), accepted)
 
     def withheld(self):
         for path in ("deletions/status", "deletions/cancel"):
@@ -84,11 +101,9 @@ class Account:
         return self.client.send("deletions", self.credentials["token"], self.payload)
 
 
-class DeletionHTTP:
-    def __init__(self, root):
-        self.control = root / "control"
-        self.path = self.control / "original.sock"
-        self.first, self.second = (Account(self, row) for row in json.load(sys.stdin))
+class SocketHTTP:
+    def __init__(self, path):
+        self.path = path
 
     @contextmanager
     def send(self, path, token=None, body=None):
@@ -106,6 +121,13 @@ class DeletionHTTP:
             response = receive(client, expected)
         require(time.monotonic() - start < 5, "HTTP response deadline exceeded")
         return response
+
+
+class DeletionHTTP(SocketHTTP):
+    def __init__(self, root):
+        self.control = root / "control"
+        super().__init__(self.control / "original.sock")
+        self.first, self.second = (Account(self, row) for row in json.load(sys.stdin))
 
     def lose_response(self):
         wait_signal(self.control / "original-ready")
@@ -138,11 +160,7 @@ class DeletionHTTP:
               flush=True)
 
     def interrupt(self, db, store, client):
-        witness.wait_until(store, """
-            SELECT EXISTS (SELECT FROM pg_stat_subscription s JOIN pg_locks l ON s.pid = l.pid
-                WHERE s.subname = 'loss_receipts' AND NOT l.granted
-                  AND l.relation = 'local_history.receipts'::regclass)
-        """)
+        wait_for_receipt_lock(store)
         require(not select.select([client.sock], [], [], 0)[0], "early HTTP response")
         interrupt_commit(db)
         receive(client, 503)

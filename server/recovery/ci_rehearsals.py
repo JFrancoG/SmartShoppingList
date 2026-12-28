@@ -92,7 +92,9 @@ COORDINATED_START = (
 )
 
 
-def promotion_phases(*, interrupted=False, deletions=False, http=False):
+def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False):
+    http = http or restart
+
     def responses(*markers):
         return tuple("PASS HTTP deletions, " + marker for marker in markers) if http else ()
 
@@ -110,16 +112,20 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False):
     return (
         *COORDINATED_START,
         "PASS live rotation, three isolated restores verified with publisher online",
-        *responses("original connection closed after acceptance before response"),
+        *(("PASS client restart, submitted receipt survived exit before source reply",) if restart else
+          responses("original connection closed after acceptance before response")),
         *admission("accepted job still unconfirmed on the original writer"),
         *(lost if interrupted else ()),
         "PASS live promotion, writer lost between vaults with an acknowledged open segment",
         *responses("four admission states returned bounded retryable responses"),
         *admission("admission and worker blocked until sender verification",
                    "original operation confirmed only with both histories"),
-        *responses("original operation reconciled and fresh challenge issued on promoted host",
-                   "interrupted synchronous commit withheld acceptance and both session signals",
-                   "both private receipts and four sessions reconciled without duplicate exchange"),
+        *(("PASS client restart, original receipt reconciled after promotion and cleanup ran once",
+           "PASS client restart, retryable reply survived exit with local data intact",
+           "PASS client restart, both receipts reopened without resubmission or repeated cleanup")
+          if restart else responses("original operation reconciled and fresh challenge issued on promoted host",
+                                    "interrupted synchronous commit withheld acceptance and both session signals")),
+        *responses("both private receipts and four sessions reconciled without duplicate exchange"),
         *admission("delayed receipt held commit and retries exchanged once"),
         "PASS live promotion, both original subscriptions followed the promoted writer",
         *admission("missing and divergent receipts blocked vault retirement"),
@@ -138,6 +144,7 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False):
 
 
 EVIDENCE = {
+    "client-restart": promotion_phases(restart=True),
     "http-deletions": promotion_phases(http=True),
     "promotion-deletions": promotion_phases(deletions=True),
     "interrupted-backup": promotion_phases(interrupted=True),
@@ -576,6 +583,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "client-restart": ["bash", "recovery/rehearse.sh", "--client-restart"],
         "http-deletions": ["bash", "recovery/rehearse.sh", "--http-deletions"],
         "promotion-deletions": ["bash", "recovery/rehearse.sh", "--promotion-deletions"],
         "interrupted-backup": ["bash", "recovery/rehearse.sh", "--interrupted-backup"],
