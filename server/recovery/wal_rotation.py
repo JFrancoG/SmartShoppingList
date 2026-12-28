@@ -104,6 +104,24 @@ def rotation_intent(receipt, plan):
     return json.dumps([hashlib.sha256(receipt).hexdigest(), sorted(plan.retire)]).encode()
 
 
+def remove_prefix(repo, vault, plan, *, after_unlink=None):
+    require(vault in VAULTS and plan.retire.isdisjoint(plan.keep), "unsafe retirement set")
+    folder = private(repo.root / vault, directory=True)
+    for name in sorted(plan.retire):
+        path = repo.path(vault, name)
+        if path.exists():
+            private(path).unlink()
+            if after_unlink:
+                after_unlink()
+                after_unlink = None
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return folder
+
+
 def retire(repo, now, *, after_vault=None, promoted=False):
     """Resume the same sealed decision after interruption. Never accept deletion paths as input."""
     root = repo.root
@@ -136,16 +154,7 @@ def retire(repo, now, *, after_vault=None, promoted=False):
             inspect(repo, plan.keep | plan.retire, pins=pins)
             repo.save("rotation", intent, ("control",))
         for vault in VAULTS:
-            folder = private(root / vault, directory=True)
-            for name in sorted(plan.retire):
-                path = repo.path(vault, name)
-                if path.exists():
-                    private(path).unlink()
-            fd = os.open(folder, os.O_RDONLY)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
+            folder = remove_prefix(repo, vault, plan)
             require({p.name for p in folder.iterdir()} == plan.keep, "incomplete removal")
             if after_vault:
                 after_vault(vault)

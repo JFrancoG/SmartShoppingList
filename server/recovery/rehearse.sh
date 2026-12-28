@@ -49,6 +49,7 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
+  --live-rotation) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_BASELINE=3 ;;
   --coordinated-retention) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_BASELINE=3 ;;
   --wal-rotation) export SL_LOSS=1 SL_PITR=1 SL_ROTATION=1 ;;
   --wal-coverage) export SL_LOSS=1 SL_PITR=1 SL_WAL_COVERAGE=1 ;;
@@ -69,7 +70,7 @@ done
 [[ -x .build/debug/SmartShoppingListServer ]]
 SL_LAB=$(mktemp -d /tmp/sl54a.XXXXXXXX)
 cleanup() {
-  for instance in replacement source witness receipts target; do
+  for instance in preview/target replacement source witness receipts target; do
     if [[ -f "$SL_LAB/$instance/db/postmaster.pid" ]]; then
       pg_ctl -D "$SL_LAB/$instance/db" -m fast -w stop >/dev/null || return 1
     fi
@@ -221,6 +222,14 @@ if [[ ${SL_COORDINATED_RETENTION:-0} == 1 ]]; then
   test -s "$SL_LAB/control/receipt"
   "$SL_PYTHON" recovery/coordinated_retention.py lose
   export SL_SOCKET_DIR="$SL_LAB/target"
+  if [[ ${SL_LIVE_ROTATION:-0} == 1 ]]; then
+    "$SL_PYTHON" recovery/live_rotation.py recover
+    for marker in before successor newest earlier latest; do
+      test -f "$SL_LAB/$marker"
+    done
+    echo "PASS live rotation, five isolated physical restores verified"
+    exit 0
+  fi
   "$SL_PYTHON" recovery/coordinated_retention.py recover
   for marker in before successor newest earlier latest; do
     test -f "$SL_LAB/$marker"
