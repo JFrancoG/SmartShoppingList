@@ -34,7 +34,7 @@ En macOS arm64 con Swift 6.4.4 pasaron los 32 controles y las seis restauracione
 
 Como control negativo, en una copia temporal se sustituyó la última comparación de identidad por la mera disponibilidad de los dos registros. El ensayo detectó un `200` en lugar del `503` esperado al liberar la respuesta de sesión anterior a la reconexión. Con la comparación restaurada volvió a pasar.
 
-La suite ordinaria del servidor con PostgreSQL 18.6 informó de 229 pruebas en 14 suites con 18 omisiones condicionales. Persiste el [aviso conocido de JWTKit](../dependency-exceptions.md#exc-001--manifiesto-swift-64-de-jwtkit-571). Pasaron los validadores de contrato, diseño y reparto de ensayos, `actionlint` y la comprobación de sintaxis de Bash. La ejecución remota de la CI queda pendiente de publicación.
+La suite ordinaria del servidor con PostgreSQL 18.6 informó de 229 pruebas en 14 suites con 18 omisiones condicionales. Persiste el [aviso conocido de JWTKit](../dependency-exceptions.md#exc-001--manifiesto-swift-64-de-jwtkit-571). Pasaron los validadores de contrato, diseño y reparto de ensayos, `actionlint` y la comprobación de sintaxis de Bash. En las dos primeras ejecuciones de Linux el subproceso terminó con código 1 sin exponer el motivo. Las tres repeticiones locales pasaron las 32 comprobaciones. Se añadió un diagnóstico que conserva el fallo e informa del progreso, las ubicaciones de código y las discrepancias de estado HTTP sin publicar la salida completa. Con este control adicional pasaron 443 pruebas Python.
 
 ## Límites
 

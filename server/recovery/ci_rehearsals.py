@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -595,6 +596,31 @@ def hosting_report(output):
     return reports[0]
 
 
+def inflight_failure(output):
+    """Report known milestones and source locations without echoing request or database data."""
+    expected = EVIDENCE["inflight-coverage"]
+    count = 0
+    locations = []
+    for line in output.splitlines():
+        if count < len(expected) and line == expected[count]:
+            count += 1
+        frame = re.search(r'/recovery/(\w+\.py)", line (\d+)', line)
+        if frame:
+            locations.append(f"{frame[1]}:{frame[2]}")
+        locations.extend(re.findall(r"\b\w+\.swift:\d+(?::\d+)?", line))
+        error = re.match(r"^([\w.]+(?:Error|Exception|Blocked)):", line)
+        if error:
+            locations.append(error[1])
+        mismatch = re.fullmatch(r"archive\.Blocked: (expected HTTP \d{3}, received \d{3})", line)
+        if mismatch:
+            locations.append(mismatch[1])
+    print(f"inflight-coverage stopped after {count}/{len(expected)} ordered checks", file=sys.stderr)
+    if count:
+        print("Last verified:", expected[count - 1], file=sys.stderr)
+    if locations:
+        print("Failure trace:", " -> ".join(locations[-32:]), file=sys.stderr)
+
+
 def run(server, drill, image=None):
     command = {
         "inflight-coverage": ["bash", "recovery/rehearse.sh", "--inflight-coverage"],
@@ -644,6 +670,8 @@ def run(server, drill, image=None):
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
+    if drill == "inflight-coverage" and result.returncode:
+        inflight_failure(result.stdout)
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
