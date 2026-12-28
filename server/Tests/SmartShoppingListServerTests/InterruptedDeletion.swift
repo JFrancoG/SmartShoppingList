@@ -38,7 +38,7 @@ func pendingDeletionHandoff() async throws {
     try lab.step("pending-reconnect")
     try await lab.withDatabase(.replica) {
         // Keep the original credentials and fake Apple ledger, but never reuse the dead pool.
-        let resumed = try pending.onPromotedWriter()
+        let resumed = try pending.onCurrentWriter()
         let control = try await DeletionServiceFixture.make(user: survivor)
         let request = try await control.prepare()
         try await blockedBeforeExchange(control, request)
@@ -56,7 +56,8 @@ func pendingDeletionHandoff() async throws {
 func coordinatedRetention() async throws {
     let lab = try IntegratedLab()
     try await lab.withDatabase(.source, legacy: true) {}
-    try await lab.withDatabase(.source) {
+    let promoting = Environment.get("SL_PROMOTION_DELETIONS") == "1"
+    let requests = try await lab.withDatabase(.source) {
         _ = try await retentionControl()
         let first = try await PendingDeletion.make()
         let second = try await PendingDeletion.make()
@@ -81,14 +82,82 @@ func coordinatedRetention() async throws {
         try #require(try await !cleanup.runNext())
         try lab.step("coordinated-replace")
         try await acceptedOnce(second.client, second.request)
-        if concurrent.isEmpty {
+        if concurrent.isEmpty || promoting {
             try lab.step("coordinated-seal")
         } else {
             try await acceptDuringRotation(lab, requests: concurrent)
         }
         try await second.observe("accepted", confirmed: true)
         try #require(try await second.client.userExists())
+        return concurrent
     }
+    if promoting {
+        try await acceptAcrossPromotion(lab, requests: requests)
+    }
+}
+
+private func acceptAcrossPromotion(_ lab: IntegratedLab, requests: [PendingDeletion]) async throws {
+    try #require(requests.count == 2)
+    let promotion = try lab.launch("promote")
+    defer {
+        if promotion.isRunning {
+            promotion.terminate()
+        }
+    }
+    let control = lab.root.appendingPathComponent("control")
+    func waitFor(_ phase: String) async throws {
+        let signal = control.appendingPathComponent(phase)
+        let deadline = ContinuousClock.now + .seconds(90)
+        while !FileManager.default.fileExists(atPath: signal.path) {
+            try #require(promotion.isRunning && ContinuousClock.now < deadline, "Missing \(phase)")
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+    func signal(_ phase: String) throws {
+        try Data().write(to: control.appendingPathComponent(phase), options: .withoutOverwriting)
+    }
+
+    try await waitFor("accept-3")
+    try await lab.withDatabase(.source) {
+        let first = try requests[0].onCurrentWriter()
+        try await acceptedOnce(first.client, first.request)
+        try await first.observe("accepted", confirmed: false)
+    }
+    // Close the original pool before the physical writer disappears.
+    try signal("observed-3")
+    try await waitFor("offline")
+    try await lab.withDatabase(.replica) {
+        let first = try requests[0].onCurrentWriter()
+        let next = try requests[1].onCurrentWriter()
+        let worker = AccountDeletionWorker(service: next.client.service)
+        for phase in ["offline", "witness-only", "receipts-only", "unverified"] {
+            try await waitFor(phase)
+            try await blockedBeforeExchange(next.client, next.request)
+            try await blockedWorker(worker, next.client)
+            // The private status query takes FOR UPDATE. With one subscriber its COMMIT waits for the other.
+            if phase == "witness-only" || phase == "receipts-only" {
+                try #require(try await first.visibleSession(first.otherToken) == nil)
+            } else {
+                try await first.observe("accepted", confirmed: false)
+            }
+            try signal("checked-" + phase)
+        }
+        try await waitFor("accept-4")
+        try await first.observe("accepted", confirmed: true)
+        try await acceptedOnce(next.client, next.request)
+        try await next.observe("accepted", confirmed: false)
+        try signal("observed-4")
+        try await waitFor("confirmed-4")
+        for pending in [first, next] {
+            try await pending.verifyRetry()
+            try #require(try await pending.client.userExists())
+            try #require(await pending.client.gateway.numberOfExchanges() == 1)
+            try #require(await pending.client.gateway.numberOfRevocations() == 0)
+        }
+    }
+    try signal("checked-4")
+    promotion.waitUntilExit()
+    try #require(promotion.terminationStatus == 0)
 }
 
 private func acceptDuringRotation(_ lab: IntegratedLab, requests: [PendingDeletion]) async throws {
@@ -197,7 +266,7 @@ private struct PendingDeletion {
         return try await Self(client: client, request: client.prepare(), otherToken: token)
     }
 
-    func onPromotedWriter() throws -> Self {
+    func onCurrentWriter() throws -> Self {
         let service = try AccountDeletionService(
             databases: testDatabases,
             gateway: client.gateway,
@@ -291,7 +360,7 @@ private struct PendingDeletion {
         try #require(await client.gateway.numberOfRevocations() == 0)
     }
 
-    func finish() async throws {
+    func verifyRetry() async throws {
         try await observe("accepted", confirmed: true)
         do {
             _ = try await client.service.accept(user: client.user.id, body: request.body())
@@ -299,6 +368,10 @@ private struct PendingDeletion {
         } catch let error as APIProblem {
             try #require(error.code == "invalid_session")
         }
+    }
+
+    func finish() async throws {
+        try await verifyRetry()
         let worker = AccountDeletionWorker(service: client.service)
         try #require(try await worker.runNext())
         try #require(try await !worker.runNext())

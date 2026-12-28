@@ -361,6 +361,9 @@ def restore_latest(repo, index, record, rows, marker, *, stage=pitr.stage):
             require(db.execute("""
                 SELECT position, account FROM local_history.confirmed_jobs ORDER BY position
             """).fetchall() == [(n, user) for n, user, _ in rows], "missing confirmation in WAL")
+        if "deletions" in record:
+            from promotion_deletions import check_jobs
+            check_jobs(db, index, rows, record["pending"])
         if "replacement" in record:
             require(db.execute("SELECT marker FROM after_replacement").fetchall() == [(1,)],
                     "missing post-backup change")

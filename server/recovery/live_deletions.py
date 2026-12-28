@@ -1,6 +1,7 @@
 """Append accepted deletions during the two removal phases of a live rotation."""
 import hashlib
 import json
+import os
 
 from archive import publish, require
 import coordinated_retention as retention
@@ -40,7 +41,7 @@ def confirmed(repo, index, sub, store, last, *, db=None, accepting=False):
     if db is None:
         require(not accepting, "no live writer")
         trusted(root, sub, False)
-        check_store(root, store, enabled=False)
+        check_store(root, store, enabled=False, failover=os.environ.get("SL_LIVE_PROMOTION") == "1")
         require(compare(root, sub, store, expected_floor=1)[0] == last - 1, "wrong final deletion count")
     else:
         retention.live(root, db, sub, store, 1, count=last - 1)

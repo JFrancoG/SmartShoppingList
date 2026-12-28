@@ -92,7 +92,11 @@ COORDINATED_START = (
 )
 
 
-def promotion_phases(*, interrupted=False):
+def promotion_phases(*, interrupted=False, deletions=False):
+    def admission(*markers):
+        return tuple("PASS promotion deletions, " + marker for marker in markers) if deletions else ()
+
+    interrupted = interrupted or deletions
     lost = ("PASS interrupted backup, active sender lost and incomplete transfer rejected",)
     replaced = (
         "PASS interrupted backup, fresh promoted backup verified against archived WAL",
@@ -102,21 +106,30 @@ def promotion_phases(*, interrupted=False):
     return (
         *COORDINATED_START,
         "PASS live rotation, three isolated restores verified with publisher online",
+        *admission("accepted job still unconfirmed on the original writer"),
         *(lost if interrupted else ()),
         "PASS live promotion, writer lost between vaults with an acknowledged open segment",
+        *admission("admission and worker blocked until sender verification",
+                   "original operation confirmed only with both histories",
+                   "delayed receipt held commit and retries exchanged once"),
         "PASS live promotion, both original subscriptions followed the promoted writer",
+        *admission("missing and divergent receipts blocked vault retirement"),
         "PASS live promotion, stale cleaner and incomplete branch blocked retirement",
         *(replaced if interrupted else ()),
         "PASS live promotion, new WAL verified before resuming interrupted evidence release",
+        *(("PASS live deletions, missing last receipt blocked recovery after source and vault loss",)
+          if deletions else ()),
         "PASS live promotion, parent restored with the surviving deletion after second loss",
         *(restored if interrupted else ()),
         "PASS live promotion, child recovered all four changes and the pending confirmation",
         "PASS interrupted backup, six isolated physical restores verified" if interrupted else
         "PASS live promotion, five isolated physical restores verified",
+        *admission("all three pending accounts purged on each final restore"),
     )
 
 
 EVIDENCE = {
+    "promotion-deletions": promotion_phases(deletions=True),
     "interrupted-backup": promotion_phases(interrupted=True),
     "live-promotion": promotion_phases(),
     "live-backups": (
@@ -553,6 +566,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "promotion-deletions": ["bash", "recovery/rehearse.sh", "--promotion-deletions"],
         "interrupted-backup": ["bash", "recovery/rehearse.sh", "--interrupted-backup"],
         "live-promotion": ["bash", "recovery/rehearse.sh", "--live-promotion"],
         "live-backups": ["bash", "recovery/rehearse.sh", "--live-backups"],
