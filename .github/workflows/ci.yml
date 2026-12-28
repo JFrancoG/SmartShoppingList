@@ -49,6 +49,7 @@ on:
       - codex/issue-54at-live-promotion
       - codex/issue-54au-interrupted-backup
       - codex/issue-54av-promotion-deletions
+      - codex/issue-54aw-http-deletions
   push:
     branches: [main]
   workflow_dispatch:
@@ -72,7 +73,9 @@ jobs:
       - name: Install validator dependencies
         run: |
           python3 -m venv .ci-venv
-          .ci-venv/bin/python -m pip install -r scripts/requirements-contract.txt
+          .ci-venv/bin/python -m pip install -r scripts/requirements-ci.txt
+      - name: Validate parallel recovery coverage
+        run: .ci-venv/bin/python -B scripts/validate_recovery_ci.py
       - name: Validate API contract and examples
         run: .ci-venv/bin/python scripts/validate_contract.py
       - name: Validate design system and assets
@@ -127,20 +130,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  recovery:
-    name: Offline recovery (Linux amd64)
+  recovery-backups:
+    name: Recovery - backups and WAL (Linux amd64)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    container: swift:6.4.0-noble@sha256:64bab762bc73a3fda6d9ebc559258bd6d7660c10a705bb25ecacad2f99d066f9
-    defaults:
+    container: &recovery_image swift:6.4.0-noble@sha256:64bab762bc73a3fda6d9ebc559258bd6d7660c10a705bb25ecacad2f99d066f9
+    defaults: &recovery_defaults
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &recovery_checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Remove each fallback when its suite is integrated. Never check out a moving PR ref.
-      - name: Fetch deletion rehearsal from PR 65
+      - &deletion_fixture
+        name: Fetch deletion rehearsal from PR 65
         if: hashFiles('server/rehearse-deletion.py') == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,7 +156,8 @@ jobs:
           sparse-checkout: |
             /server/rehearse-deletion.py
             /server/Tests/SmartShoppingListServerTests/Resilience/DeletionRehearsalServer.swift
-      - name: Fetch migration rehearsal from PR 66
+      - &migration_fixture
+        name: Fetch migration rehearsal from PR 66
         if: hashFiles('server/rehearse-migration.sh') == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,7 +170,8 @@ jobs:
             /server/Tests/SmartShoppingListServerTests/Migration/LegacyShoppingData.swift
             /server/Tests/SmartShoppingListServerTests/Migration/LegacySnapshot.swift
             /server/Tests/SmartShoppingListServerTests/Migration/MigrationRehearsalTests.swift
-      - name: Prepare isolated recovery workspace
+      - &prepare_lab
+        name: Prepare isolated recovery workspace
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -174,7 +181,8 @@ jobs:
           install -d -o recovery -g recovery /home/recovery/server
           python3 server/recovery/ci_rehearsals.py stage /home/recovery/server
           chown -R recovery:recovery /home/recovery/server
-      - name: Check archive integrity, retention, monitoring and rehearsal gates
+      - &archive_tests
+        name: Check archive integrity, retention, monitoring and rehearsal gates
         working-directory: /home/recovery/server
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery PATH="$PATH" bash -eu -c '
@@ -183,7 +191,8 @@ jobs:
             ../venv/bin/python -m pip check
             ../venv/bin/python recovery/check_archive_tests.py
           '
-      - name: Build PostgreSQL 18.6 and the locked Swift test suite
+      - &build_lab
+        name: Build PostgreSQL 18.6 and the locked Swift test suite
         id: build_lab
         working-directory: /home/recovery/server
         run: |
@@ -192,17 +201,20 @@ jobs:
             swift build --build-tests --force-resolved-versions --jobs 4
           '
       - name: Restore without the source or active key and check deletion replay
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         working-directory: /home/recovery/server
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh
       - name: Reconcile a quarantined restore against the confirmed cutoff
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         working-directory: /home/recovery/server
         timeout-minutes: 5
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" ./recovery/rehearse.sh --reconcile
       - name: Recover after total loss of the publisher, active key and first vault
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         working-directory: /home/recovery/server
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
@@ -256,6 +268,70 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py timeline-rotation
+      - name: Rotate backups and deletion evidence while PostgreSQL archives WAL
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-rotation
+      - name: Recover new account deletions accepted during live WAL rotation
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-deletions
+      - name: Create and recover physical backups during live WAL rotation
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-backups
+      - name: Promote a replica and recover both timelines during live WAL rotation
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-promotion
+      - name: Replace an interrupted physical backup after promoting a replica
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py interrupted-backup
+      - name: Confirm new account deletions across replica promotion
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py promotion-deletions
+      - name: Check HTTP deletion responses during promotion and lost confirmation
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py http-deletions
+
+  recovery-continuity:
+    name: Recovery - deletions and continuity (Linux amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: *recovery_image
+    defaults: *recovery_defaults
+    steps:
+      # Reuse the step definitions. Each runner builds its own isolated lab.
+      - *recovery_checkout
+      - *deletion_fixture
+      - *migration_fixture
+      - *prepare_lab
+      - *archive_tests
+      - *build_lab
       - name: Move the live deletion witness across promotion and lose both writers
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 5
@@ -333,56 +409,8 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py coordinated-retention
-      - name: Rotate backups and deletion evidence while PostgreSQL archives WAL
-        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
-        timeout-minutes: 5
-        working-directory: /home/recovery/server
-        run: |
-          runuser -u recovery -- env -i HOME=/home/recovery \
-            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-rotation
-      - name: Recover new account deletions accepted during live WAL rotation
-        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
-        timeout-minutes: 5
-        working-directory: /home/recovery/server
-        run: |
-          runuser -u recovery -- env -i HOME=/home/recovery \
-            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-deletions
-      - name: Create and recover physical backups during live WAL rotation
-        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
-        timeout-minutes: 5
-        working-directory: /home/recovery/server
-        run: |
-          runuser -u recovery -- env -i HOME=/home/recovery \
-            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-backups
-      - name: Promote a replica and recover both timelines during live WAL rotation
-        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
-        timeout-minutes: 5
-        working-directory: /home/recovery/server
-        run: |
-          runuser -u recovery -- env -i HOME=/home/recovery \
-            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py live-promotion
-      - name: Replace an interrupted physical backup after promoting a replica
-        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
-        timeout-minutes: 5
-        working-directory: /home/recovery/server
-        run: |
-          runuser -u recovery -- env -i HOME=/home/recovery \
-            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py interrupted-backup
-      - name: Confirm new account deletions across replica promotion
-        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
-        timeout-minutes: 5
-        working-directory: /home/recovery/server
-        run: |
-          runuser -u recovery -- env -i HOME=/home/recovery \
-            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py promotion-deletions
-      - name: Check HTTP deletion responses during promotion and lost confirmation
-        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
-        timeout-minutes: 5
-        working-directory: /home/recovery/server
-        run: |
-          runuser -u recovery -- env -i HOME=/home/recovery \
-            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py http-deletions
       - name: Check local monitoring, alert delivery and retention with the deletion worker
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         working-directory: /home/recovery/server
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \

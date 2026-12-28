@@ -4,6 +4,8 @@
 
 ### Maintenance
 
+- 2026-12-28 | 👷 ci(server): split offline recovery into two parallel jobs
+
 - 2026-12-26 | 👷 ci(server): run migration and deletion rehearsals
 
 - 2026-12-24 | 👷 ci(server): automate offline recovery checks

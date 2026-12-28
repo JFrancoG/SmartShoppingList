@@ -55,7 +55,7 @@ python3 recovery/ci_rehearsals.py identity
 python3 recovery/ci_rehearsals.py domains
 ```
 
-El [trabajo de CI de recuperación](../../docs/setup/ci.md#recovery-checks) ejecuta estas comprobaciones en Linux amd64. El ejecutor Python exige al menos 227 pruebas de archivos, custodia, monitorización, retención, capacidad, pérdida del origen, partición, redundancia, conciliación, disponibilidad, tráfico, trabajadores, identidad, dominios, aprovisionamiento, alojamiento, recuperación a un instante, cobertura y rotación de WAL, promoción, rotación entre líneas temporales, transferencia y recuperación del testigo, comprobantes independientes y control de la CI. Rechaza omisiones y fallos esperados. Para reproducirlo en local basta con los binarios de PostgreSQL indicados. El instalador de PostgreSQL del trabajo de CI se reserva para un entorno desechable.
+Los [dos trabajos de recuperación](../../docs/setup/ci.md#recovery-checks) de Linux amd64 se ejecutan en paralelo. `recovery-backups` comprueba las copias, el archivado WAL y las promociones en plena rotación. `recovery-continuity` comprueba las bajas, la continuidad del servicio, la monitorización y las migraciones. Cada uno prepara su propio entorno y ejecuta los [controles de recuperación](check_archive_tests.py) antes de compilar. El ejecutor exige un mínimo por módulo y rechaza omisiones y fallos esperados. Para reproducir los ensayos en local, usa los binarios de PostgreSQL indicados. El instalador de PostgreSQL de CI se reserva para un entorno desechable.
 
 El ensayo original de #54-A requiere que pase la prueba Swift `localRecoverySource` y que al final aparezca `PASS isolated restore`. El script elimina su directorio temporal al salir. Los tests ordinarios omiten esta prueba, el ensayo anterior de Docker, la prueba integral de #54-K y el escritor de #54-M. La herramienta Python queda fuera del contexto Docker y la ruta Swift de reaplicación solo se compila en Debug.
 
@@ -270,7 +270,7 @@ El [procedimiento de monitorización](../../docs/validation/issue-54-monitoring-
 
 ## Migraciones y resistencia del borrado en CI · #54-I
 
-La suite Swift ordinaria omite estos casos porque necesitan un coordinador externo. La CI les dedica dos pasos en el laboratorio de recuperación. Si la compilación ha terminado correctamente y el trabajo no se ha cancelado, se intenta cada ensayo aunque haya fallado el otro.
+La suite Swift ordinaria omite estos casos porque necesitan un coordinador externo. La CI les dedica dos pasos en `recovery-continuity`. Si la compilación ha terminado correctamente y el trabajo no se ha cancelado, se intenta cada ensayo aunque haya fallado el otro.
 
 - **Migración**. El [ensayo de #66](https://github.com/JFrancoG/SmartShoppingList/blob/29f4218468ca0247999d85bd6302a283448ccf95/docs/validation/issue-54-migration-rehearsal.md) arranca desde los historiales de tres y ocho migraciones. Exige las marcas de 3 → 12 y 8 → 12, además del resumen de arranque interrumpido, restauración, compatibilidad y reinicio.
 - **Borrado**. El [ensayo de #65](https://github.com/JFrancoG/SmartShoppingList/blob/c717d99673164daa042d0cb572ca089ade816c54/docs/validation/issue-54-deletion-resilience.md) exige cuatro fases. Comprueba el envío concurrente con pérdida de respuesta tras la aceptación, la caída durante la purga con reversión, la recuperación automática con el proveedor simulado caído y la finalización con revocación y limpieza. Las dos interrupciones intencionadas ocurren dentro del coordinador.
