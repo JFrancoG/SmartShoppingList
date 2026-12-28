@@ -51,6 +51,7 @@ on:
       - codex/issue-54av-promotion-deletions
       - codex/issue-54aw-http-deletions
       - codex/issue-54-parallel-recovery
+      - codex/issue-54ax-client-restart
   push:
     branches: [main]
   workflow_dispatch:
@@ -417,6 +418,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py coordinated-retention
+      - name: Lose deletion coverage during HTTP requests on the promoted writer
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py inflight-coverage
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         working-directory: /home/recovery/server

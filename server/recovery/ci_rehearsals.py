@@ -92,14 +92,31 @@ COORDINATED_START = (
 )
 
 
-def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False):
-    http = http or restart
+def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False):
+    http = http or restart or inflight
+
+    def coverage(*markers):
+        return tuple("PASS inflight, " + marker for marker in markers) if inflight else ()
 
     def responses(*markers):
         return tuple("PASS HTTP deletions, " + marker for marker in markers) if http else ()
 
     def admission(*markers):
         return tuple("PASS promotion deletions, " + marker for marker in markers) if deletions else ()
+
+    client = (
+        "PASS client restart, original receipt reconciled after promotion and cleanup ran once",
+        "PASS client restart, retryable reply survived exit with local data intact",
+        "PASS client restart, both receipts reopened without resubmission or repeated cleanup",
+    ) if restart else (
+        *responses("original operation reconciled and fresh challenge issued on promoted host"),
+        *coverage("receipt loss before dispatch preserved the original challenge",
+                  "witness loss withheld private status and session replies",
+                  "reconnection and readmission could not release stale replies"),
+        *responses("interrupted synchronous commit withheld acceptance and both session signals"),
+        *coverage("witness lost during synchronous commit without early acceptance",
+                  "verified replacement still required independent job confirmation"),
+    )
 
     deletions = deletions or http
     interrupted = interrupted or deletions
@@ -120,11 +137,7 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
         *responses("four admission states returned bounded retryable responses"),
         *admission("admission and worker blocked until sender verification",
                    "original operation confirmed only with both histories"),
-        *(("PASS client restart, original receipt reconciled after promotion and cleanup ran once",
-           "PASS client restart, retryable reply survived exit with local data intact",
-           "PASS client restart, both receipts reopened without resubmission or repeated cleanup")
-          if restart else responses("original operation reconciled and fresh challenge issued on promoted host",
-                                    "interrupted synchronous commit withheld acceptance and both session signals")),
+        *client,
         *responses("both private receipts and four sessions reconciled without duplicate exchange"),
         *admission("delayed receipt held commit and retries exchanged once"),
         "PASS live promotion, both original subscriptions followed the promoted writer",
@@ -144,6 +157,7 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
 
 
 EVIDENCE = {
+    "inflight-coverage": promotion_phases(inflight=True),
     "client-restart": promotion_phases(restart=True),
     "http-deletions": promotion_phases(http=True),
     "promotion-deletions": promotion_phases(deletions=True),
@@ -583,6 +597,7 @@ def hosting_report(output):
 
 def run(server, drill, image=None):
     command = {
+        "inflight-coverage": ["bash", "recovery/rehearse.sh", "--inflight-coverage"],
         "client-restart": ["bash", "recovery/rehearse.sh", "--client-restart"],
         "http-deletions": ["bash", "recovery/rehearse.sh", "--http-deletions"],
         "promotion-deletions": ["bash", "recovery/rehearse.sh", "--promotion-deletions"],

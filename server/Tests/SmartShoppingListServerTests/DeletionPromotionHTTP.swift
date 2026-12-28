@@ -16,19 +16,42 @@ private struct DeletionAdmission: AsyncMiddleware {
         return response
     }
 
-    func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+    private enum Barrier: String {
+        case claim, status, cancel, session, renewed
+
+        func wait(in control: URL) async throws {
+            let paused = control.appendingPathComponent("paused-" + rawValue)
+            let resume = control.appendingPathComponent("resume-" + rawValue)
+            try Data().write(to: paused, options: .withoutOverwriting)
+            let deadline = ContinuousClock.now + .seconds(30)
+            while !FileManager.default.fileExists(atPath: resume.path) {
+                guard ContinuousClock.now < deadline else { throw APIProblem.unavailable }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+    }
+
+    // A replacement sender can be healthy without authorizing a reply from its predecessor.
+    private func coverage() async throws -> String? {
         let sql = try shoppingSQL(service.databases.database())
-        // Reject before authentication, challenge allocation or a FOR UPDATE status query.
-        guard try await sql.raw("""
-            SELECT 1 FROM local_history.admission a
+        let row = try await sql.raw("""
+            SELECT ROW(a.boot, a.policy, a.sender, a.connected, a.receipt_pid, a.receipt_start)::text AS generation
+            FROM local_history.admission a
             JOIN local_history.witness_sender w ON (w.pid, w.backend_start) = (a.sender, a.connected)
             JOIN local_history.receipt_sender r ON (r.pid, r.backend_start) = (a.receipt_pid, a.receipt_start)
             WHERE a.boot = pg_postmaster_start_time() AND a.policy = current_setting('synchronous_standby_names')
               AND current_setting('synchronous_commit') = 'remote_apply'
-            """).first() != nil else {
-            return try retryLater()
-        }
+            """).first()
+        return try row?.decode(column: "generation", as: String.self)
+    }
 
+    func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        // Reject before authentication, challenge allocation or a FOR UPDATE status query.
+        guard let initial = try await coverage() else { return try retryLater() }
+        let barrier = Environment.get("SL_INFLIGHT_COVERAGE") == "1"
+            ? request.headers.first(name: "X-Lab-Hold").flatMap(Barrier.init(rawValue:))
+            : nil
+        let sql = try shoppingSQL(service.databases.database())
         let path = request.url.path
         if path == "/v1/account/deletions/status" || path == "/v1/account/deletions/cancel" {
             _ = try await request.body.collect(max: 131_072).get()
@@ -44,10 +67,26 @@ private struct DeletionAdmission: AsyncMiddleware {
                 """).first()
             guard pending == nil else { return try retryLater() }
         }
+        if barrier == .claim {
+            try await barrier?.wait(in: control)
+        }
+        guard try await coverage() == initial else { return try retryLater() }
         let response = try await next.respond(to: request)
-        guard response.status == .accepted || response.status == .ok else { return response }
+        guard (200..<300).contains(response.status.code) else { return response }
+        guard try await hasEvidence(request, response) else { return try retryLater() }
+        if barrier != .claim {
+            try await barrier?.wait(in: control)
+        }
+        guard try await coverage() == initial else { return try retryLater() }
+        return response
+    }
+
+    private func hasEvidence(_ request: Request, _ response: Response) async throws -> Bool {
+        let sql = try shoppingSQL(service.databases.database())
+        let path = request.url.path
+        guard response.status == .accepted || response.status == .ok else { return true }
         guard path.hasPrefix("/v1/account/deletions") || path == "/v1/account/deletion-session-status" else {
-            return response
+            return true
         }
         guard let data = response.body.data,
               let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -61,7 +100,7 @@ private struct DeletionAdmission: AsyncMiddleware {
                         JOIN app_sessions s ON s.user_id = c.account AND s.token_hash = ANY(c.sessions)
                         WHERE s.token_hash = \(bind: IdentitySecrets.hash(token)) AND s.revoked_at IS NOT NULL
                         """).first() != nil else {
-                    return try retryLater()
+                    return false
                 }
             }
         } else if response.status == .accepted || fields["status"] as? String == "accepted" {
@@ -75,10 +114,10 @@ private struct DeletionAdmission: AsyncMiddleware {
                 if response.status == .accepted {
                     try await holdAcceptance()
                 }
-                return try retryLater()
+                return false
             }
         }
-        return response
+        return true
     }
 
     private func holdAcceptance() async throws {

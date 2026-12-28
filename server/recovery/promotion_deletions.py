@@ -1,6 +1,7 @@
 """Private handoff of an accepted operation and admission of its successor."""
 from contextlib import nullcontext
 import hashlib
+import os
 
 from archive import publish, require
 from evidence_retention import events
@@ -132,6 +133,12 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
 
     if http:
         http.prepare_promoted()
+    inflight = None
+    if os.environ.get("SL_INFLIGHT_COVERAGE") == "1":
+        from inflight_coverage import Inflight
+        inflight = Inflight(http, db, sub, store)
+        inflight.before_claim()
+        inflight.before_reply()
     # The witness can advance while receipt apply and the service COMMIT are held.
     with store.transaction():
         store.execute("LOCK TABLE local_history.receipts IN SHARE MODE")
@@ -142,13 +149,18 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
             witness.wait_until(db, "SELECT EXISTS(SELECT 1 " + WAITER + ")")
             refused(lambda: confirm(4), "receipt gap")
             unconfirmed(repo, db, 4)
-            if http:
+            if inflight:
+                inflight.interrupt(client)
+            elif http:
                 http.interrupt(db, store, client)
             else:
                 require(not (control / "observed-4").exists(), "early client response")
     if http:
         witness.wait_until(store, "SELECT EXISTS (SELECT FROM local_history.receipts WHERE position = 4)")
-        http.second.withheld()
+        if inflight:
+            inflight.reconcile()
+        else:
+            http.second.withheld()
     else:
         wait_signal(control / "observed-4")
     blocked_lease(db, 4)

@@ -177,6 +177,8 @@
 
 ### Tests
 
+- 2026-12-28 | ✅ test(recovery): verify coverage loss during HTTP requests
+
 - 2026-12-28 | ✅ test(recovery): verify deletion client restart during promotion
 
 - 2026-12-28 | ✅ test(recovery): verify deletion HTTP replies across promotion
