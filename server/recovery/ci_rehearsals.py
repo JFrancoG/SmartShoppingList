@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -92,14 +93,31 @@ COORDINATED_START = (
 )
 
 
-def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False):
-    http = http or restart
+def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False):
+    http = http or restart or inflight
+
+    def coverage(*markers):
+        return tuple("PASS inflight, " + marker for marker in markers) if inflight else ()
 
     def responses(*markers):
         return tuple("PASS HTTP deletions, " + marker for marker in markers) if http else ()
 
     def admission(*markers):
         return tuple("PASS promotion deletions, " + marker for marker in markers) if deletions else ()
+
+    client = (
+        "PASS client restart, original receipt reconciled after promotion and cleanup ran once",
+        "PASS client restart, retryable reply survived exit with local data intact",
+        "PASS client restart, both receipts reopened without resubmission or repeated cleanup",
+    ) if restart else (
+        *responses("original operation reconciled and fresh challenge issued on promoted host"),
+        *coverage("receipt loss before dispatch preserved the original challenge",
+                  "witness loss withheld private status and session replies",
+                  "reconnection and readmission could not release stale replies"),
+        *responses("interrupted synchronous commit withheld acceptance and both session signals"),
+        *coverage("witness lost during synchronous commit without early acceptance",
+                  "verified replacement still required independent job confirmation"),
+    )
 
     deletions = deletions or http
     interrupted = interrupted or deletions
@@ -120,11 +138,7 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
         *responses("four admission states returned bounded retryable responses"),
         *admission("admission and worker blocked until sender verification",
                    "original operation confirmed only with both histories"),
-        *(("PASS client restart, original receipt reconciled after promotion and cleanup ran once",
-           "PASS client restart, retryable reply survived exit with local data intact",
-           "PASS client restart, both receipts reopened without resubmission or repeated cleanup")
-          if restart else responses("original operation reconciled and fresh challenge issued on promoted host",
-                                    "interrupted synchronous commit withheld acceptance and both session signals")),
+        *client,
         *responses("both private receipts and four sessions reconciled without duplicate exchange"),
         *admission("delayed receipt held commit and retries exchanged once"),
         "PASS live promotion, both original subscriptions followed the promoted writer",
@@ -144,6 +158,7 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
 
 
 EVIDENCE = {
+    "inflight-coverage": promotion_phases(inflight=True),
     "client-restart": promotion_phases(restart=True),
     "http-deletions": promotion_phases(http=True),
     "promotion-deletions": promotion_phases(deletions=True),
@@ -581,8 +596,34 @@ def hosting_report(output):
     return reports[0]
 
 
+def inflight_failure(output):
+    """Report known milestones and source locations without echoing request or database data."""
+    expected = EVIDENCE["inflight-coverage"]
+    count = 0
+    locations = []
+    for line in output.splitlines():
+        if count < len(expected) and line == expected[count]:
+            count += 1
+        frame = re.search(r'/recovery/(\w+\.py)", line (\d+)', line)
+        if frame:
+            locations.append(f"{frame[1]}:{frame[2]}")
+        locations.extend(re.findall(r"\b\w+\.swift:\d+(?::\d+)?", line))
+        error = re.match(r"^([\w.]+(?:Error|Exception|Blocked)):", line)
+        if error:
+            locations.append(error[1])
+        mismatch = re.fullmatch(r"archive\.Blocked: (expected HTTP \d{3}, received \d{3})", line)
+        if mismatch:
+            locations.append(mismatch[1])
+    print(f"inflight-coverage stopped after {count}/{len(expected)} ordered checks", file=sys.stderr)
+    if count:
+        print("Last verified:", expected[count - 1], file=sys.stderr)
+    if locations:
+        print("Failure trace:", " -> ".join(locations[-32:]), file=sys.stderr)
+
+
 def run(server, drill, image=None):
     command = {
+        "inflight-coverage": ["bash", "recovery/rehearse.sh", "--inflight-coverage"],
         "client-restart": ["bash", "recovery/rehearse.sh", "--client-restart"],
         "http-deletions": ["bash", "recovery/rehearse.sh", "--http-deletions"],
         "promotion-deletions": ["bash", "recovery/rehearse.sh", "--promotion-deletions"],
@@ -629,6 +670,8 @@ def run(server, drill, image=None):
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
+    if drill == "inflight-coverage" and result.returncode:
+        inflight_failure(result.stdout)
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")

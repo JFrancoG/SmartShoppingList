@@ -4,6 +4,8 @@
 
 ### Maintenance
 
+- 2026-12-28 | 👷 ci(recovery): report in-flight rehearsal failure locations
+
 - 2026-12-28 | 👷 ci(server): split offline recovery into two parallel jobs
 
 - 2026-12-26 | 👷 ci(server): run migration and deletion rehearsals
@@ -176,6 +178,10 @@
 - 2026-09-22 | 🐛 fix(ios): harden draft interpretation and dictation
 
 ### Tests
+
+- 2026-12-28 | ✅ test(recovery): keep admission responsive during blocked commits
+
+- 2026-12-28 | ✅ test(recovery): verify coverage loss during HTTP requests
 
 - 2026-12-28 | ✅ test(recovery): verify deletion client restart during promotion
 

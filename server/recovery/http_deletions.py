@@ -106,8 +106,10 @@ class SocketHTTP:
         self.path = path
 
     @contextmanager
-    def send(self, path, token=None, body=None):
+    def send(self, path, token=None, body=None, *, hold=None):
         headers = {"Content-Type": "application/json", "X-SmartList-Contract": "0.6"}
+        if hold:
+            headers["X-Lab-Hold"] = hold
         if token:
             headers["Authorization"] = "Bearer " + token
         with closing(LocalHTTP(self.path)) as conn:
@@ -159,14 +161,14 @@ class DeletionHTTP(SocketHTTP):
         print("PASS HTTP deletions, original operation reconciled and fresh challenge issued on promoted host",
               flush=True)
 
-    def interrupt(self, db, store, client):
+    def interrupt(self, db, store, client, *, covered=True):
         wait_for_receipt_lock(store)
         require(not select.select([client.sock], [], [], 0)[0], "early HTTP response")
         interrupt_commit(db)
         receive(client, 503)
         require((self.control / "raw-4").is_file(), "missing local acceptance")
         self.second.withheld()
-        self.first.sessions(True)
+        self.first.sessions(True if covered else None)
         print("PASS HTTP deletions, interrupted synchronous commit withheld acceptance and both session signals",
               flush=True)
 

@@ -1,4 +1,6 @@
 """Negative controls for CI orchestration. The actual drills run in separate steps."""
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 import subprocess
 import tempfile
@@ -89,6 +91,32 @@ class RehearsalGateTests(unittest.TestCase):
 
     def test_evidence_retention_requires_expiry_interruption_and_replay(self):
         self.check_phases("evidence-retention", 9, "joint-handoff")
+
+    def test_inflight_requires_all_three_cuts_and_rejects_the_ordinary_http_run(self):
+        self.check_phases("inflight-coverage", 32, "http-deletions")
+
+    def test_inflight_failure_reports_progress_and_locations_without_raw_output(self):
+        (self.root / "recovery").mkdir()
+        first = EVIDENCE["inflight-coverage"][0]
+        (self.root / "recovery/rehearse.sh").write_text(
+            f"echo '{first}'\n"
+            "echo 'PASS unverified private data'\n"
+            'echo \'  File "/tmp/recovery/inflight_coverage.py", line 39, in release\'\n'
+            "echo 'archive.Blocked: private data'\n"
+            "echo 'Issue recorded at DeletionPromotionHTTP.swift:77:9 with private data'\n"
+            "echo 'archive.Blocked: expected HTTP 503, received 200'\n"
+            "exit 17\n"
+        )
+        report = StringIO()
+        with redirect_stderr(report), self.assertRaises(subprocess.CalledProcessError) as failure:
+            run(self.root, "inflight-coverage")
+        self.assertEqual(failure.exception.returncode, 17)
+        self.assertIn("1/32", report.getvalue())
+        self.assertIn(first, report.getvalue())
+        self.assertIn("inflight_coverage.py:39 -> archive.Blocked -> DeletionPromotionHTTP.swift:77:9",
+                      report.getvalue())
+        self.assertIn("expected HTTP 503, received 200", report.getvalue())
+        self.assertNotIn("private", report.getvalue())
 
     def test_client_restart_needs_both_exits_and_cannot_reuse_in_memory_http_results(self):
         self.check_phases("client-restart", 28, "http-deletions")
