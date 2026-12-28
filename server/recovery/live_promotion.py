@@ -14,7 +14,9 @@ from psycopg import sql
 from archive import private, publish, require
 import coordinated_retention as retention
 import joint_handoff as handoff
+import live_deletions
 import live_rotation as live
+import promotion_deletions as admissions
 from origin_loss import NAME, connect, control, eligible, promote, source_instance
 import pitr
 from pitr_archive import SIZE, check_root, tail_proof
@@ -52,13 +54,17 @@ def check_standby(repo, receipt):
                 replica.execute("SELECT pg_is_in_recovery()").fetchone() == (True,), "unexpected standby")
 
 
-def replayed(repo, replica, sub, store):
+def replayed(repo, replica, sub, store, index, record):
     handoff.coverage(replica, sub, store)
     retention.held(repo, sub, store)
     require(compare(repo.root, replica, replica, expected_floor=1) ==
             compare(repo.root, sub, store, expected_floor=1), "different replayed receipts")
     require(replica.execute("SELECT position FROM rotation_probe ORDER BY position").fetchall()
             == [(1,), (2,), (3,)], "missing acknowledged change")
+    if "pending" in record:
+        require(admissions.pending(repo.root, index, replica, sub, store) == record["pending"],
+                "changed pending operation")
+        return
     row, = retention.events(sub)
     require(replica.execute("SELECT position, account FROM local_history.confirmed_jobs").fetchall()
             == [row[:2]], "missing confirmation")
@@ -80,13 +86,15 @@ def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
               AND EXISTS (SELECT FROM local_history.witness_sender)
               AND EXISTS (SELECT FROM local_history.receipt_sender)
         """)
+        if os.environ.get("SL_PROMOTION_DELETIONS") == "1":
+            record["pending"] = admissions.accept_before_loss(root, index, db, sub, store)
         with db.transaction():
             db.execute("INSERT INTO rotation_probe VALUES (3)")
             pitr.change_items(db, "Live 3")
         record["ack"], = db.execute("SELECT pg_current_wal_insert_lsn()::text").fetchone()
         witness.wait_until(replica, sql.SQL("SELECT pg_last_wal_replay_lsn() >= {}::pg_lsn")
                            .format(sql.Literal(record["ack"])))
-        replayed(repo, replica, sub, store)
+        replayed(repo, replica, sub, store, index, record)
         require(live.archive_tip(db) == end, "unexpected parent frontier")
         parent = live.tail(repo, receipt, end, 2)
         inspect(repo, plan.keep | parent.keys(), plan.retire, pins=index["pins"] | parent)
@@ -103,8 +111,11 @@ def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
               AND pg_last_wal_replay_lsn() >= pg_last_wal_receive_lsn()
         """)
         eligible(replica, root, pin(root, "standby"))
-        retention.active(root, index, sub, store)
-        replayed(repo, replica, sub, store)
+        if "pending" in record:
+            handoff.stores(root, sub, store, set())
+        else:
+            retention.active(root, index, sub, store)
+        replayed(repo, replica, sub, store, index, record)
         record["fork"], = replica.execute("SELECT pg_last_wal_replay_lsn()::text").fetchone()
         require(position(record["ack"]) <= position(record["fork"]), "acknowledgement beyond fork")
         repo.save("promotion", attestation(record), ("control",))
@@ -115,12 +126,15 @@ def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
                 "wrong promoted timeline")
         handoff.redirect(root, replica, sub, handoff.WITNESS, "loss_reader")
         handoff.redirect(root, replica, store, handoff.RECEIPTS, "receipt_reader")
-        handoff.set_policy(replica, PAIR)
-        handoff.enable(sub, handoff.WITNESS)
-        handoff.enable(store, handoff.RECEIPTS)
-        witness.wait_until(replica, READY)
-        handoff.probe_senders(root, replica, sub, store)
-        live.live_event(repo, index, replica, sub, store)
+        if "pending" in record:
+            record["deletions"] = admissions.admit(repo, index, replica, sub, store, record["pending"])
+        else:
+            handoff.set_policy(replica, PAIR)
+            handoff.enable(sub, handoff.WITNESS)
+            handoff.enable(store, handoff.RECEIPTS)
+            witness.wait_until(replica, READY)
+            handoff.probe_senders(root, replica, sub, store)
+            live.live_event(repo, index, replica, sub, store)
         pitr.switch(replica)
         with replica.transaction():
             replica.execute("INSERT INTO rotation_probe VALUES (4)")
@@ -147,6 +161,8 @@ def verify(repo, receipt, plan, record, *, retiring=False, recovery=False):
             repo.read("control", "rotation") == rotation_intent(receipt, plan), "different rotation")
     require(repo.read("control", "successor") == hashlib.sha256(receipt).digest(), "unverified replacement")
     require(repo.read("control", "promotion") == attestation(record), "unconfirmed branch point")
+    if os.environ.get("SL_PROMOTION_DELETIONS") == "1":
+        require(record.get("deletions") == repo.read("control", "deletions.4").hex(), "different deletion frontier")
     sealed = decision(receipt, plan, record)
     if recovery or repo.path("control", "release").exists():
         require(not retiring and repo.read("control", "release") == sealed, "different release")
@@ -184,10 +200,12 @@ def resume(repo, receipt, plan, record, *, retiring=False, interrupt=False, duri
               handoff.promoted(root) as db, witness.connect(root) as sub, receipts(root) as store):
             require(repo.read("control", "receipt") == receipt, "changed catalog")
             require(live.archive_tip(db) == record["child_end"], "stale promoted frontier")
-            later = live.live_event(repo, index, db, sub, store)
+            later = live.pending(repo, index, db, sub, store, 4 if "deletions" in record else 2)
+            if "deletions" in record:
+                admissions.check_jobs(db, index, later, record["pending"])
             verify(repo, receipt, plan, record, retiring=retiring)
             if not repo.path("control", "release").exists():
-                require(retention.rotation(index, CUT + 2, retention.held(repo, sub, store), later) == plan,
+                require(retention.rotation(index, CUT + 2, retention.held(repo, sub, store), *later) == plan,
                         "changed retirement plan")
                 if not retiring:
                     repo.save("release", decision(receipt, plan, record), ("control",))
@@ -199,13 +217,15 @@ def resume(repo, receipt, plan, record, *, retiring=False, interrupt=False, duri
 
 
 def release(repo, index, record, db, sub, store, interrupt):
+    last = 4 if "deletions" in record else 2
+
     def before_witness():
         if interrupt:
             raise InterruptedError("stop after promoted receipt")
-        live.live_event(repo, index, db, sub, store)
+        live.pending(repo, index, db, sub, store, last)
 
     retention.remove_held(repo, record["source"], sub, store, before_witness)
-    live.live_event(repo, index, db, sub, store)
+    live.pending(repo, index, db, sub, store, last)
     hold = repo.path("control", "hold")
     if hold.exists():
         private(hold).unlink()
@@ -223,6 +243,11 @@ def finish(repo, receipt, plan, record):
     refused(lambda: resume(repo, receipt, plan, dict(record, fork="0/1"), retiring=True),
             "unconfirmed branch point")
     refused(lambda: resume(repo, receipt, plan, record), "incomplete or unknown inventory")
+    if "deletions" in record:
+        stale = dict(record, deletions=repo.read("control", "deletions.3").hex())
+        refused(lambda: resume(repo, receipt, plan, stale, retiring=True), "different deletion frontier")
+        live_deletions.fault(repo, lambda: resume(repo, receipt, plan, record, retiring=True))
+        print("PASS promotion deletions, missing and divergent receipts blocked vault retirement", flush=True)
     require(all(repo.path("vault_b", n).exists() for n in plan.retire), "premature prefix removal")
     with witness.connect(root) as sub, receipts(root) as store:
         retention.held(repo, sub, store)
@@ -292,11 +317,17 @@ def recover(root):
     _, record = json.loads(repo.read("control", "release"))
     require(not repo.path("control", "hold").exists(), "unfinished cleanup")
     names = verify(repo, receipt, plan, record, recovery=True)
-    with witness.connect(root) as sub, receipts(root) as store, store.transaction(force_rollback=True):
-        require(store.execute("DELETE FROM local_history.receipts WHERE position = 2").rowcount == 1,
-                "fault not injected")
-        refused(lambda: retention.active(root, index, sub, store), "receipt gap")
-    retention.replay(repo, index, CUT + 2, index["records"][1], "earlier", True)
+    rows = None
+    if "deletions" in record:
+        with witness.connect(root) as sub, receipts(root) as store:
+            rows = live_deletions.verify_recovery(repo, index, sub, store)
+        retention.restore_rows(root, repo, index["records"][1], rows, "earlier", True, last=4)
+    else:
+        with witness.connect(root) as sub, receipts(root) as store, store.transaction(force_rollback=True):
+            require(store.execute("DELETE FROM local_history.receipts WHERE position = 2").rowcount == 1,
+                    "fault not injected")
+            refused(lambda: retention.active(root, index, sub, store), "receipt gap")
+        retention.replay(repo, index, CUT + 2, index["records"][1], "earlier", True)
     print("PASS live promotion, parent restored with the surviving deletion after second loss", flush=True)
 
     def stage(lab, archive, candidate):
@@ -316,11 +347,11 @@ def recover(root):
     if os.environ.get("SL_INTERRUPTED_BACKUP") == "1":
         row = record["replacement"]
         fresh = dict(record, **row, base_timeline=2)
-        live.restore_latest(repo, index, fresh, None, "replacement", stage=stage)
+        live.restore_latest(repo, index, fresh, rows, "replacement", stage=stage)
         pitr.stop_restore(root / "target")
         shutil.rmtree(root / "target/wal")
         print("PASS interrupted backup, promoted base recovered the post-backup commit and deletion", flush=True)
-    live.restore_latest(repo, index, record, None, "latest", stage=stage)
+    live.restore_latest(repo, index, record, rows, "latest", stage=stage)
     print("PASS live promotion, child recovered all four changes and the pending confirmation", flush=True)
 
 

@@ -49,6 +49,9 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
+  --promotion-deletions)
+    export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_PROMOTION=1
+    export SL_INTERRUPTED_BACKUP=1 SL_LIVE_DELETIONS=1 SL_PROMOTION_DELETIONS=1 SL_BASELINE=3 ;;
   --interrupted-backup)
     export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_PROMOTION=1 SL_INTERRUPTED_BACKUP=1 SL_BASELINE=3 ;;
   --live-promotion) export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_PROMOTION=1 SL_BASELINE=3 ;;
@@ -224,10 +227,15 @@ fi
 "$SL_PYTHON" recovery/local.py keygen
 if [[ ${SL_COORDINATED_RETENTION:-0} == 1 ]]; then
   export SL_SOURCE_PORT=$SL_PORT
+  if [[ ${SL_PROMOTION_DELETIONS:-0} == 1 ]]; then
+    export SL_REPLICA=$SL_SOURCE
+  fi
   swift test --skip-build --filter coordinatedRetention
   test -s "$SL_LAB/control/receipt"
   if [[ ${SL_LIVE_PROMOTION:-0} == 1 ]]; then
-    "$SL_PYTHON" recovery/live_promotion.py promote
+    if [[ ${SL_PROMOTION_DELETIONS:-0} != 1 ]]; then
+      "$SL_PYTHON" recovery/live_promotion.py promote
+    fi
     export SL_SOCKET_DIR="$SL_LAB/target"
     "$SL_PYTHON" recovery/live_promotion.py recover
     for marker in before successor newest earlier latest; do
@@ -236,6 +244,10 @@ if [[ ${SL_COORDINATED_RETENTION:-0} == 1 ]]; then
     if [[ ${SL_INTERRUPTED_BACKUP:-0} == 1 ]]; then
       test -f "$SL_LAB/replacement"
       echo "PASS interrupted backup, six isolated physical restores verified"
+      if [[ ${SL_PROMOTION_DELETIONS:-0} == 1 ]]; then
+        test -f "$SL_LAB/control/checked-4"
+        echo "PASS promotion deletions, all three pending accounts purged on each final restore"
+      fi
     else
       echo "PASS live promotion, five isolated physical restores verified"
     fi

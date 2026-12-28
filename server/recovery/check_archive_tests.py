@@ -20,7 +20,7 @@ if __name__ == "__main__":
         ("test_archive", 11),
         ("test_vault", 6),
         ("test_monitor", 13),
-        ("test_ci_rehearsals", 42),
+        ("test_ci_rehearsals", 43),
         ("test_capacity", 9),
         ("test_origin_loss", 3),
         ("test_network_partition", 4),
@@ -55,6 +55,7 @@ if __name__ == "__main__":
         ("test_live_backups", 14),
         ("test_live_promotion", 16),
         ("test_interrupted_backup", 14),
+        ("test_promotion_deletions", 10),
     ):
         if counts[module] < minimum:
             raise SystemExit(f"Expected at least {minimum} tests in {module}")

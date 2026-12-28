@@ -69,19 +69,23 @@ def history(root, db, sub, store, count):
     return external[1]
 
 
+def install_lease_guards(db):
+    for check in ("guard_acceptance", "require_receipts"):
+        db.execute(sql.SQL("""
+            CREATE TRIGGER {} BEFORE UPDATE OF lease_id ON account_deletion_jobs
+            FOR EACH ROW WHEN (OLD.state = 'accepted' AND NEW.lease_id IS DISTINCT FROM OLD.lease_id
+                               AND NEW.lease_id IS NOT NULL)
+            EXECUTE FUNCTION local_history.{}()
+        """).format(sql.Identifier("lease_" + check), sql.Identifier(check)))
+
+
 def start(root):
     source, target = root / "source", root / "target"
     with connect(source) as db, receipts(root) as store:
         isolated(store, root / "receipts")
         prepare_backup(root, db)
         db.execute((HERE / "receipt_guard.sql").read_text())
-        for check in ("guard_acceptance", "require_receipts"):
-            db.execute(sql.SQL("""
-                CREATE TRIGGER {} BEFORE UPDATE OF lease_id ON account_deletion_jobs
-                FOR EACH ROW WHEN (OLD.state = 'accepted' AND NEW.lease_id IS DISTINCT FROM OLD.lease_id
-                                   AND NEW.lease_id IS NOT NULL)
-                EXECUTE FUNCTION local_history.{}()
-            """).format(sql.Identifier("lease_" + check), sql.Identifier(check)))
+        install_lease_guards(db)
         origin, = db.execute("SELECT source FROM local_history.cursor_state").fetchone()
         publish(root / "control/origin", str(origin).encode())
         seed_handoff(db, source, target)
