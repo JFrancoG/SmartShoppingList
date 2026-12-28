@@ -8,6 +8,8 @@ Una petición de baja admitida por el servidor promovido solo puede devolver éx
 
 El [filtro de laboratorio](../../server/Tests/SmartShoppingListServerTests/DeletionPromotionHTTP.swift) compara el arranque de PostgreSQL, la política síncrona y el PID y la hora de inicio de cada emisor. Exige `remote_apply` y conserva las comprobaciones de confirmación individual de la [#54-AW](issue-54-http-deletions.md). Solo en este ensayo se habilitan pausas mediante `SL_INFLIGHT_COVERAGE=1` y cinco valores fijos de `X-Lab-Hold`. Cada pausa espera una señal privada durante un máximo de 30 segundos.
 
+Solo `--inflight-coverage` fija `NIO_SINGLETON_GROUP_LOOP_COUNT=1`. Las dos peticiones comparten así el mismo bucle de eventos aunque el equipo tenga muchos núcleos. El [servidor promovido del ensayo](../../server/Tests/SmartShoppingListServerTests/IntegratedRecovery.swift) admite dos conexiones a PostgreSQL en ese bucle. Una puede esperar la aplicación síncrona del `COMMIT` mientras la otra comprueba la cobertura y permite devolver `503` dentro del plazo. Se mantiene la configuración habitual en los demás ensayos.
+
 ## Tres interrupciones en el promovido
 
 El [coordinador](../../server/recovery/inflight_coverage.py) desactiva una suscripción de PostgreSQL y comprueba la ausencia del emisor y la continuidad del otro. Mientras falta cobertura debe rechazarse incluso la reserva de un trabajo confirmado. Para renovar la admisión se verifica qué conexión cambió, se prueba la aplicación síncrona y se concilian los dos historiales.
@@ -34,7 +36,11 @@ En macOS arm64 con Swift 6.4.4 pasaron los 32 controles y las seis restauracione
 
 Como control negativo, en una copia temporal se sustituyó la última comparación de identidad por la mera disponibilidad de los dos registros. El ensayo detectó un `200` en lugar del `503` esperado al liberar la respuesta de sesión anterior a la reconexión. Con la comparación restaurada volvió a pasar.
 
-La suite ordinaria del servidor con PostgreSQL 18.6 informó de 229 pruebas en 14 suites con 18 omisiones condicionales. Persiste el [aviso conocido de JWTKit](../dependency-exceptions.md#exc-001--manifiesto-swift-64-de-jwtkit-571). Pasaron los validadores de contrato, diseño y reparto de ensayos, `actionlint` y la comprobación de sintaxis de Bash. En las dos primeras ejecuciones de Linux el subproceso terminó con código 1 sin exponer el motivo. Las tres repeticiones locales pasaron las 32 comprobaciones. Se añadió un diagnóstico que conserva el fallo e informa del progreso, las ubicaciones de código y las discrepancias de estado HTTP sin publicar la salida completa. Con este control adicional pasaron 443 pruebas Python.
+La suite ordinaria del servidor con PostgreSQL 18.6 informó de 229 pruebas en 14 suites con 18 omisiones condicionales. Persiste el [aviso conocido de JWTKit](../dependency-exceptions.md#exc-001--manifiesto-swift-64-de-jwtkit-571). Pasaron los validadores de contrato, diseño y reparto de ensayos, `actionlint` y la comprobación de sintaxis de Bash.
+
+En las dos primeras ejecuciones de Linux el subproceso terminó con código 1 sin exponer el motivo. Las tres repeticiones locales pasaron las 32 comprobaciones. Se añadió un diagnóstico que conserva el fallo e informa del progreso, las ubicaciones de código y las discrepancias de estado HTTP sin publicar la salida completa. Con este control adicional pasaron 443 pruebas Python.
+
+En Linux, el diagnóstico de `9207bfb` localizó un `TimeoutError` tras 15 de 32 controles al consultar otra baja durante la espera del `COMMIT`. Con un único bucle y una sola conexión se reprodujeron localmente la misma secuencia y el mismo fallo. Con dos conexiones y el mismo bucle compartido pasaron los 32 controles y las seis restauraciones en PostgreSQL 18.6 y 18.7. Se conserva el límite de cinco segundos y se exige el mismo `503`.
 
 ## Límites
 

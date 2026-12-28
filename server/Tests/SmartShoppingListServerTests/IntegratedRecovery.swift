@@ -291,9 +291,11 @@ struct IntegratedLab {
                     Environment.get("SL_PENDING_HANDOFF") == "1" || Environment.get("SL_PROMOTION_DELETIONS") == "1" {
             postgres.coreConfiguration.options.additionalStartupParameters = [("application_name", "deletion_lab")]
         }
+        // A held synchronous commit must leave a connection for the concurrent admission check.
+        let inflight = role == .replica && Environment.get("SL_INFLIGHT_COVERAGE") == "1"
         let configuration = DatabaseConfigurationFactory.postgres(
             configuration: postgres,
-            maxConnectionsPerEventLoop: availability || trafficNode != nil || worker != nil ? 2 : 1
+            maxConnectionsPerEventLoop: availability || trafficNode != nil || worker != nil || inflight ? 2 : 1
         )
         let application = try await Application.make(.testing)
         let pools = Databases(threadPool: .singleton, on: .singletonMultiThreadedEventLoopGroup)

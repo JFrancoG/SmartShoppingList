@@ -174,7 +174,7 @@ The same image job runs the [bounded hosting rehearsal](../validation/issue-54-h
 
 ### Coverage loss during HTTP requests · #54-AY
 
-`recovery-continuity` runs `python3 recovery/ci_rehearsals.py inflight-coverage`. The [rehearsal](../validation/issue-54-inflight-coverage.md) disconnects the receipt subscriber before dispatch and the witness before returning successful replies and during synchronous commit. Require 32 ordered markers including five `PASS inflight,` checks and six physical restores. An old request must receive `503` even when a fresh request for the same session succeeds after readmission. The shorter #54-AW run cannot satisfy this check. On subprocess failure, report the verified prefix and source locations from captured output without printing raw responses.
+`recovery-continuity` runs `python3 recovery/ci_rehearsals.py inflight-coverage`. The [rehearsal](../validation/issue-54-inflight-coverage.md) disconnects the receipt subscriber before dispatch and the witness before returning successful replies and during synchronous commit. Require 32 ordered markers including five `PASS inflight,` checks and six physical restores. An old request must receive `503` even when a fresh request for the same session succeeds after readmission. The shorter #54-AW run cannot satisfy this check. Force a single NIO event loop with two PostgreSQL connections on the promoted test host so the blocked commit and the admission query must share the same pool. On subprocess failure, report the verified prefix and source locations from captured output without printing raw responses.
 
 ## Local reproduction
 

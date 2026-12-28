@@ -51,7 +51,8 @@ case ${1:-} in
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
   --inflight-coverage|--client-restart|--http-deletions|--promotion-deletions)
     if [[ $1 == --inflight-coverage ]]; then
-      export SL_INFLIGHT_COVERAGE=1
+      # Exercise the blocked commit and the HTTP probe on the same event loop on every host.
+      export SL_INFLIGHT_COVERAGE=1 NIO_SINGLETON_GROUP_LOOP_COUNT=1
     fi
     if [[ $1 == --client-restart ]]; then
       export SL_CLIENT_RESTART=1
