@@ -19,9 +19,16 @@ BASE = re.compile(r"base\." + SEGMENT.pattern)
 ARCHIVE = re.compile(SEGMENT.pattern + r"(?:\.[0-9A-F]{8}\.backup)?")
 SIZE = 16 * 1024 * 1024
 LIVE_SEGMENTS = 4
+# Two checkpoints and their backup stops can close additional segments.
+BACKUP_LIMIT = 12
 CONTROL = ("receipt", "rotation", "successor", "initial", "generations", "hold", "release", "live-end")
 CONTROL += ("deletions.3", "deletions.4")
-CONTROL += tuple(f"tail.{i}" for i in range(1, LIVE_SEGMENTS + 1))
+CONTROL += tuple(f"tail.{i}" for i in range(1, BACKUP_LIMIT + 1))
+CONTROL += tuple(f"{name}.{i}" for name in ("request", "history", "candidate", "complete") for i in (1, 2))
+
+
+def live_limit():
+    return BACKUP_LIMIT if os.environ.get("SL_LIVE_BACKUPS") == "1" else LIVE_SEGMENTS
 
 
 def check_root(root):
@@ -80,15 +87,60 @@ def tail_proof(receipt, name, payload):
     return json.dumps([hashlib.sha256(receipt).hexdigest(), name, hashlib.sha256(payload).hexdigest()]).encode()
 
 
+def history(name, data, slot, previous):
+    """Match PostgreSQL's backup history filename, label and both timeline-one WAL positions."""
+    require(slot in (1, 2) and ARCHIVE.fullmatch(name) and name.endswith(".backup"),
+            "invalid backup history")
+    require(data.isascii(), "invalid backup history")
+    lines = data.decode("ascii").splitlines()
+    require([line for line in lines if line.startswith("LABEL:")] == [f"LABEL: sl54as-{slot}"]
+            and [line for line in lines if line.startswith(("START TIMELINE:", "STOP TIMELINE:"))]
+            == ["START TIMELINE: 1", "STOP TIMELINE: 1"], "wrong backup identity")
+    points = []
+    for kind in ("START", "STOP"):
+        matches = [line for line in lines if line.startswith(kind + " WAL LOCATION:")]
+        require(len(matches) == 1, "missing WAL location")
+        row = re.fullmatch(kind + r" WAL LOCATION: (0/[0-9A-F]+) \(file ([0-9A-F]{24})\)", matches[0])
+        require(row and SEGMENT.fullmatch(row[2]), "wrong backup timeline")
+        offset = int(row[1][2:], 16)
+        require(int(row[2][-8:], 16) == (offset - int(kind == "STOP")) // SIZE, "wrong history segment")
+        points.append((row[2], row[1], offset))
+    (first, start, low), (end, stop, high) = points
+    require(first > previous and high > low and name == f"{first}.{low % SIZE:08X}.backup",
+            "wrong backup boundary")
+    return first, end, start, stop
+
+
+def append_history(repo, receipt, name, payload, cut):
+    labels = [line for line in payload.splitlines() if line.startswith(b"LABEL:")]
+    require(labels in ([b"LABEL: sl54as-1"], [b"LABEL: sl54as-2"]), "unexpected backup label")
+    slot = int(labels[0][-1:])
+    previous = cut
+    if slot == 2:
+        raw = repo.read("control", "candidate.1")
+        require(repo.read("control", "complete.1") == hashlib.sha256(raw).digest(), "unfinished first backup")
+        previous = json.loads(raw)["end"]
+    require(repo.read("control", f"request.{slot}") == tail_proof(receipt, previous, labels[0]),
+            "unrequested backup")
+    _, end, _, _ = history(name, payload, slot, previous)
+    require(len(chain(cut, end)) - 1 <= BACKUP_LIMIT, "live suffix limit")
+    # Pin a single name and payload before either write, including a retry after delivery to A.
+    repo.save(f"history.{slot}", tail_proof(receipt, name, payload), ("control",))
+    repo.save(name, payload)
+
+
 def append_live(repo, name, payload):
     """The live drill can only append after the sealed cut. Never recreate expired files on retry."""
     with private(repo.root / "control/system").open("rb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         receipt = repo.read("control", "receipt")
         end = json.loads(receipt)["records"][-1]["end"]
+        if os.environ.get("SL_LIVE_BACKUPS") == "1" and name.endswith(".backup"):
+            append_history(repo, receipt, name, payload, end)
+            return
         require(SEGMENT.fullmatch(name) and name > end and len(payload) == SIZE, "outside live suffix")
         position = len(chain(end, name)) - 1
-        require(position <= LIVE_SEGMENTS, "live suffix limit")
+        require(position <= live_limit(), "live suffix limit")
         if repo.path("control", f"tail.{position}").exists():
             require(repo.read("control", f"tail.{position}") == tail_proof(receipt, name, payload),
                     "different live retry")

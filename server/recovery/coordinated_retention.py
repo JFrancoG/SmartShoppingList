@@ -126,7 +126,10 @@ def seal(root):
         for name in ("initial", "generations"):
             private(repo.path("control", name)).unlink()
     print("PASS coordinated, three bases sealed and later deletion confirmed beyond WAL", flush=True)
-    if os.environ.get("SL_LIVE_DELETIONS") == "1":
+    if os.environ.get("SL_LIVE_BACKUPS") == "1":
+        from live_backups import exercise
+        exercise(repo)
+    elif os.environ.get("SL_LIVE_DELETIONS") == "1":
         from live_deletions import exercise
         exercise(repo)
     elif os.environ.get("SL_LIVE_ROTATION") == "1":
