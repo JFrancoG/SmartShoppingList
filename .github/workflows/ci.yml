@@ -50,6 +50,7 @@ on:
       - codex/issue-54au-interrupted-backup
       - codex/issue-54av-promotion-deletions
       - codex/issue-54aw-http-deletions
+      - codex/issue-54-parallel-recovery
   push:
     branches: [main]
   workflow_dispatch:
@@ -317,6 +318,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py http-deletions
+      - name: Restart deletion clients across promotion and interrupted confirmation
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 5
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py client-restart
 
   recovery-continuity:
     name: Recovery - deletions and continuity (Linux amd64)

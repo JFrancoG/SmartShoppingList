@@ -49,8 +49,11 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
-  --http-deletions|--promotion-deletions)
-    if [[ $1 == --http-deletions ]]; then
+  --client-restart|--http-deletions|--promotion-deletions)
+    if [[ $1 == --client-restart ]]; then
+      export SL_CLIENT_RESTART=1
+    fi
+    if [[ $1 != --promotion-deletions ]]; then
       export SL_HTTP_DELETIONS=1
     fi
     export SL_LOSS=1 SL_PITR=1 SL_COORDINATED_RETENTION=1 SL_LIVE_ROTATION=1 SL_LIVE_PROMOTION=1

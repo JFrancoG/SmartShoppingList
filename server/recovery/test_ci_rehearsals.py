@@ -90,6 +90,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_evidence_retention_requires_expiry_interruption_and_replay(self):
         self.check_phases("evidence-retention", 9, "joint-handoff")
 
+    def test_client_restart_needs_both_exits_and_cannot_reuse_in_memory_http_results(self):
+        self.check_phases("client-restart", 28, "http-deletions")
+
     def test_http_requires_lost_reply_bounded_refusal_and_both_clients(self):
         self.check_phases("http-deletions", 27, "promotion-deletions")
 
