@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-28 | ✅ test(recovery): verify deletion HTTP replies across promotion
+
 - 2026-12-28 | ✅ test(recovery): confirm new deletions across replica promotion
 
 - 2026-12-28 | ✅ test(recovery): replace interrupted backups after promotion

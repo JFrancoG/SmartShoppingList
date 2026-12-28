@@ -1,0 +1,184 @@
+@testable import SmartShoppingListServer
+import FluentPostgresDriver
+import Foundation
+import Testing
+import Vapor
+
+/// Only these two socket-only hosts install the experimental response policy.
+private struct DeletionAdmission: AsyncMiddleware {
+    let service: AccountDeletionService
+    let control: URL
+    let source: Bool
+
+    private func retryLater() throws -> Response {
+        let response = try APIEncoding.response(APIProblem.unavailable.json, status: .serviceUnavailable)
+        response.headers.replaceOrAdd(name: "Retry-After", value: "1")
+        return response
+    }
+
+    func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        let sql = try shoppingSQL(service.databases.database())
+        // Reject before authentication, challenge allocation or a FOR UPDATE status query.
+        guard try await sql.raw("""
+            SELECT 1 FROM local_history.admission a
+            JOIN local_history.witness_sender w ON (w.pid, w.backend_start) = (a.sender, a.connected)
+            JOIN local_history.receipt_sender r ON (r.pid, r.backend_start) = (a.receipt_pid, a.receipt_start)
+            WHERE a.boot = pg_postmaster_start_time() AND a.policy = current_setting('synchronous_standby_names')
+              AND current_setting('synchronous_commit') = 'remote_apply'
+            """).first() != nil else {
+            return try retryLater()
+        }
+
+        let path = request.url.path
+        if path == "/v1/account/deletions/status" || path == "/v1/account/deletions/cancel" {
+            _ = try await request.body.collect(max: 131_072).get()
+            let fields: Set<String> = ["operationId", "statusSecret"]
+            let body = try APIObject.body(request, allowed: fields, required: fields)
+            let operation = try body.uuid("operationId")
+            let secretHash = try IdentitySecrets.hash(body.string("statusSecret"))
+            let pending = try await sql.raw("""
+                SELECT 1 FROM account_deletion_jobs j WHERE j.id = \(bind: operation)
+                  AND j.secret_hash = \(bind: secretHash) AND j.accepted_at IS NOT NULL
+                  AND NOT EXISTS (SELECT FROM local_history.confirmed_jobs c
+                                  WHERE c.job = j.id AND c.account = j.user_id)
+                """).first()
+            guard pending == nil else { return try retryLater() }
+        }
+        let response = try await next.respond(to: request)
+        guard response.status == .accepted || response.status == .ok else { return response }
+        guard path.hasPrefix("/v1/account/deletions") || path == "/v1/account/deletion-session-status" else {
+            return response
+        }
+        guard let data = response.body.data,
+              let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw APIProblem.unavailable
+        }
+        if path == "/v1/account/deletion-session-status" {
+            if fields["deletionAccepted"] as? Bool == true {
+                guard let token = request.headers.bearerAuthorization?.token,
+                      try await sql.raw("""
+                        SELECT 1 FROM local_history.confirmed_jobs c
+                        JOIN app_sessions s ON s.user_id = c.account AND s.token_hash = ANY(c.sessions)
+                        WHERE s.token_hash = \(bind: IdentitySecrets.hash(token)) AND s.revoked_at IS NOT NULL
+                        """).first() != nil else {
+                    return try retryLater()
+                }
+            }
+        } else if response.status == .accepted || fields["status"] as? String == "accepted" {
+            guard let value = fields["operationId"] as? String, let job = UUID(uuidString: value) else {
+                throw APIProblem.unavailable
+            }
+            if try await sql.raw("""
+                SELECT 1 FROM local_history.confirmed_jobs c JOIN account_deletion_jobs j
+                  ON j.id = c.job AND j.user_id = c.account WHERE c.job = \(bind: job)
+                """).first() == nil {
+                if response.status == .accepted {
+                    try await holdAcceptance()
+                }
+                return try retryLater()
+            }
+        }
+        return response
+    }
+
+    private func holdAcceptance() async throws {
+        let name = source ? "raw-3" : "raw-4"
+        try Data().write(to: control.appendingPathComponent(name), options: .withoutOverwriting)
+        if source {
+            // The coordinator closes the client socket before the response can leave Vapor.
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !FileManager.default.fileExists(atPath: control.appendingPathComponent("dropped-3").path) {
+                guard ContinuousClock.now < deadline else { throw APIProblem.unavailable }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
+    }
+}
+
+func rehearseDeletionHTTP(_ lab: IntegratedLab, sessions: [DeletionSessions]) async throws {
+    try #require(sessions.count == 2)
+    let clients = sessions.map {
+        ["subject": $0.client.user.id.uuidString, "token": $0.client.user.token, "other": $0.otherToken]
+    }
+    let input = Pipe()
+    try input.fileHandleForWriting.write(contentsOf: JSONEncoder().encode(clients))
+    try input.fileHandleForWriting.close()
+    let promotion = try lab.launch("promote", input: input)
+    defer {
+        if promotion.isRunning {
+            promotion.terminate()
+        }
+    }
+    let control = lab.root.appendingPathComponent("control")
+    func waitFor(_ phase: String) async throws {
+        let deadline = ContinuousClock.now + .seconds(90)
+        while !FileManager.default.fileExists(atPath: control.appendingPathComponent(phase).path) {
+            try #require(promotion.isRunning && ContinuousClock.now < deadline, "Missing \(phase)")
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+    func signal(_ phase: String) throws {
+        try Data().write(to: control.appendingPathComponent(phase), options: .withoutOverwriting)
+    }
+
+    for (offset, session) in sessions.enumerated() {
+        let source = offset == 0
+        let node = source ? "original" : "promoted"
+        try await waitFor(source ? "accept-3" : "offline")
+        try await lab.withDatabase(source ? .source : .replica) {
+            let client = session.client
+            let service = try AccountDeletionService(
+                databases: testDatabases,
+                gateway: client.gateway,
+                vault: client.service.vault
+            )
+            let current = DeletionServiceFixture(user: client.user, service: service, gateway: client.gateway)
+            let gate = DeletionAdmission(service: service, control: control, source: source)
+            try await gate.serve(current, socket: node + ".sock") {
+                try signal(node + "-ready")
+                if !source {
+                    let worker = AccountDeletionWorker(service: service)
+                    for phase in ["offline", "witness-only", "receipts-only", "unverified"] {
+                        try await waitFor(phase)
+                        try await blockedWorker(worker, current)
+                        try #require(await client.gateway.numberOfExchanges() == 0)
+                        try signal("checked-" + phase)
+                    }
+                }
+                try await waitFor(node + "-stop")
+                try #require(await client.gateway.numberOfExchanges() == 1)
+                try #require(await client.gateway.numberOfRevocations() == 0)
+                try #require(try await current.userExists())
+            }
+        }
+        try signal(source ? "observed-3" : "checked-4")
+    }
+    promotion.waitUntilExit()
+    try #require(promotion.terminationStatus == 0)
+}
+
+private extension DeletionAdmission {
+    func serve(
+        _ client: DeletionServiceFixture,
+        socket: String,
+        run: () async throws -> Void
+    ) async throws {
+        let server = try await Application.make(.testing)
+        do {
+            server.middleware = Middlewares()
+            server.middleware.use(APIErrorMiddleware())
+            server.middleware.use(ClientContractMiddleware())
+            server.middleware.use(self)
+            let routes = try AccountDeletionRoutes(service: service, authentication: client.authentication())
+            try server.register(collection: routes)
+            try await server.asyncBoot()
+            try await $_application.withValue(server) {
+                try await withLabHTTP(root: control, socket: socket, run: run)
+            }
+        } catch {
+            try await server.asyncShutdown()
+            throw error
+        }
+        try await server.asyncShutdown()
+    }
+}
