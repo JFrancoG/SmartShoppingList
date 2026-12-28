@@ -20,6 +20,7 @@ ARCHIVE = re.compile(SEGMENT.pattern + r"(?:\.[0-9A-F]{8}\.backup)?")
 SIZE = 16 * 1024 * 1024
 LIVE_SEGMENTS = 4
 CONTROL = ("receipt", "rotation", "successor", "initial", "generations", "hold", "release", "live-end")
+CONTROL += ("deletions.3", "deletions.4")
 CONTROL += tuple(f"tail.{i}" for i in range(1, LIVE_SEGMENTS + 1))
 
 

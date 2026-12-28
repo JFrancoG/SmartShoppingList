@@ -40,7 +40,7 @@ def exclusive(path, label):
 
 
 def frontier(receipt, end, position):
-    """The live suffix can extend coverage but never change the frozen deletion set."""
+    """The WAL suffix can extend coverage but never move the retirement boundary."""
     index = json.loads(receipt)
     start = index["records"][-1]["end"]
     names = chain(start, end)[1:]
@@ -130,7 +130,14 @@ def checked_suffix(repo, receipt, index, position, db):
     return pins
 
 
-def cleanup(repo, position, *, release=False, during_first=None, after_first=None, after_receipt=None):
+def pending(repo, index, db, sub, store, last):
+    if last == 2:
+        return [live_event(repo, index, db, sub, store)]
+    from live_deletions import confirmed
+    return confirmed(repo, index, sub, store, last, db=db)
+
+
+def cleanup(repo, position, *, last=2, release=False, during_first=None, after_first=None, after_receipt=None):
     root = repo.root
     check_root(root)
     with exclusive(repo.path("control", "receipt"), "other cleaner"):
@@ -145,8 +152,8 @@ def cleanup(repo, position, *, release=False, during_first=None, after_first=Non
             # Snapshot both inventories under the publication lock. Only the sealed prefix may be removed.
             with exclusive(root / "control/system", "archive in flight"), writer(root) as db, \
                     witness.connect(root) as sub, receipts(root) as store:
-                later = live_event(repo, index, db, sub, store)
-                require(retention.rotation(index, now, retention.held(repo, sub, store), later) == plan,
+                later = pending(repo, index, db, sub, store, last)
+                require(retention.rotation(index, now, retention.held(repo, sub, store), *later) == plan,
                         "changed retirement plan")
                 suffix = checked_suffix(repo, receipt, index, position, db)
                 keep = plan.keep | suffix.keys()
@@ -166,17 +173,24 @@ def cleanup(repo, position, *, release=False, during_first=None, after_first=Non
             return
         with exclusive(root / "control/system", "archive in flight"), writer(root) as db, \
                 witness.connect(root) as sub, receipts(root) as store:
-            later = live_event(repo, index, db, sub, store)
+            later = pending(repo, index, db, sub, store, last)
             suffix = checked_suffix(repo, receipt, index, position, db)
             inspect(repo, plan.keep | suffix.keys(), pins=index["pins"] | suffix)
             require(repo.read("control", "rotation") == intent, "different rotation")
             if not repo.path("control", "release").exists():
-                require(retention.rotation(index, now, retention.held(repo, sub, store), later) == plan,
+                require(retention.rotation(index, now, retention.held(repo, sub, store), *later) == plan,
                         "changed release plan")
                 repo.save("release", intent, ("control",))
             require(repo.read("control", "release") == intent, "different release")
-            retention.remove_held(repo, index["records"][0]["source"], sub, store, after_receipt)
-            live_event(repo, index, db, sub, store)
+
+            def before_witness():
+                if after_receipt:
+                    after_receipt()
+                # Release spans two independent commits. Recheck the accepted frontier in between.
+                pending(repo, index, db, sub, store, last)
+
+            retention.remove_held(repo, index["records"][0]["source"], sub, store, before_witness)
+            pending(repo, index, db, sub, store, last)
             hold = repo.path("control", "hold")
             if hold.exists():
                 private(hold).unlink()
@@ -247,6 +261,11 @@ def exercise(repo):
     cleanup(repo, 3, release=True)
     require(not repo.path("control", "hold").exists(), "expired evidence retained")
     print("PASS live rotation, WAL advanced during interrupted evidence release", flush=True)
+    finish(repo, receipt, plan)
+
+
+def finish(repo, receipt, plan):
+    index = json.loads(receipt)
     end, lsn = advance(repo, LIVE_SEGMENTS)
     pins = tail(repo, receipt, end, LIVE_SEGMENTS)
     inspect(repo, plan.keep | pins.keys(), pins=index["pins"] | pins)
@@ -274,7 +293,16 @@ def recover(root):
         require(hashlib.sha256(repo.read("vault_b", name)).hexdigest() == index["pins"][name],
                 "changed survivor")
     _, middle, latest = index["records"]
-    retention.replay(repo, index, CUT + 2, middle, "earlier", True)
+    concurrent = os.environ.get("SL_LIVE_DELETIONS") == "1"
+    if concurrent:
+        from live_deletions import confirmed, verify_recovery
+        with witness.connect(root) as sub, receipts(root) as store:
+            rows = verify_recovery(repo, index, sub, store)
+        require(middle["base"] in plan.bases, "expired generation")
+        retention.restore_rows(root, repo, middle, rows, "earlier", True, last=4)
+        print("PASS live deletions, early restore replayed all three pending deletions", flush=True)
+    else:
+        retention.replay(repo, index, CUT + 2, middle, "earlier", True)
     record = dict(latest, end=end, late_lsn=lsn)
     cluster = Cluster()
     require(cluster.socket == private(root / "target", directory=True), "unexpected restore target")
@@ -283,20 +311,31 @@ def recover(root):
     with cluster.connect(name) as db, witness.connect(root) as sub, receipts(root) as store:
         isolated(db, root / "target")
         ledger(db, 3, 12)
-        event = retention.active(root, index, sub, store)
-        require(events(db) == [event] and compare(root, db, db, expected_floor=1) ==
+        if concurrent:
+            require(confirmed(repo, index, sub, store, 4) == rows, "changed recovery evidence")
+        else:
+            rows = [retention.active(root, index, sub, store)]
+        accounts = [row[1] for row in rows]
+        require(events(db) == rows and compare(root, db, db, expected_floor=1) ==
                 compare(root, sub, store, expected_floor=1), "different replayed deletion")
-        require(state(db)["last"] == 2 and db.execute("""
+        require(state(db)["last"] == rows[-1][0] and {row[0] for row in db.execute("""
             SELECT id FROM users WHERE deleting_at IS NOT NULL
-        """).fetchall() == [(event[1],)], "missing pending purge")
+        """)} == set(accounts), "missing pending purge")
+        if concurrent:
+            require(db.execute("""
+                SELECT position, account FROM local_history.confirmed_jobs ORDER BY position
+            """).fetchall() == [(n, user) for n, user, _ in rows], "missing confirmation in WAL")
         require(db.execute("SELECT position FROM rotation_probe ORDER BY position").fetchall()
                 == [(i,) for i in range(1, LIVE_SEGMENTS + 1)], "lost live change")
         require(db.execute("SELECT name FROM items WHERE created_by IN (SELECT id FROM rehearsal_control)")
                 .fetchall() == [(f"Live {LIVE_SEGMENTS}",)] * 3, "missing final change")
         db.execute("DROP SCHEMA local_history CASCADE")
-        cluster.apply_deletions(db, name, [event[1]])
+        cluster.apply_deletions(db, name, accounts)
     verify_survivor(cluster, name, marker="latest")
-    print("PASS live rotation, both successors recovered and all concurrent commits and deletions verified")
+    if concurrent:
+        print("PASS live deletions, latest restore matched three confirmations and four changes before purge")
+    else:
+        print("PASS live rotation, both successors recovered and all concurrent commits and deletions verified")
 
 
 if __name__ == "__main__":

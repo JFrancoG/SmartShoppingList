@@ -175,6 +175,8 @@
 
 ### Tests
 
+- 2026-12-28 | ✅ test(recovery): preserve new deletions during live WAL rotation
+
 - 2026-12-28 | ✅ test(recovery): rotate backups and evidence during WAL archiving
 
 - 2026-12-27 | ✅ test(recovery): measure WAL capacity across retention

@@ -43,12 +43,12 @@ def start(root):
     print("PASS coordinated, original physical base and two synchronous stores ready", flush=True)
 
 
-def live(root, db, sub, store, floor):
+def live(root, db, sub, store, floor, *, count=1):
     trusted(root, sub, True)
     check_store(root, store)
     require(db.execute(READY).fetchone() == (True,), "lost synchronous coverage")
     observed = compare(root, sub, store, expected_floor=floor)
-    require(observed == compare(root, db, db, expected_floor=floor) and observed[0] == 1
+    require(observed == compare(root, db, db, expected_floor=floor) and observed[0] == count
             and events(db) == events(sub), "different independent evidence")
 
 
@@ -126,7 +126,10 @@ def seal(root):
         for name in ("initial", "generations"):
             private(repo.path("control", name)).unlink()
     print("PASS coordinated, three bases sealed and later deletion confirmed beyond WAL", flush=True)
-    if os.environ.get("SL_LIVE_ROTATION") == "1":
+    if os.environ.get("SL_LIVE_DELETIONS") == "1":
+        from live_deletions import exercise
+        exercise(repo)
+    elif os.environ.get("SL_LIVE_ROTATION") == "1":
         from live_rotation import exercise
         exercise(repo)
 
@@ -151,7 +154,7 @@ def active(root, index, sub, store, *, enabled=False):
     return rows[0]
 
 
-def rotation(index, now, earlier, later):
+def rotation(index, now, earlier, later, *additional):
     plan = classify(index, now)
     rows = index["records"]
     require(index["coordinated"] is True and len(rows) == 3 and plan.bases == tuple(r["base"] for r in rows[1:]),
@@ -161,7 +164,8 @@ def rotation(index, now, earlier, later):
     require(set(index["pins"]) == plan.keep | plan.retire, "untracked recovery dependency")
     instant = earlier[2] + AGE + timedelta(seconds=now - CUT)
     evidence = [(earlier[0], earlier[2], True), (later[0], later[2], False)]
-    require(retirement_floor(0, 2, evidence, instant, [row["last"] for row in rows[1:]]) == 1,
+    evidence.extend((number, recorded, False) for number, _, recorded in additional)
+    require(retirement_floor(0, len(evidence), evidence, instant, [row["last"] for row in rows[1:]]) == 1,
             "wrong expiry boundary")
     return plan
 
@@ -189,15 +193,15 @@ def replay(repo, index, now, record, marker, earlier):
     restore_rows(root, repo, record, rows, marker, earlier)
 
 
-def restore_rows(root, repo, record, rows, marker, earlier):
+def restore_rows(root, repo, record, rows, marker, earlier, *, last=2):
     cluster = Cluster()
     require(cluster.socket == private(root / "target", directory=True), "unexpected target")
-    journal = dict(source=record["source"], last=2, floor=record["last"], time=int(time.time()),
+    journal = dict(source=record["source"], last=last, floor=record["last"], time=int(time.time()),
                    rows=[[n, str(account)] for n, account, _ in rows])
     with Archives() as archives:
         archives.write(archives.journal, journal)
         try:
-            accounts = archives.coverage(record, journal["source"] + ":2")
+            accounts = archives.coverage(record, journal["source"] + f":{last}")
             require(accounts == [account for _, account, _ in rows], "incorrect replay set")
         finally:
             private(archives.journal).unlink()
