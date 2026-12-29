@@ -57,6 +57,7 @@ on:
       - codex/issue-54ba-registry-load
       - codex/issue-54bb-bounded-admission
       - codex/issue-54bc-traffic-readiness
+      - codex/issue-54bd-mixed-load
   push:
     branches: [main]
   workflow_dispatch:
@@ -458,6 +459,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py mixed-load
+      - name: Isolate capacity refusals while preserving deletion coverage checks
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 7
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py selective-admission
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         working-directory: /home/recovery/server

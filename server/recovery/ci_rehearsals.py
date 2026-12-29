@@ -123,9 +123,16 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
     )
 
     if mixed:
-        label = f"PASS mixed load, {load} {mixed}"
+        extra = ()
+        if mixed == "selective":
+            label = f"PASS selective admission, {load}"
+            extra = (f"{label} overflow isolated and expired queue reused",
+                     f"{label} reserved slot isolated until real sender loss")
+        else:
+            label = f"PASS mixed load, {load} {mixed}"
         client = (
             *responses("original operation reconciled and fresh challenge issued on promoted host"),
+            *extra,
             f"{label} mixed HTTP and synchronous writes reconciled",
             f"{label} sender loss fenced traffic and worker",
             f"{label} recent sample could not authorize a new deletion",
@@ -200,6 +207,8 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
 
 
 EVIDENCE = {
+    "selective-admission": (promotion_phases(load="witness", mixed="selective")
+                            + promotion_phases(load="receipts", mixed="selective")),
     "mixed-load": tuple(marker for registry, mode in CASES
                         for marker in promotion_phases(load=registry, mixed=mode)),
     "traffic-readiness": (promotion_phases(load="witness", readiness=True)
@@ -731,6 +740,7 @@ def inflight_failure(output, drill="inflight-coverage"):
 
 def run(server, drill, image=None):
     command = {
+        "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
         "traffic-readiness": ["bash", "recovery/rehearse.sh", "--traffic-readiness"],
         "bounded-admission": ["bash", "recovery/rehearse.sh", "--bounded-admission"],
@@ -783,13 +793,14 @@ def run(server, drill, image=None):
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
     if result.returncode and drill in (
-            "inflight-coverage", "registry-load", "bounded-admission", "traffic-readiness", "mixed-load"):
+            "inflight-coverage", "registry-load", "bounded-admission", "traffic-readiness", "mixed-load",
+            "selective-admission"):
         inflight_failure(result.stdout, drill)
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
-    if drill == "mixed-load":
-        print(*mixed_reports(result.stdout), sep="\n")
+    if drill in ("mixed-load", "selective-admission"):
+        print(*mixed_reports(result.stdout, selective=drill == "selective-admission"), sep="\n")
     if drill == "traffic-readiness":
         print(*readiness_reports(result.stdout), sep="\n")
     if drill in ("registry-load", "bounded-admission"):

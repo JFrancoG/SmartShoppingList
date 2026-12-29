@@ -92,6 +92,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_evidence_retention_requires_expiry_interruption_and_replay(self):
         self.check_phases("evidence-retention", 9, "joint-handoff")
 
+    def test_selective_admission_requires_both_registries_and_busy_slot_evidence(self):
+        self.check_phases("selective-admission", 68, "mixed-load")
+
     def test_mixed_load_requires_both_policies_for_each_registry(self):
         self.check_phases("mixed-load", 128, "traffic-readiness")
 

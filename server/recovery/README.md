@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-AZ, #54-BA, #54-BB, #54-BC y #54-BD
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-AZ, #54-BA, #54-BB, #54-BC, #54-BD y #54-BE
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC y #54-BD todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC y #54-BD también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC, #54-BD y #54-BE todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC, #54-BD y #54-BE también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -45,6 +45,7 @@ python3 recovery/ci_rehearsals.py registry-load
 python3 recovery/ci_rehearsals.py bounded-admission
 python3 recovery/ci_rehearsals.py traffic-readiness
 python3 recovery/ci_rehearsals.py mixed-load
+python3 recovery/ci_rehearsals.py selective-admission
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -207,6 +208,10 @@ Ejecutar `python3 recovery/ci_rehearsals.py traffic-readiness`. El [ensayo](../.
 ## Carga mixta y coste de comprobar la disponibilidad · #54-BD
 
 Ejecutar `python3 recovery/ci_rehearsals.py mixed-load`. El [ensayo](../../docs/validation/issue-54-mixed-load.md) compara la comprobación por petición con el sondeo periódico en cuatro laboratorios independientes. Cada uno mide 80 peticiones HTTP en ráfagas y 20 transacciones con confirmación síncrona. Distingue los rechazos del proxy de los de Vapor y comprueba la protección de la baja cuando la señal favorable es anterior a la pérdida de un registro. Exige cuatro informes agregados `MIXED_LOAD` y 128 comprobaciones ordenadas.
+
+## Admisión selectiva y continuidad ante saturación · #54-BE
+
+Ejecutar `python3 recovery/ci_rehearsals.py selective-admission`. El [ensayo](../../docs/validation/issue-54-selective-admission.md) separa los rechazos por capacidad de los fallos de cobertura. Comprueba la continuidad de las consultas independientes, el vencimiento y la reutilización de la cola, y la retirada del tráfico cuando desaparece un emisor durante una consulta de sesión. Repite la carga de la #54-BD con cada registro y exige 68 comprobaciones y dos informes `SELECTIVE_ADMISSION`.
 
 ## Conciliación en cuarentena · #54-J
 

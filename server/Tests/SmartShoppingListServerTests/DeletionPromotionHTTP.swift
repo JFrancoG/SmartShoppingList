@@ -225,6 +225,8 @@ func rehearseDeletionHTTP(_ lab: IntegratedLab, sessions: [DeletionSessions]) as
 private actor BoundedDeletionAdmission: AsyncMiddleware {
     private let admission: DeletionAdmission
     private var probing = false
+    private var checking = false
+    private var mutating = false
     private var active = false
     private var waiting = false
     private var sequence = 0
@@ -232,15 +234,28 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
     private var generation: String?
     private var epoch = UUID()
     private let checks = Environment.get("SL_TRAFFIC_READINESS") == "1"
+    private let selective = Environment.get("SL_SELECTIVE_ADMISSION") == "1"
 
     init(admission: DeletionAdmission) {
         self.admission = admission
     }
 
+    // Only the admission gate may classify a refusal, before the operation starts.
+    private func capacityRefusal() throws -> Response {
+        let response = try admission.retryLater()
+        if selective, generation != nil {
+            response.headers.replaceOrAdd(name: "X-Lab-Busy-Epoch", value: epoch.uuidString)
+        }
+        return response
+    }
+
     private func readiness() async throws -> Response {
-        guard !active, !waiting, !probing else { return try admission.retryLater() }
-        probing = true
-        defer { probing = false }
+        // Read-only work may overlap a coverage check. A mutation invalidates the sample.
+        guard !checking, !mutating, selective || (!active && !waiting && !probing) else {
+            return try admission.retryLater()
+        }
+        checking = true
+        defer { checking = false }
         let before = admissions
         guard let current = try await admission.readyGeneration(), before == admissions else {
             return try admission.retryLater()
@@ -266,14 +281,17 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
         }
         // Session checks do not take the account lock. Never lend this slot to a private status query.
         if request.method == .POST && request.url.path == "/v1/account/deletion-session-status" {
-            guard !probing else { return try admission.retryLater() }
+            guard !probing, selective || !checking else { return try capacityRefusal() }
             probing = true
             defer { probing = false }
             return try await admission.respond(to: request, chainingTo: next)
         }
 
-        guard try await acquire(request) else { return try admission.retryLater() }
-        defer { active = false }
+        guard try await acquire(request) else { return try capacityRefusal() }
+        defer {
+            active = false
+            mutating = false
+        }
         return try await admission.respond(to: request, chainingTo: next)
     }
 
@@ -294,7 +312,8 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
             guard ContinuousClock.now < deadline else { return false }
         }
         try Task.checkCancellation()
-        admissions += 1
+        mutating = request.method != .POST || request.url.path != "/v1/account/deletions/status"
+        if !selective || mutating { admissions += 1 }
         active = true
         return true
     }

@@ -17,7 +17,7 @@ from readiness_proxy import Route, router
 
 
 @contextmanager
-def upstream(epoch, *, status=204, stall=False):
+def upstream(epoch, *, status=204, stall=False, reply=None):
     release = Event()
     posts = []
 
@@ -36,7 +36,9 @@ def upstream(epoch, *, status=204, stall=False):
 
         def do_POST(self):
             posts.append(self.rfile.read(int(self.headers["Content-Length"])))
-            # The request arrived but the socket closes before the response.
+            if reply:
+                reply(self)
+            # Otherwise the socket closes before the response.
 
     with TemporaryDirectory(dir="/tmp") as directory:
         host = SimpleNamespace(control=Path(directory), path=Path(directory) / "host.sock")
