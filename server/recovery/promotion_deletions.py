@@ -170,7 +170,12 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
 
     if http:
         http.prepare_promoted()
-    if registry := os.environ.get("SL_REGISTRY_LOAD"):
+    registry = os.environ.get("SL_REGISTRY_LOAD")
+    traffic = nullcontext()
+    if os.environ.get("SL_TRAFFIC_READINESS") == "1":
+        from traffic_readiness import exercise
+        traffic = exercise(http, db, sub, store, registry)
+    elif registry:
         if os.environ.get("SL_BOUNDED_ADMISSION") == "1":
             from bounded_admission import exercise
         else:
@@ -178,9 +183,10 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
         exercise(http, db, sub, store, registry)
     else:
         interrupt_acceptance(http, db, sub, store, repo, confirm)
-    blocked_lease(db, 4)
-    refused(lambda: confirmed(repo, index, sub, store, 3, db=db), "different independent evidence")
-    confirm(4)
+    with traffic:
+        blocked_lease(db, 4)
+        refused(lambda: confirmed(repo, index, sub, store, 3, db=db), "different independent evidence")
+        confirm(4)
     if http:
         http.finish()
     else:

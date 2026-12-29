@@ -49,8 +49,11 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
-  --bounded-admission|--registry-load)
-    if [[ $1 == --bounded-admission ]]; then
+  --traffic-readiness|--bounded-admission|--registry-load)
+    if [[ $1 == --traffic-readiness ]]; then
+      export SL_TRAFFIC_READINESS=1
+    fi
+    if [[ $1 != --registry-load ]]; then
       export SL_BOUNDED_ADMISSION=1
     fi
     for registry in witness receipts; do

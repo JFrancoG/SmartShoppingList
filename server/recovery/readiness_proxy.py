@@ -1,0 +1,136 @@
+"""One fixed Unix upstream. Only the coordinator can arm the deletion route."""
+from contextlib import closing, contextmanager
+from http.client import HTTPException
+from http.server import BaseHTTPRequestHandler
+import json
+from socketserver import ThreadingUnixStreamServer
+from threading import Lock, Thread
+from time import monotonic
+from uuid import UUID, uuid4
+
+from archive import require
+from availability import LocalHTTP
+from http_deletions import SocketHTTP
+
+
+def probe(path):
+    with closing(LocalHTTP(path)) as client:
+        client.timeout = 0.5
+        client.request("GET", "/ready")
+        with client.getresponse() as result:
+            if result.status != 204 or result.read():
+                return None
+            value = result.getheader("X-Lab-Epoch")
+            if value and str(UUID(value)).upper() == value:
+                return value
+    return None
+
+
+class Route:
+    """Two fresh observations of the same upstream epoch, with withdrawal on the first failure."""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = Lock()
+        self.epoch = None
+        self.until = 0
+        self.open = False
+        self.forwarded = 0
+
+    def observe(self, epoch, start, now):
+        if not epoch or not 0 <= now - start < 0.5:
+            self.open = False
+            self.epoch = None
+            self.until = 0
+        else:
+            self.open = self.epoch == epoch and now < self.until
+            self.epoch = epoch
+            self.until = start + 1
+        return self.open
+
+    def poll(self, *, request=False):
+        # Serialize probes only. Never keep the lock across a forwarded request.
+        if not self.lock.acquire(blocking=False):
+            return False
+        try:
+            start = monotonic()
+            if request and (not self.open or start >= self.until):
+                self.open = False
+                return False
+            try:
+                epoch = probe(self.path)
+            except (OSError, HTTPException, ValueError):
+                epoch = None
+            ready = self.observe(epoch, start, monotonic())
+            if ready and request:
+                self.forwarded += 1
+            return ready
+        finally:
+            self.lock.release()
+
+    def withdraw(self):
+        with self.lock:
+            self.observe(None, 0, 0)
+
+
+class DeletionProxy(BaseHTTPRequestHandler):
+    timeout = 5
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        route = self.server.route
+        require(self.path in ("/v1/account/deletions", "/v1/account/deletions/status",
+                              "/v1/account/deletions/cancel", "/v1/account/deletion-session-status"),
+                "unexpected deletion path")
+        length = int(self.headers["Content-Length"])
+        require(0 < length <= 131072, "unexpected deletion body")
+        data = self.rfile.read(length)
+        result = None
+        if route.poll(request=True):
+            try:
+                result = self.forward(route.path, data)
+            except (HTTPException, OSError):
+                # The upstream may already have accepted the operation. Never resend it.
+                route.withdraw()
+        if result is None:
+            status, retry, content = 503, "1", "application/json"
+            body = json.dumps(dict(code="service_unavailable", requestId=str(uuid4()),
+                                   message="El servicio no está disponible temporalmente.")).encode()
+        else:
+            status, retry, content, body = result
+            if status >= 500:
+                route.withdraw()
+        self.send_response(status)
+        if retry:
+            self.send_header("Retry-After", retry)
+        self.send_header("Content-Type", content)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def forward(self, path, data):
+        headers = {key: self.headers[key] for key in ("Content-Type", "Authorization", "X-SmartList-Contract")
+                   if key in self.headers}
+        with closing(LocalHTTP(path)) as client:
+            client.timeout = 4
+            client.request("POST", self.path, data, headers)
+            with client.getresponse() as response:
+                return (response.status, response.getheader("Retry-After"),
+                        response.getheader("Content-Type"), response.read())
+
+
+@contextmanager
+def router(http):
+    path = http.control / "edge.sock"
+    with ThreadingUnixStreamServer(str(path), DeletionProxy) as server:
+        server.route = Route(http.path)
+        worker = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+        worker.start()
+        try:
+            yield SocketHTTP(path), server.route
+        finally:
+            server.shutdown()
+            worker.join()
+            path.unlink(missing_ok=True)

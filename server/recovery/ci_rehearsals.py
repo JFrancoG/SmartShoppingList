@@ -93,7 +93,8 @@ COORDINATED_START = (
 )
 
 
-def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False, load=None, bounded=False):
+def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False,
+                     load=None, bounded=False, readiness=False):
     http = http or restart or inflight or load is not None
 
     def coverage(*markers):
@@ -119,7 +120,16 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
                   "verified replacement still required independent job confirmation"),
     )
 
-    if load:
+    if readiness:
+        client = (
+            *responses("original operation reconciled and fresh challenge issued on promoted host"),
+            f"PASS readiness, {load} cold and expired routes required two fresh probes",
+            f"PASS readiness, {load} loss withdrew traffic through verified sender replacement",
+            f"PASS readiness, {load} busy host stayed alive without taking new traffic",
+            f"PASS readiness, {load} recovered replication alone could not reopen traffic",
+            f"PASS readiness, {load} confirmed both operations before restoring traffic",
+        )
+    elif load:
         pressure = (
             f"PASS bounded admission, {load} refused mutation intact and resumed one waiting read",
             f"PASS bounded admission, {load} refused overflow and expired one private read",
@@ -178,6 +188,8 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
 
 
 EVIDENCE = {
+    "traffic-readiness": (promotion_phases(load="witness", readiness=True)
+                          + promotion_phases(load="receipts", readiness=True)),
     "bounded-admission": (promotion_phases(load="witness", bounded=True)
                           + promotion_phases(load="receipts", bounded=True)),
     "registry-load": promotion_phases(load="witness") + promotion_phases(load="receipts"),
@@ -619,6 +631,22 @@ def hosting_report(output):
     return reports[0]
 
 
+def readiness_reports(output):
+    prefix = "TRAFFIC_READINESS "
+    reports = [json.loads(line[len(prefix):]) for line in output.splitlines() if line.startswith(prefix)]
+    if len(reports) != 2:
+        raise RuntimeError("expected two readiness reports")
+    times = {"withdraw_ms", "submit_ms", "reopen_ms"}
+    for report, registry in zip(reports, ("witness", "receipts")):
+        if (not isinstance(report, dict) or set(report) != times | {"registry"}
+                or report["registry"] != registry
+                or not all(type(report[k]) in (float, int) and 0 < report[k] < math.inf for k in times)
+                or not report["withdraw_ms"] < min(1000, report["submit_ms"])
+                or report["submit_ms"] >= 5000 or report["reopen_ms"] >= 1000):
+            raise RuntimeError("invalid readiness report")
+    return [prefix + json.dumps(report, sort_keys=True) for report in reports]
+
+
 def registry_reports(output, *, bounded=False):
     prefix = "BOUNDED_ADMISSION " if bounded else "REGISTRY_LOAD "
     reports = [json.loads(line[len(prefix):]) for line in output.splitlines() if line.startswith(prefix)]
@@ -689,6 +717,7 @@ def inflight_failure(output, drill="inflight-coverage"):
 
 def run(server, drill, image=None):
     command = {
+        "traffic-readiness": ["bash", "recovery/rehearse.sh", "--traffic-readiness"],
         "bounded-admission": ["bash", "recovery/rehearse.sh", "--bounded-admission"],
         "registry-load": ["bash", "recovery/rehearse.sh", "--registry-load"],
         "inflight-coverage": ["bash", "recovery/rehearse.sh", "--inflight-coverage"],
@@ -738,11 +767,13 @@ def run(server, drill, image=None):
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
-    if drill in ("inflight-coverage", "registry-load", "bounded-admission") and result.returncode:
+    if drill in ("inflight-coverage", "registry-load", "bounded-admission", "traffic-readiness") and result.returncode:
         inflight_failure(result.stdout, drill)
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "traffic-readiness":
+        print(*readiness_reports(result.stdout), sep="\n")
     if drill in ("registry-load", "bounded-admission"):
         print(*registry_reports(result.stdout, bounded=drill == "bounded-admission"), sep="\n")
     if drill == "timeline-rotation":
