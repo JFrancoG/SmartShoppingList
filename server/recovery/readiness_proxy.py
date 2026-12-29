@@ -72,6 +72,9 @@ class Route:
         finally:
             self.lock.release()
 
+    def server_failure(self, status, retry, content, body, busy_epoch):
+        self.withdraw()
+
     def withdraw(self):
         with self.lock:
             self.observe(None, 0, 0)
@@ -104,9 +107,9 @@ class DeletionProxy(BaseHTTPRequestHandler):
             body = json.dumps(dict(code="service_unavailable", requestId=str(uuid4()),
                                    message="El servicio no está disponible temporalmente.")).encode()
         else:
-            status, retry, content, body = result
+            status, retry, content, body, busy_epoch = result
             if status >= 500:
-                route.withdraw()
+                route.server_failure(status, retry, content, body, busy_epoch)
         self.send_response(status)
         if retry:
             self.send_header("Retry-After", retry)
@@ -123,7 +126,8 @@ class DeletionProxy(BaseHTTPRequestHandler):
             client.request("POST", self.path, data, headers)
             with client.getresponse() as response:
                 return (response.status, response.getheader("Retry-After"),
-                        response.getheader("Content-Type"), response.read())
+                        response.getheader("Content-Type"), response.read(),
+                        response.getheader("X-Lab-Busy-Epoch"))
 
 
 @contextmanager

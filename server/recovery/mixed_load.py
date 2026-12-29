@@ -116,13 +116,14 @@ def request(edge, http, index, barrier):
     return status, duration
 
 
-def pressure(edge, route, pair):
+def pressure(edge, route, pair, *, breakdown=False):
     db = pair.db
     before = progress(pair.sub), progress(pair.store, handoff.RECEIPTS)
     forwarded = route.forwarded
     route.probes.clear()
     route.successes = 0
     writes, ok, refused_times = [], [], []
+    clients_ok = [0] * 4
     samples = []
     with ThreadPoolExecutor(max_workers=4) as pool, route.monitoring():
         start = monotonic_ns()
@@ -144,8 +145,9 @@ def pressure(edge, route, pair):
                 if all(f.done() for f in clients):
                     break
                 sleep(0.002)
-            for future in clients:
+            for index, future in enumerate(clients):
                 status, duration = future.result()
+                clients_ok[index] += int(status == 200)
                 (ok if status == 200 else refused_times).append(duration)
             # Same minimum spacing for both policies, even if a burst is refused immediately.
             sleep(max(0, 0.08 - elapsed(tick) / 1000))
@@ -156,7 +158,8 @@ def pressure(edge, route, pair):
     live(pair.root, db, pair.sub, pair.store, 1, count=2)
     sent = route.forwarded - forwarded
     require(ok and route.successes and len(ok) <= sent <= ROUNDS * 4, "no verified mixed traffic")
-    return dict(ok=distribution(ok), refused=distribution(refused_times) if refused_times else None,
+    return dict(**({"clients_ok": clients_ok} if breakdown else {}),
+                ok=distribution(ok), refused=distribution(refused_times) if refused_times else None,
                 proxy_503=ROUNDS * 4 - sent, vapor_503=sent - len(ok), writes=distribution(writes),
                 probes=distribution(route.probes), ready=route.successes,
                 active_peak=max(samples), observations=len(samples), window_ms=window,
@@ -182,6 +185,11 @@ def outage(edge, route, pair, registry, *, submit=False):
         duration = route.detect()
     live_but_unready(pair.http)
     refused(edge, route, pair.http)
+    restore_sender(edge, route, pair, lost, previous)
+    return duration
+
+
+def restore_sender(edge, route, pair, lost, previous):
     pair.reconnect(lost)
     require(not route.poll() and route.epoch is None, "unverified sender admitted")
     with denied("P5401"):
@@ -191,7 +199,6 @@ def outage(edge, route, pair, registry, *, submit=False):
     pair.prepared()
     reopen(edge, route, pair.http)
     require(route.epoch != previous, "stale epoch after sender replacement")
-    return duration
 
 
 def stall(edge, route, pair, registry):
@@ -228,18 +235,25 @@ def exercise(http, db, sub, store, registry, mode):
         print(f"{label} mixed HTTP and synchronous writes reconciled", flush=True)
         route.withdraw()
         reopen(edge, route, http)
-        report["offline_ms"] = outage(edge, route, pair, registry)
-        print(f"{label} sender loss fenced traffic and worker", flush=True)
-        outage(edge, route, pair, registry, submit=True)
-        print(f"{label} recent sample could not authorize a new deletion", flush=True)
-        report["busy_ms"] = stall(edge, route, pair, registry)
-        print(f"{label} stalled submission drained once without early reopening", flush=True)
-        yield
-        report["reopen_ms"] = reopen(edge, route, http)
-        second = http.second
-        check_status(edge.request("deletions/status", body=second.receipt), second.receipt, "accepted")
-        for key in ("token", "other"):
-            check_signal(edge.request(SESSION, second.credentials[key], {}), True)
-        require(not route.lost_reply, "transport loss cannot count as a Vapor refusal")
-        print(f"{label} confirmed receipts and sessions restored", flush=True)
+        with reconcile(edge, route, pair, registry, report, label):
+            yield
         print("MIXED_LOAD " + json.dumps(report, sort_keys=True), flush=True)
+
+
+@contextmanager
+def reconcile(edge, route, pair, registry, report, label):
+    http = pair.http
+    report["offline_ms"] = outage(edge, route, pair, registry)
+    print(f"{label} sender loss fenced traffic and worker", flush=True)
+    outage(edge, route, pair, registry, submit=True)
+    print(f"{label} recent sample could not authorize a new deletion", flush=True)
+    report["busy_ms"] = stall(edge, route, pair, registry)
+    print(f"{label} stalled submission drained once without early reopening", flush=True)
+    yield
+    report["reopen_ms"] = reopen(edge, route, http)
+    second = http.second
+    check_status(edge.request("deletions/status", body=second.receipt), second.receipt, "accepted")
+    for key in ("token", "other"):
+        check_signal(edge.request(SESSION, second.credentials[key], {}), True)
+    require(not route.lost_reply, "transport loss cannot count as a Vapor refusal")
+    print(f"{label} confirmed receipts and sessions restored", flush=True)

@@ -23,16 +23,28 @@ def samples(row):
     return row["n"]
 
 
-def mixed_reports(output):
-    prefix = "MIXED_LOAD "
+def selective_counts(row, ok):
+    clients = row["clients_ok"]
+    if (not isinstance(clients, list) or len(clients) != 4
+            or not all(count(n) and n <= 20 for n in clients) or sum(clients) != ok
+            or not count(row["local_503"]) or row["local_503"] > row["vapor_503"]
+            or not positive(row["queue_ms"]) or not 1000 <= row["queue_ms"] < 2000):
+        raise RuntimeError("invalid selective admission evidence")
+
+
+def mixed_reports(output, *, selective=False):
+    prefix = "SELECTIVE_ADMISSION " if selective else "MIXED_LOAD "
+    cases = (("witness", "selective"), ("receipts", "selective")) if selective else CASES
     reports = [json.loads(line[len(prefix):]) for line in output.splitlines() if line.startswith(prefix)]
-    if len(reports) != len(CASES):
-        raise RuntimeError("expected four mixed load reports")
+    if len(reports) != len(cases):
+        raise RuntimeError("unexpected number of load reports")
     times = {"offline_ms", "busy_ms", "reopen_ms"}
     totals = {"proxy_503", "vapor_503", "ready", "active_peak", "observations"}
     rates = {"http_per_s", "ok_per_s", "window_ms"}
     fields = times | totals | rates | {"registry", "mode", "ok", "refused", "writes", "probes"}
-    for row, case in zip(reports, CASES):
+    if selective:
+        fields |= {"clients_ok", "local_503", "queue_ms"}
+    for row, case in zip(reports, cases):
         if (not isinstance(row, dict) or set(row) != fields or (row["registry"], row["mode"]) != case
                 or not all(count(row[k]) for k in totals)
                 or not all(positive(row[k]) for k in rates | times)):
@@ -44,6 +56,8 @@ def mixed_reports(output):
                 or row["observations"] < 20 or row["active_peak"] > 2
                 or (row["mode"] == "request" and row["ready"] < 80 - row["proxy_503"])):
             raise RuntimeError("inconsistent mixed load counts")
+        if selective:
+            selective_counts(row, ok)
         window = row["window_ms"]
         if (max(row[k] for k in times) >= 1000 or window < 1600
                 or row["ok"]["max"] >= 5000 or (rejected and row["refused"]["max"] >= 5000)
