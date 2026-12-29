@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-AZ y #54-BA
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-AZ, #54-BA y #54-BB
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY y #54-BA todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW, #54-AX, #54-AY y #54-BA también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-BA y #54-BB todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW, #54-AX, #54-AY, #54-BA y #54-BB también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -42,6 +42,7 @@ python3 recovery/ci_rehearsals.py http-deletions
 python3 recovery/ci_rehearsals.py client-restart
 python3 recovery/ci_rehearsals.py inflight-coverage
 python3 recovery/ci_rehearsals.py registry-load
+python3 recovery/ci_rehearsals.py bounded-admission
 ./recovery/rehearse.sh --reconcile
 ./recovery/rehearse.sh --monitor
 python3 recovery/ci_rehearsals.py integrated
@@ -192,6 +193,10 @@ Ejecutar `python3 recovery/ci_rehearsals.py inflight-coverage`. El [ensayo](../.
 ## Latencia y disponibilidad de los registros de bajas · #54-BA
 
 Ejecutar `python3 recovery/ci_rehearsals.py registry-load`. El [ensayo](../../docs/validation/issue-54-registry-load.md) retrasa primero el testigo y después los comprobantes en dos laboratorios independientes. Comprueba el acuse de la réplica física antes de promoverla. Tras la promoción desconecta el registro, verifica la readmisión y compara 20 consultas por fase con cero, una y dos conexiones ocupadas. Los dos informes `REGISTRY_LOAD` expresan tiempos en milisegundos. La pausa mínima de 250 ms fuerza la cola. Las 64 comprobaciones incluyen las restauraciones y la conciliación de ambas bajas.
+
+## Admisión de bajas, espera limitada y capacidad reservada · #54-BB
+
+Ejecutar `python3 recovery/ci_rehearsals.py bounded-admission`. Este [ensayo](../../docs/validation/issue-54-bounded-admission.md) conserva las dos conexiones del promovido de #54-BA. Una atiende consultas de sesión y la otra se comparte entre las demás rutas de baja. Solo una consulta de estado privado puede esperar hasta un segundo. Se exigen 66 comprobaciones y dos informes `BOUNDED_ADMISSION`. El límite se aplica antes de tramitar la petición. Una transacción en marcha sigue esperando los dos registros.
 
 ## Conciliación en cuarentena · #54-J
 

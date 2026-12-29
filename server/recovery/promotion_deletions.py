@@ -171,7 +171,10 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
     if http:
         http.prepare_promoted()
     if registry := os.environ.get("SL_REGISTRY_LOAD"):
-        from registry_load import exercise
+        if os.environ.get("SL_BOUNDED_ADMISSION") == "1":
+            from bounded_admission import exercise
+        else:
+            from registry_load import exercise
         exercise(http, db, sub, store, registry)
     else:
         interrupt_acceptance(http, db, sub, store, repo, confirm)
