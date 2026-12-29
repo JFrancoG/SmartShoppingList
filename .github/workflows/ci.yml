@@ -60,6 +60,7 @@ on:
       - codex/issue-54bd-mixed-load
       - codex/issue-54be-selective-admission
       - codex/issue-54bf-admission-diagnostics
+      - codex/issue-54bg-fair-admission
   push:
     branches: [main]
   workflow_dispatch:
@@ -461,7 +462,7 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py mixed-load
-      - name: Compare selective and fair admission for deletion and cancellation
+      - name: Compare admission policies under shopping and deletion load
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 7
         working-directory: /home/recovery/server

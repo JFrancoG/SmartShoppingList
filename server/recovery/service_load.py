@@ -1,0 +1,190 @@
+"""Fixed-rate shopping and deletion traffic on one disposable promoted Vapor host."""
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from hashlib import sha256
+import json
+import os
+import secrets
+from time import monotonic, sleep
+from uuid import uuid4
+
+from archive import require
+from availability import LocalHTTP
+from coordinated_retention import live
+from http_deletions import check_response, check_signal, check_status, read_response
+import joint_handoff as handoff
+from readiness_proxy import router
+from registry_load import SESSION, token, write_pair
+from selective_admission import SelectiveRoute
+from service_objectives import ORDER, PHASES, TARGETS, schedule, summarize
+from traffic_readiness import reopen
+from witness_recovery import progress
+
+
+def batch(name):
+    item = dict(name=name, quantity=None, store={"newName": "Casa"})
+    return dict(operationId=str(uuid4()), items=[item])
+
+
+class Household:
+    """An authenticated writer and a different member observing the same store."""
+
+    def __init__(self, http, db):
+        self.path = http.path
+        self.group = uuid4()
+        self.users = []
+        self.writer, self.reader = (secrets.token_urlsafe(32) for _ in range(2))
+        with db.transaction():
+            for key in (self.writer, self.reader):
+                user, grant = uuid4(), uuid4()
+                self.users.append(user)
+                db.execute("INSERT INTO users(id,apple_subject) VALUES (%s,%s)", (user, str(user)))
+                if key == self.writer:
+                    db.execute("""
+                        INSERT INTO groups(id,name,creator_user_id,administrator_user_id)
+                        VALUES (%s,'Casa',%s,%s)
+                    """, (self.group, user, user))
+                db.execute("UPDATE users SET group_id = %s WHERE id = %s", (self.group, user))
+                db.execute("INSERT INTO group_memberships(group_id,user_id) VALUES (%s,%s)", (self.group, user))
+                db.execute("""
+                    INSERT INTO apple_grants(id,user_id,encrypted_refresh_token,key_version,last_validated_at)
+                    VALUES (%s,%s,''::bytea,'test',now())
+                """, (grant, user))
+                db.execute("""
+                    INSERT INTO app_sessions(id,user_id,apple_grant_id,token_hash,expires_at)
+                    VALUES (gen_random_uuid(),%s,%s,%s,now()+interval '1 day')
+                """, (user, grant, sha256(key.encode()).hexdigest()))
+        self.seed = batch("Arroz")
+        self.original = self.call(self.seed)
+        self.store = self.original["items"][0]["storeId"]
+        self.verify(db, [])
+
+    def call(self, payload=None):
+        headers = {"Authorization": "Bearer " + (self.writer if payload else self.reader),
+                   "X-SmartList-Contract": "0.6", "Content-Type": "application/json"}
+        base = f"/v1/groups/{self.group}/"
+        with closing(LocalHTTP(self.path)) as client:
+            if payload:
+                client.request("POST", base + "item-batches", json.dumps(payload), headers)
+            else:
+                client.request("GET", base + "stores?state=active", headers=headers)
+            status, _, body = read_response(client)
+        require(status == (201 if payload else 200), f"unexpected shopping HTTP {status}")
+        if payload:
+            require(len(body["items"]) == 1 and body["items"][0]["name"] == payload["items"][0]["name"],
+                    "wrong item created")
+            return body
+        stores = body["stores"]
+        require(len(stores) == 1 and stores[0]["id"] == self.store, "wrong shared store")
+        return stores[0]["pendingItemCount"]
+
+    def verify(self, db, names):
+        rows = db.execute("SELECT name FROM items WHERE group_id = %s AND status = 'pending'",
+                          (self.group,)).fetchall()
+        require(sorted(row[0] for row in rows) == sorted(["Arroz", *names]), "lost or duplicated shared item")
+        require(self.call() == len(rows), "reader did not observe every committed item")
+        receipts = db.execute("""
+            SELECT count(*) FROM mutation_receipts WHERE group_id = %s AND user_id = %s AND status = 201
+        """, (self.group, self.users[0])).fetchone()
+        require(receipts == (len(rows),), "missing or duplicated shopping receipt")
+
+    def retire(self, db, count):
+        # Preserve the original exact survivor checks on every physical restore.
+        with db.transaction():
+            for table, expected in (("mutation_receipts", count), ("items", count), ("stores", 1),
+                                    ("group_memberships", 2)):
+                deleted = db.execute(f"DELETE FROM {table} WHERE group_id = %s", (self.group,))
+                require(deleted.rowcount == expected, "unexpected shopping fixture size")
+            for table in ("app_sessions", "apple_grants"):
+                deleted = db.execute(f"DELETE FROM {table} WHERE user_id = ANY(%s)", (self.users,))
+                require(deleted.rowcount == 2, "unexpected synthetic credentials")
+            db.execute("UPDATE users SET group_id = NULL WHERE id = ANY(%s)", (self.users,))
+            db.execute("DELETE FROM groups WHERE id = %s", (self.group,))
+            require(db.execute("DELETE FROM users WHERE id = ANY(%s)", (self.users,)).rowcount == 2,
+                    "incomplete shopping fixture cleanup")
+
+
+def deletion(edge, http, op, cycle):
+    if op == "session":
+        path, key, payload = SESSION, token(http, cycle), {}
+    else:
+        prepared = op == "status" and cycle % 2
+        path, key = "deletions/" + op, None
+        payload = (http.second if prepared else http.first).receipt
+    with edge.send(path, key, payload) as client:
+        status, retry, body = read_response(client)
+    if status == 503:
+        check_response(status, 503, retry, body)
+        return "refused"
+    check_response(status, 200, retry, body)
+    if op == "session":
+        check_signal(body, True)
+    else:
+        check_status(body, payload, "prepared" if prepared else "accepted")
+    return "ok"
+
+
+def request(due, op, cycle, home, edge, http):
+    # Include executor delay in the latency. Never send an unbounded catch-up burst.
+    if monotonic() - due >= 1:
+        return "missed", None
+    outcome = "ok"
+    if op == "read":
+        require(1 <= home.call() <= 50, "invalid pending count")
+    elif op == "add":
+        home.call(batch(f"Producto {cycle}"))
+    elif op == "replay":
+        require(home.call(home.seed) == home.original, "non-idempotent batch retry")
+    else:
+        outcome = deletion(edge, http, op, cycle)
+    return outcome, (monotonic() - due) * 1000
+
+
+def window(pair, edge, route, seconds):
+    homes = [Household(pair.http, pair.db) for _ in range(4)]
+    before = progress(pair.sub), progress(pair.store, handoff.RECEIPTS)
+    reopen(edge, route, pair.http)
+    route.start_window()
+    requests, writes = [], []
+    with ThreadPoolExecutor(8) as clients, ThreadPoolExecutor(1) as writer, route.monitoring():
+        start = monotonic()
+        for offset, phase, cycle, op in schedule(seconds):
+            due = start + offset
+            sleep(max(0, due - monotonic()))
+            if op == "add":
+                writes.append(writer.submit(write_pair, pair.db))
+            home = homes[cycle % len(homes)]
+            future = clients.submit(request, due, op, cycle, home, edge, pair.http)
+            requests.append((phase, cycle, op, offset, future))
+        sleep(max(0, start + seconds * len(PHASES) - monotonic()))
+        for write in writes:
+            write.result()
+        results, added = defaultdict(list), defaultdict(list)
+        for phase, cycle, op, offset, future in requests:
+            result = future.result()
+            results[phase, op].append((*result, (offset % seconds) * 1000))
+            if op == "add" and result[0] == "ok":
+                added[cycle % len(homes)].append(f"Producto {cycle}")
+    require(not route.lost_reply and route.successes > 2, "lost HTTP response or missing periodic probe")
+    require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
+            "sustained writes did not reach both registries")
+    pair.prepared()
+    live(pair.root, pair.db, pair.sub, pair.store, 1, count=2)
+    for i, home in enumerate(homes):
+        home.verify(pair.db, added[i])
+        home.retire(pair.db, 1 + len(added[i]))
+    route.withdraw()
+    reopen(edge, route, pair.http)
+    return {phase: {op: summarize(phase, op, results[phase, op]) for op in TARGETS} for phase in PHASES}
+
+
+def compare(pair, registry, fair):
+    seconds = 15 if os.environ.get("SL_SUSTAINED") == "1" else 1
+    for mode in ORDER[registry]:
+        policy = fair if mode == "fair" else SelectiveRoute
+        with router(pair.http, policy(pair.http.path)) as (edge, route):
+            phases = window(pair, edge, route, seconds)
+            report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases)
+            print("SERVICE_LOAD " + json.dumps(report, sort_keys=True), flush=True)
+    print(f"PASS service load, {registry} shared items, replays and deletion evidence reconciled", flush=True)

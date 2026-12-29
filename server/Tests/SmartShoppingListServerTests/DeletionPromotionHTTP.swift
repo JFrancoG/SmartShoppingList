@@ -188,7 +188,8 @@ func rehearseDeletionHTTP(_ lab: IntegratedLab, sessions: [DeletionSessions]) as
     }
     let control = lab.root.appendingPathComponent("control")
     func waitFor(_ phase: String) async throws {
-        let deadline = ContinuousClock.now + .seconds(90)
+        let sustained = phase == "promoted-stop" && Environment.get("SL_SUSTAINED") == "1"
+        let deadline = ContinuousClock.now + .seconds(sustained ? 240 : 90)
         while !FileManager.default.fileExists(atPath: control.appendingPathComponent(phase).path) {
             try #require(promotion.isRunning && ContinuousClock.now < deadline, "Missing \(phase)")
             try await Task.sleep(for: .milliseconds(20))
@@ -297,6 +298,10 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
                 break
             }
         }
+        // Shopping shares the pool and coverage checks, but uses no deletion admission slot.
+        if selective && request.url.path.hasPrefix("/v1/groups/") {
+            return try await admission.respond(to: request, chainingTo: next)
+        }
         // Session checks do not take the account lock. Never lend this slot to a private status query.
         if request.method == .POST && request.url.path == "/v1/account/deletion-session-status" {
             guard !probing, selective || !checking else { return try capacityRefusal(.session) }
@@ -357,6 +362,14 @@ private extension DeletionAdmission {
             }
             let routes = try AccountDeletionRoutes(service: service, authentication: client.authentication())
             try server.register(collection: routes)
+            if bounded && Environment.get("SL_SELECTIVE_ADMISSION") == "1" {
+                let shopping = try ShoppingRoutes(
+                    databases: service.databases,
+                    authentication: client.authentication(),
+                    invitationOrigin: nil
+                )
+                try server.register(collection: shopping)
+            }
             try await server.asyncBoot()
             try await $_application.withValue(server) {
                 try await withLabHTTP(root: control, socket: socket, run: run)

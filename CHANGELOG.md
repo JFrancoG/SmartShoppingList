@@ -181,6 +181,8 @@
 
 ### Tests
 
+- 2026-12-29 | ✅ test(recovery): measure sustained shopping and deletion load
+
 - 2026-12-29 | ✅ test(recovery): protect queued deletions and cancellations
 
 - 2026-12-29 | ✅ test(recovery): diagnose refusals and traffic withdrawal

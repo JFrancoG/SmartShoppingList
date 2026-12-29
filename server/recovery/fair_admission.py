@@ -15,6 +15,7 @@ from mixed_load import pressure, reconcile, restore_sender
 from readiness_proxy import router
 from registry_load import SESSION, elapsed, token
 from selective_admission import SelectiveRoute, reference
+from service_load import compare
 from traffic_readiness import reopen
 
 
@@ -279,6 +280,7 @@ def exercise(http, db, sub, store, registry):
     pair = Inflight(http, db, sub, store)
     label = f"PASS selective admission, {registry}"
     report = reference(pair, registry, label)
+    compare(pair, registry, FairRoute)
     with router(http, FairRoute(http.path)) as (edge, route):
         old, fair = fair_pressure(edge, route, pair, registry)
         route.start_window()

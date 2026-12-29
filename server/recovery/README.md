@@ -1,6 +1,6 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-AZ, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF y #54-BG
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-AZ, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF, #54-BG y #54-BH
 
-Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF y #54-BG todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF y #54-BG también utilizan HTTP sobre sockets Unix privados.
+Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF, #54-BG y #54-BH todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF, #54-BG y #54-BH también utilizan HTTP sobre sockets Unix privados.
 
 ## Repetir el ensayo
 
@@ -219,7 +219,18 @@ El mismo comando de la #54-BE ejecuta el [diagnóstico](../../docs/validation/is
 
 ## Reparto de capacidad para bajas y cancelaciones · #54-BG
 
-El mismo comando `python3 recovery/ci_rehearsals.py selective-admission` compara la referencia con una [cola por orden de llegada](../../docs/validation/issue-54-fair-admission.md). Conserva una plaza de espera por operación y una vía separada para las sesiones. Prueba la caducidad, la pérdida de cobertura y los dos órdenes de llegada de una baja y su cancelación. Se exigen 82 comprobaciones y dos informes `FAIR_ADMISSION` además de los dos de referencia. Se mantienen los dos laboratorios y el límite de siete minutos.
+El mismo comando `python3 recovery/ci_rehearsals.py selective-admission` compara la referencia con una [cola por orden de llegada](../../docs/validation/issue-54-fair-admission.md). Conserva una plaza de espera por operación y una vía separada para las sesiones. Prueba la caducidad, la pérdida de cobertura y los dos órdenes de llegada de una baja y su cancelación. La #54-BG aporta 82 comprobaciones y dos informes `FAIR_ADMISSION` además de los dos de referencia. Se mantienen los dos laboratorios y el límite de siete minutos.
+
+## Objetivos por operación y carga sostenida · #54-BH
+
+El paso anterior añade las [pruebas de servicio](../../docs/validation/issue-54-service-objectives.md) y exige en total 84 marcas y ocho informes. La muestra breve de CI ofrece 880 peticiones de compra y baja. Para medir 13.200 peticiones en cuatro ventanas de un minuto, desde `server/` con el entorno preparado, ejecutar
+
+```bash
+python3 recovery/ci_rehearsals.py selective-admission --sustained > /tmp/servicio.log
+python3 recovery/service_objectives.py < /tmp/servicio.log > /tmp/servicio.csv
+```
+
+El CSV incluye los 96 resultados por escenario, política, fase y operación. La columna `target` distingue cumplimiento, incumplimiento, muestra insuficiente y observación bajo presión. Los objetivos son provisionales. El ensayo conserva la comprobación independiente de las bajas.
 
 ## Conciliación en cuarentena · #54-J
 
