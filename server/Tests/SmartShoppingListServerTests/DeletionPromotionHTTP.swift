@@ -47,6 +47,20 @@ private struct DeletionAdmission: AsyncMiddleware {
         return try row?.decode(column: "generation", as: String.self)
     }
 
+    func readyGeneration() async throws -> String? {
+        guard let generation = try await coverage() else { return nil }
+        let sql = try shoppingSQL(service.databases.database())
+        let pending = try await sql.raw("""
+            SELECT 1 FROM local_history.acceptances a
+            WHERE NOT EXISTS (
+                SELECT FROM local_history.confirmed_jobs c JOIN account_deletion_jobs j ON j.id = c.job
+                WHERE c.position = a.position AND c.account = a.account AND j.user_id = c.account
+            ) LIMIT 1
+            """).first()
+        guard pending == nil, try await coverage() == generation else { return nil }
+        return generation
+    }
+
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         // Reject before authentication, challenge allocation or a FOR UPDATE status query.
         guard let initial = try await coverage() else { return try retryLater() }
@@ -214,12 +228,42 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
     private var active = false
     private var waiting = false
     private var sequence = 0
+    private var admissions = 0
+    private var generation: String?
+    private var epoch = UUID()
+    private let checks = Environment.get("SL_TRAFFIC_READINESS") == "1"
 
     init(admission: DeletionAdmission) {
         self.admission = admission
     }
 
+    private func readiness() async throws -> Response {
+        guard !active, !waiting, !probing else { return try admission.retryLater() }
+        probing = true
+        defer { probing = false }
+        let before = admissions
+        guard let current = try await admission.readyGeneration(), before == admissions else {
+            return try admission.retryLater()
+        }
+        // Expose an opaque epoch only. A replacement sender must earn fresh successful probes.
+        if current != generation {
+            generation = current
+            epoch = UUID()
+        }
+        return Response(status: .noContent, headers: ["X-Lab-Epoch": epoch.uuidString])
+    }
+
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        if checks && request.method == .GET {
+            switch request.url.path {
+            case "/hello":
+                return Response(status: .ok, body: .init(string: "Hello, world!"))
+            case "/ready":
+                return try await readiness()
+            default:
+                break
+            }
+        }
         // Session checks do not take the account lock. Never lend this slot to a private status query.
         if request.method == .POST && request.url.path == "/v1/account/deletion-session-status" {
             guard !probing else { return try admission.retryLater() }
@@ -250,6 +294,7 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
             guard ContinuousClock.now < deadline else { return false }
         }
         try Task.checkCancellation()
+        admissions += 1
         active = true
         return true
     }
