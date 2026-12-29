@@ -53,6 +53,7 @@ on:
       - codex/issue-54-parallel-recovery
       - codex/issue-54ax-client-restart
       - codex/issue-54ay-inflight-coverage
+      - codex/issue-54az-hosting-budget
   push:
     branches: [main]
   workflow_dispatch:
@@ -327,6 +328,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py client-restart
+      - name: Measure latency and saturation with each independent deletion registry
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 7
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py registry-load
 
   recovery-continuity:
     name: Recovery - deletions and continuity (Linux amd64)

@@ -131,12 +131,12 @@ class DeletionHTTP(SocketHTTP):
         super().__init__(self.control / "original.sock")
         self.first, self.second = (Account(self, row) for row in json.load(sys.stdin))
 
-    def lose_response(self):
+    def lose_response(self, *, acceptance=None):
         wait_signal(self.control / "original-ready")
         self.first.preview()
         self.second.preview()
         self.first.prepare()
-        with self.first.accept() as client:
+        with acceptance if acceptance is not None else self.first.accept() as client:
             wait_signal(self.control / "raw-3")
             require(not select.select([client.sock], [], [], 0)[0], "acceptance already delivered")
         publish(self.control / "dropped-3", b"closed")

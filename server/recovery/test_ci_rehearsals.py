@@ -92,6 +92,9 @@ class RehearsalGateTests(unittest.TestCase):
     def test_evidence_retention_requires_expiry_interruption_and_replay(self):
         self.check_phases("evidence-retention", 9, "joint-handoff")
 
+    def test_registry_load_requires_both_complete_runs_in_order(self):
+        self.check_phases("registry-load", 64, "inflight-coverage")
+
     def test_inflight_requires_all_three_cuts_and_rejects_the_ordinary_http_run(self):
         self.check_phases("inflight-coverage", 32, "http-deletions")
 

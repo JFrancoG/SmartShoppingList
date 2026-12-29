@@ -38,12 +38,15 @@ def pending(root, index, db, sub, store):
     return pending_digest(index, events(sub), jobs, confirmations)
 
 
-def accept_before_loss(root, index, db, sub, store, *, http=None):
+def accept_before_loss(root, index, db, sub, store, replica, *, http=None):
     handoff.stores(root, sub, store, {handoff.WITNESS, handoff.RECEIPTS})
     handoff.install_lease_guards(db)
     grant(db, handoff.TRIO)
     publish(root / "control/accept-3", b"ready")
-    if http:
+    if registry := os.environ.get("SL_REGISTRY_LOAD"):
+        from registry_load import physical
+        http.lose_response(acceptance=physical(http, db, sub, store, replica, registry))
+    elif http:
         http.lose_response()
     wait_signal(root / "control/observed-3")
     digest = pending(root, index, db, sub, store)
@@ -80,6 +83,40 @@ def check_jobs(db, index, rows, expected):
             "wrong confirmed operation or sessions")
     require(operation_digest(commitment(index, rows[:2], 3), jobs[1][2]) == expected,
             "changed pending operation")
+
+
+def interrupt_acceptance(http, db, sub, store, repo, confirm):
+    control = repo.root / "control"
+    inflight = None
+    if os.environ.get("SL_INFLIGHT_COVERAGE") == "1":
+        from inflight_coverage import Inflight
+        inflight = Inflight(http, db, sub, store)
+        inflight.before_claim()
+        inflight.before_reply()
+    # The witness can advance while receipt apply and the service COMMIT are held.
+    with store.transaction():
+        store.execute("LOCK TABLE local_history.receipts IN SHARE MODE")
+        if not http:
+            publish(control / "accept-4", b"ready")
+        with http.second.accept() if http else nullcontext() as client:
+            witness.wait_until(sub, "SELECT last_id = 4 FROM local_history.cursor_state")
+            witness.wait_until(db, "SELECT EXISTS(SELECT 1 " + WAITER + ")")
+            refused(lambda: confirm(4), "receipt gap")
+            unconfirmed(repo, db, 4)
+            if inflight:
+                inflight.interrupt(client)
+            elif http:
+                http.interrupt(db, store, client)
+            else:
+                require(not (control / "observed-4").exists(), "early client response")
+    if http:
+        witness.wait_until(store, "SELECT EXISTS (SELECT FROM local_history.receipts WHERE position = 4)")
+        if inflight:
+            inflight.reconcile()
+        else:
+            http.second.withheld()
+    else:
+        wait_signal(control / "observed-4")
 
 
 def admit(repo, index, db, sub, store, expected, *, http=None):
@@ -133,36 +170,11 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
 
     if http:
         http.prepare_promoted()
-    inflight = None
-    if os.environ.get("SL_INFLIGHT_COVERAGE") == "1":
-        from inflight_coverage import Inflight
-        inflight = Inflight(http, db, sub, store)
-        inflight.before_claim()
-        inflight.before_reply()
-    # The witness can advance while receipt apply and the service COMMIT are held.
-    with store.transaction():
-        store.execute("LOCK TABLE local_history.receipts IN SHARE MODE")
-        if not http:
-            publish(control / "accept-4", b"ready")
-        with http.second.accept() if http else nullcontext() as client:
-            witness.wait_until(sub, "SELECT last_id = 4 FROM local_history.cursor_state")
-            witness.wait_until(db, "SELECT EXISTS(SELECT 1 " + WAITER + ")")
-            refused(lambda: confirm(4), "receipt gap")
-            unconfirmed(repo, db, 4)
-            if inflight:
-                inflight.interrupt(client)
-            elif http:
-                http.interrupt(db, store, client)
-            else:
-                require(not (control / "observed-4").exists(), "early client response")
-    if http:
-        witness.wait_until(store, "SELECT EXISTS (SELECT FROM local_history.receipts WHERE position = 4)")
-        if inflight:
-            inflight.reconcile()
-        else:
-            http.second.withheld()
+    if registry := os.environ.get("SL_REGISTRY_LOAD"):
+        from registry_load import exercise
+        exercise(http, db, sub, store, registry)
     else:
-        wait_signal(control / "observed-4")
+        interrupt_acceptance(http, db, sub, store, repo, confirm)
     blocked_lease(db, 4)
     refused(lambda: confirmed(repo, index, sub, store, 3, db=db), "different independent evidence")
     confirm(4)
@@ -182,5 +194,8 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
         """)
         refused(lambda: check_jobs(db, index, rows, expected), "wrong confirmed operation or sessions")
     check_jobs(db, index, rows, expected)
-    print("PASS promotion deletions, delayed receipt held commit and retries exchanged once", flush=True)
+    if registry:
+        print(f"PASS registry load, {registry} reconciled with one exchange per account", flush=True)
+    else:
+        print("PASS promotion deletions, delayed receipt held commit and retries exchanged once", flush=True)
     return repo.read("control", "deletions.4").hex()

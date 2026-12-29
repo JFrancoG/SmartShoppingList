@@ -181,6 +181,8 @@
 
 ### Tests
 
+- 2026-12-29 | ✅ test(recovery): measure deletion registry load
+
 - 2026-12-28 | ✅ test(recovery): keep admission responsive during blocked commits
 
 - 2026-12-28 | ✅ test(recovery): verify coverage loss during HTTP requests

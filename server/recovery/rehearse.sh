@@ -49,8 +49,16 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
-  --inflight-coverage|--client-restart|--http-deletions|--promotion-deletions)
-    if [[ $1 == --inflight-coverage ]]; then
+  --registry-load)
+    for registry in witness receipts; do
+      bash "$0" --clean --load-"$registry"
+    done
+    exit 0 ;;
+  --load-witness|--load-receipts|--inflight-coverage|--client-restart|--http-deletions|--promotion-deletions)
+    if [[ $1 == --load-* ]]; then
+      export SL_REGISTRY_LOAD=${1#--load-}
+    fi
+    if [[ $1 == --inflight-coverage || $1 == --load-* ]]; then
       # Exercise the blocked commit and the HTTP probe on the same event loop on every host.
       export SL_INFLIGHT_COVERAGE=1 NIO_SINGLETON_GROUP_LOOP_COUNT=1
     fi
