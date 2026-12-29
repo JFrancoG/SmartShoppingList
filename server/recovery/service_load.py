@@ -105,14 +105,14 @@ class Household:
                     "incomplete shopping fixture cleanup")
 
 
-def deletion(edge, http, op, cycle):
+def deletion(edge, http, op, cycle, phase):
     if op == "session":
         path, key, payload = SESSION, token(http, cycle), {}
     else:
         prepared = op == "status" and cycle % 2
         path, key = "deletions/" + op, None
         payload = (http.second if prepared else http.first).receipt
-    with edge.send(path, key, payload) as client:
+    with edge.send(path, key, payload, phase=phase) as client:
         status, retry, body = read_response(client)
     if status == 503:
         check_response(status, 503, retry, body)
@@ -125,7 +125,7 @@ def deletion(edge, http, op, cycle):
     return "ok"
 
 
-def request(due, op, cycle, home, edge, http):
+def request(due, op, cycle, home, edge, http, phase=None):
     # Include executor delay in the latency. Never send an unbounded catch-up burst.
     if monotonic() - due >= 1:
         return "missed", None
@@ -137,7 +137,7 @@ def request(due, op, cycle, home, edge, http):
     elif op == "replay":
         require(home.call(home.seed) == home.original, "non-idempotent batch retry")
     else:
-        outcome = deletion(edge, http, op, cycle)
+        outcome = deletion(edge, http, op, cycle, phase)
     return outcome, (monotonic() - due) * 1000
 
 
@@ -146,6 +146,8 @@ def window(pair, edge, route, seconds):
     before = progress(pair.sub), progress(pair.store, handoff.RECEIPTS)
     reopen(edge, route, pair.http)
     route.start_window()
+    forwarded = route.forwarded
+    probes, ready = len(route.probes), route.successes
     requests, writes = [], []
     with ThreadPoolExecutor(8) as clients, ThreadPoolExecutor(1) as writer, route.monitoring():
         start = monotonic()
@@ -155,7 +157,7 @@ def window(pair, edge, route, seconds):
             if op == "add":
                 writes.append(writer.submit(write_pair, pair.db))
             home = homes[cycle % len(homes)]
-            future = clients.submit(request, due, op, cycle, home, edge, pair.http)
+            future = clients.submit(request, due, op, cycle, home, edge, pair.http, phase)
             requests.append((phase, cycle, op, offset, future))
         sleep(max(0, start + seconds * len(PHASES) - monotonic()))
         for write in writes:
@@ -166,7 +168,19 @@ def window(pair, edge, route, seconds):
             results[phase, op].append((*result, (offset % seconds) * 1000))
             if op == "add" and result[0] == "ok":
                 added[cycle % len(homes)].append(f"Producto {cycle}")
-    require(not route.lost_reply and route.successes > 2, "lost HTTP response or missing periodic probe")
+    # All clients and the supervisor have drained. Exclude both the warm-up and the final rearm.
+    stats = route.diagnostics
+    diagnostics = dict(proxy=dict(stats.proxy), server=dict(stats.server), withdrawals=dict(stats.withdrawals),
+                       probes=dict(stats.probes), checks=len(route.probes) - probes, ready=route.successes - ready,
+                       forwarded=route.forwarded - forwarded)
+    rows = {}
+    for phase in PHASES:
+        rows[phase] = {}
+        for op in TARGETS:
+            row = summarize(phase, op, results[phase, op])
+            row["reasons"] = dict(stats.by_phase.get((phase, op), {}))
+            rows[phase][op] = row
+    require(not route.lost_reply and diagnostics["ready"], "lost HTTP response or missing periodic probe")
     require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
             "sustained writes did not reach both registries")
     pair.prepared()
@@ -176,7 +190,7 @@ def window(pair, edge, route, seconds):
         home.retire(pair.db, 1 + len(added[i]))
     route.withdraw()
     reopen(edge, route, pair.http)
-    return {phase: {op: summarize(phase, op, results[phase, op]) for op in TARGETS} for phase in PHASES}
+    return rows, diagnostics
 
 
 def compare(pair, registry, fair):
@@ -184,7 +198,7 @@ def compare(pair, registry, fair):
     for mode in ORDER[registry]:
         policy = fair if mode == "fair" else SelectiveRoute
         with router(pair.http, policy(pair.http.path)) as (edge, route):
-            phases = window(pair, edge, route, seconds)
-            report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases)
+            phases, diagnostics = window(pair, edge, route, seconds)
+            report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases, diagnostics=diagnostics)
             print("SERVICE_LOAD " + json.dumps(report, sort_keys=True), flush=True)
     print(f"PASS service load, {registry} shared items, replays and deletion evidence reconciled", flush=True)

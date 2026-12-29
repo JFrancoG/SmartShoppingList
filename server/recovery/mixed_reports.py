@@ -32,6 +32,28 @@ def counters(values, allowed):
     return sum(values.values())
 
 
+def server_labels():
+    operations = ("session", "status", "cancel")
+    server_keys = {f"{op}.{cause}.unmarked" for op in operations for cause in SERVER - CAPACITY}
+    server_keys.update(f"{op}.unknown.invalid" for op in operations)
+    for op, reasons in (("session", ("session",)), ("status", ("queue", "timeout")), ("cancel", ("queue", "occupied"))):
+        for decision in ("local", "closed", "expired", "mismatch"):
+            server_keys.update(f"{op}.{reason}.{decision}" for reason in reasons)
+    return server_keys
+
+
+def check_withdrawals(data):
+    withdrawals = data["withdrawals"]
+    for reason in PROBES:
+        if withdrawals.get("probe_" + reason, 0) > data["probes"].get(reason, 0):
+            raise RuntimeError("missing failed probe for withdrawal")
+    for reason in SERVER:
+        emitted = sum(n for key, n in data["server"].items()
+                      if key.split(".")[1] == reason and key.split(".")[2] in {"invalid", "unmarked"})
+        if withdrawals.get("server_" + reason, 0) > emitted:
+            raise RuntimeError("missing server refusal for withdrawal")
+
+
 def diagnostics(row):
     data = row["diagnostics"]
     fields = {"proxy", "server", "decisions", "probes", "withdrawals", "closed_end", "closed_ms", "longest_ms"}
@@ -58,11 +80,7 @@ def diagnostics(row):
         proxy_keys.update({"status.full", "status.timeout", "cancel.timeout"})
         if episodes:
             proxy_keys.update({"status.withdrawn", "cancel.withdrawn"})
-    server_keys = {f"{op}.{cause}.unmarked" for op in missing for cause in SERVER - CAPACITY}
-    server_keys.update(f"{op}.unknown.invalid" for op in missing)
-    for op, reasons in (("session", ("session",)), ("status", ("queue", "timeout")), ("cancel", ("queue", "occupied"))):
-        for decision in ("local", "closed", "expired", "mismatch"):
-            server_keys.update(f"{op}.{reason}.{decision}" for reason in reasons)
+    server_keys = server_labels()
     if (counters(data["proxy"], proxy_keys) != row["proxy_503"]
             or counters(data["server"], server_keys) != row["vapor_503"]):
         raise RuntimeError("inconsistent diagnostic refusals")
@@ -76,14 +94,7 @@ def diagnostics(row):
         total = sum(n for layer in ("proxy", "server") for key, n in data[layer].items() if key.startswith(op + "."))
         if total != expected:
             raise RuntimeError("wrong refusal count for operation")
-    for reason in PROBES:
-        if withdrawals.get("probe_" + reason, 0) > data["probes"].get(reason, 0):
-            raise RuntimeError("missing failed probe for withdrawal")
-    for reason in SERVER:
-        emitted = sum(n for key, n in data["server"].items()
-                      if key.split(".")[1] == reason and key.split(".")[2] in {"invalid", "unmarked"})
-        if withdrawals.get("server_" + reason, 0) > emitted:
-            raise RuntimeError("missing server refusal for withdrawal")
+    check_withdrawals(data)
 
 
 def selective_counts(row, ok):

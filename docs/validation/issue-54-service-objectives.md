@@ -40,6 +40,8 @@ El reloj monotónico fija las llegadas sin esperar respuestas previas. Ocho clie
 
 Tras cada ventana se concilian los nombres y comprobantes en PostgreSQL, el recuento observado por el segundo miembro, los dos registros y el desafío pendiente. Se retiran solo los hogares sintéticos creados para la comparación. Las doce restauraciones conservan sus recuentos originales y verifican la continuidad de las bajas. No acreditan la recuperación de las compras temporales.
 
+La [#54-BI](issue-54-service-diagnostics.md) repite esta comparación y registra la causa de cada rechazo por operación y fase. Los resultados históricos de esta página solo permiten identificar el código HTTP.
+
 ## Reproducción
 
 Con el [entorno aislado](../../server/recovery/README.md#repetir-el-ensayo) preparado, desde `server/` ejecutar
