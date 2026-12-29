@@ -4,6 +4,8 @@
 
 ### Maintenance
 
+- 2026-12-29 | 👷 ci(recovery): rebalance parallel recovery jobs
+
 - 2026-12-28 | 🔧 chore(recovery): update hosting capacity and total cost estimates
 
 - 2026-12-28 | 👷 ci(recovery): report in-flight rehearsal failure locations

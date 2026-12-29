@@ -61,6 +61,7 @@ on:
       - codex/issue-54be-selective-admission
       - codex/issue-54bf-admission-diagnostics
       - codex/issue-54bg-fair-admission
+      - codex/issue-54bh-service-objectives
   push:
     branches: [main]
   workflow_dispatch:
@@ -342,6 +343,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py registry-load
+      - name: Bound deletion admission and reserve capacity for session checks
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 7
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py bounded-admission
       - name: Withdraw and restore deletion traffic on the promoted host
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 7
@@ -448,13 +456,6 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py inflight-coverage
-      - name: Bound deletion admission and reserve capacity for session checks
-        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
-        timeout-minutes: 7
-        working-directory: /home/recovery/server
-        run: |
-          runuser -u recovery -- env -i HOME=/home/recovery \
-            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py bounded-admission
       - name: Measure mixed deletion traffic and readiness probe cost
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 10
