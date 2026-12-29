@@ -286,7 +286,8 @@ struct SharedPreviewFixture {
 @MainActor
 enum SharedPreviewSupport {
     #if DEBUG
-    static func aiValidationViewModel(emptyInterpretation: Bool, fullCapacity: Bool = false, review: Bool = false) throws -> SharedShoppingViewModel {
+    static func aiValidationViewModel(emptyInterpretation: Bool, fullCapacity: Bool = false, review: Bool = false,
+                                      realDictation: Bool = false) throws -> SharedShoppingViewModel {
         let fixture = try SharedPreviewFixture.sample()
         let api = PreviewSharedShoppingAPI(fixture: fixture, user: fixture.session.user)
         api.permitsAdditions = true
@@ -297,9 +298,11 @@ enum SharedPreviewSupport {
             api: api,
             configuration: fixture.configuration,
             credentials: MemorySharedCredentialStore(session: fixture.session),
-            draft: DraftPreviewSupport.aiValidationViewModel(emptyInterpretation: emptyInterpretation, review: review),
+            draft: DraftPreviewSupport.aiValidationViewModel(emptyInterpretation: emptyInterpretation, review: review,
+                                                            realDictation: realDictation),
             storeQuery: StoreQueryViewModel(speech: PreviewStoreQuerySpeech())
         )
+        model.localScenario = realDictation ? .realDictation : .simulated
         if review && ProcessInfo.processInfo.arguments.contains("-preview-addition-result") {
             model.initialPreviewAddition = ShoppingAddition(rows: fixture.items, notice: "Products added")
         }

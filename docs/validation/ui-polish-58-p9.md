@@ -35,7 +35,7 @@ Cada fila separa la comprobación realizada de la parte pendiente. Los informes 
 |---|---|---|
 | V01 | [Raíz](ui-polish-58-p2.md), ShoppingWindowTests, DraftIntentTests y actualización obligatoria. Un destino por ciclo, borrador conservado, escritura bloqueada hasta verificar. | Apertura externa real en frío y caliente y autenticación de Apple. |
 | V02 | [Compra](ui-polish-58-p6.md). Selección, último desmarcado, 50, intento 51, compra parcial y completa. ShoppingUI recorre la confirmación después de revisar cambios. | Probar el límite con un grupo real de capacidad suficiente. |
-| V03 | [Entrada](ui-polish-58-p3.md) y [revisión](ui-polish-58-p5.md). Speech con dobles, cancelación, edición, cambio de tienda y restauración del texto tras cerrar el selector. En iPhone 16 se recuperaron el teclado en pantalla y la posición del cursor en la cantidad. | Micrófono y permisos reales, Apple Intelligence y posición del cursor con teclado físico. |
+| V03 | [Entrada](ui-polish-58-p3.md) y [revisión](ui-polish-58-p5.md). Speech con dobles, cancelación, edición, cambio de tienda y restauración del texto tras cerrar el selector. En iPhone 16 se recuperaron el teclado en pantalla y la posición del cursor en la cantidad. También se verificaron el dictado real en español con VoiceOver y la denegación y reactivación del micrófono (pasos 414–474). | Primera solicitud de permiso en instalación limpia, casos pendientes en inglés y posición del cursor con teclado físico. |
 | V04 | Persistencia aislada por cuenta y grupo. Recuperación 48 + 5, unidades diferentes, dos decisiones, reinicio y migración. | Si el archivo original sigue inaccesible, las entradas nuevas solo están en memoria. Terminar el proceso en ese intervalo puede perderlas. |
 | V05 | [Envíos](ui-polish-58-p5.md). Tras un 413 confirmado, tres partes autorizadas, interrupción de la segunda y reapertura. Se repite la misma solicitud y se respeta el orden. Se cubren conflictos, espera y refresco fallido. | Pérdida de respuesta antes y después de confirmar en servidor real. |
 | V06 | Conflicto 409 mixto, revisión obsoleta, selección sin filas válidas y tienda archivada. El cambio de cantidad se mantiene al aplicar. | D3. Una ausencia sin prueba no permite atribuir compra, eliminación o traslado. Falta concurrencia real entre cuentas. |
@@ -82,7 +82,7 @@ Esquema SmartShoppingList en Xcode MCP. Recuentos de pruebas de xcresult para lo
 
 ## Antes de cerrar
 
-1. En iPhone, completar los casos pendientes en ES y EN de selección, edición, dictado, cancelación, permisos y recuperación. Comprobar foco, acceso a las acciones sin gesto, lectura de cantidades y errores, teclado, contraste combinado, transparencia, formas, negrita y movimiento reducido. Confirmar una respuesta háptica por acción y silencio en repeticiones.
+1. En iPhone, completar los casos sin evidencia en ES y EN. La ronda en español de dictado con VoiceOver y denegación y recuperación del permiso se cerró en el paso 474. Comprobar foco, acceso a las acciones sin gesto, lectura de cantidades y errores, teclado, contraste combinado, transparencia, formas, negrita y movimiento reducido. Confirmar una respuesta háptica por acción y silencio en repeticiones.
 2. En iPad, redimensionar con el teclado abierto, alternar dos ventanas y comprobar que la última fila y los controles permanecen alcanzables. Validar que una segunda escena no se apropia de una presentación pendiente.
 3. En un entorno autorizado, contrastar las operaciones entre dos cuentas, conectividad, Apple y persistencia real. Resolver o mantener explícitamente abiertos D1–D3 antes de aceptar las capacidades dependientes del servidor.
 4. Vincular la revisión de la entrega y los resultados de integración cuando exista una PR. Los cambios de esta ronda siguen pendientes de integración. Esta evidencia no acredita integración en main, publicación web ni distribución.
@@ -234,3 +234,60 @@ La primera ejecución de ShoppingUI superó el límite de 300 segundos después 
 Pasaron los validadores de contrato (40 operaciones, 134 ejemplos positivos y 50 peticiones negativas), diseño (71 pares y 26 recursos en cuatro variantes) y web (10 páginas y 122 referencias). No se repitió ShoppingWeb ni se validaron destinos públicos en esta ronda.
 
 La aceptación física en español con datos locales cubre las altas, la liberación de plaza y el bloque de VoiceOver hasta el paso 413. No repetir estos recorridos salvo cambios o regresiones. Para completar P9 quedan los casos de la matriz sin evidencia, en particular voz y permisos reales, ajustes de accesibilidad e idiomas, teclado físico, respuesta háptica en repeticiones, iPad y dos ventanas, recuperación y conflictos entre cuentas con servicios autorizados. Se mantienen los límites D1–D3 y la coordinación de los enlaces con #54. La integración depende de la revisión y de la CI de la PR #60.
+
+### Dictado y permisos del 28 de diciembre, pasos 414–447
+
+- En el iPhone 16, el dictado real reconoció yogures y manzanas con sus cantidades y tiendas. Se detectaron locuciones de VoiceOver en la transcripción y desapariciones del texto parcial. Tras los primeros cambios se mantuvo el texto, con vibración al iniciar, terminar y enviar.
+- En los pasos 432–438 se reconoció la frase de los yogures sin añadir «Pantalla atenuada». El aviso de fallo simulado se mostró completo y recibió el foco tanto al terminar como al reenviar.
+- En los pasos 439–446 se verificaron la denegación del micrófono, la lectura del aviso, la apertura directa de Ajustes y el inicio tras restablecer el permiso. En la vuelta se observó otro proceso y otro grupo. En silencio apareció «D.» y tras la captura apareció «Capturas». El bloqueo conservó el texto. No se llegó a probar la X del paso 448.
+- Debug 1.0 (11) de las 22:14:23. Con `-shopping-ai-validation -real-dictation` se recuerda el escenario en la misma instalación, con lista en memoria. El aviso «Simulación local · Dictado real» permite salir en el siguiente arranque. Reiniciar sin argumentos conserva el modo y reinicia el borrador. Fast 367 y tres casos dirigidos de ShoppingUI pasaron en iPhone 17 simulado, incluidos reinicio sin argumentos y cancelación. Firma verificada.
+- Pendiente desde 448 en el iPhone. Comprobar el distintivo, silencio inicial, captura con VoiceOver y cancelación con la X. La detección de fragmentos aislados por tiempo es heurística. No repetir permisos ni confirmar productos.
+
+### Dictado local, pasos 448–450
+
+El iPhone mostró «Casa» y VoiceOver anunció «Simulación local, dictado real, botón». En silencio se observó una D fugaz, un punto aislado y, tras la captura, «.par.». La X retiró todo el texto y devolvió el foco al campo de compra vacío.
+
+La compilación Debug 1.0 (11) de las 22:39:08 ignora puntuación inicial aislada y retiene los fragmentos provisionales de hasta tres letras o cifras con VoiceOver hasta que se amplían o confirman. Se mantienen los productos cortos confirmados. Fast pasó 370 pruebas y ShoppingUI tres casos dirigidos en el iPhone 17 simulado. El segundo arranque con una lista vacía de argumentos mantuvo «Casa» y el distintivo local. Firma verificada sin instalar. Desde el paso 451 queda la comprobación física del reinicio sin argumentos y de los fragmentos en silencio y al hacer la captura. No repetir permisos.
+
+### Inicio del dictado con VoiceOver, pasos 451–458
+
+El iPhone conservó «Casa» y el distintivo local en el segundo arranque sin argumentos. Tras el silencio inicial apareció «tando.». La captura no añadió texto. La locución del usuario sustituyó el fragmento y la revisión mostró solo Manzanas, dos kilos, Día Norte. Se cerró sin confirmar. En el siguiente intento apareció «tado.» a los 4–5 segundos. El bloqueo interrumpió el paso 458 antes de pulsar Terminar y dejó ese texto en el campo.
+
+Debug 1.0 (11) de las 22:57:34. El foco se mueve durante la preparación. El iPhone encola «Habla después de la vibración.» y espera la notificación de finalización de ese aviso antes de iniciar la captura. El límite de espera de diez segundos cancela el inicio si no hay confirmación. Se retiraron las exclusiones léxicas del anuncio inicial. Fast pasó 374 pruebas y ShoppingUI los dos casos de parada y cancelación en el iPhone 17 simulado. Firma y localización verificadas, sin instalación.
+
+Pendiente desde el paso 459 en el iPhone. Comprobar la secuencia de anuncio, vibración y silencio, terminar sin hablar y verificar una frase al empezar tras la vibración. No repetir permisos ni el reinicio del escenario.
+
+Paso 459 pendiente de repetir. En el iPhone, VoiceOver anunció «Iniciar dictado, Dictando» y leyó el aviso «El dictado no se ha iniciado». La captura no permite distinguir una interrupción de la locución de la falta de confirmación.
+
+Debug 1.0 (11) de las 23:10:05. Si se interrumpe el anuncio o falta la confirmación, la app continúa tras una espera limitada siempre que siga activa y el usuario no haya cancelado. Fast pasó 375 pruebas. Firma verificada. Pendiente de instalar y comprobar el inicio con VoiceOver.
+
+Pasos 459–463 en el iPhone. Tras 50 segundos en silencio, terminar dejó el campo vacío. En el siguiente intento se solaparon la indicación y «Dictando». La primera frase se perdió y apareció «pantalla atenada.». La segunda frase conservó ese prefijo. Cancelar vació el campo y devolvió el foco.
+
+Preparación del paso 464. Con VoiceOver, la indicación tiene prioridad alta y la señal de inicio más intensa espera la primera muestra solicitada por el analizador. La app suspende la atenuación automática durante la preparación y la captura y restaura el valor previo al terminar, cancelar o fallar. Fast pasó 377 pruebas y ShoppingUI los dos casos de parada y cancelación en el iPhone 17 simulado. Falta validar en el iPhone la primera frase al vibrar y el silencio prolongado sin atenuación. Sin repetir permisos.
+
+### Pasos 464–466 y preparación del 467
+
+En el iPhone se oyó «Dictando, habla después de la vibración, dic ... tando» con una vibración ligera. Sin dictar, una notificación leída por VoiceOver dejó «Salud.» delante de la frase posterior. Cancelar eliminó la transcripción y devolvió el foco al campo vacío.
+
+Para el micrófono real de la compra, la indicación pasa a la pista del botón y se usa [startsMediaSession](https://developer.apple.com/documentation/swiftui/accessibilitytraits/startsmediasession). Se retiran el anuncio programado y el desplazamiento automático del foco al estado al empezar a grabar. La señal háptica sigue esperando la primera muestra. Con VoiceOver y altavoz integrado se intenta primero la [cancelación de eco del altavoz](https://developer.apple.com/documentation/avfaudio/avaudiosession/setprefersechocancelledinput(_:)) y se comprueba su activación. Si falla, se intenta procesamiento de voz y se conserva la captura nativa como último recurso. No se clasifica al hablante ni se descartan palabras de notificaciones por su contenido.
+
+Paso 467 pendiente en el iPhone. Comprobar el arranque y el comienzo de la frase tras la vibración. Comprobar por separado si una notificación de prueba inocua se incorpora al texto. El silencio sin una notificación no valida este último caso.
+
+Fast pasó 376 pruebas y ShoppingUI los dos casos de parada y cancelación en el iPhone 17 simulado. Debug 1.0 (11) con firma verificada, pendiente de instalación.
+
+### Pasos 467–474 · Dictado con VoiceOver en el iPhone 16
+
+Validación manual comunicada por el usuario en iPhone 16, simulación local con dictado real, Debug 1.0 (11) de las 23:41:16.
+
+- 467–468. El micrófono anunció «Iniciar dictado, botón, habla después de la vibración». Arranque sin locución, vibración ligera y 15 segundos sin texto.
+- 469. La lectura de «Cancelar, botón» y la de una notificación completa de correo no generaron texto.
+- 470–472. Frase completa de las manzanas. Revisar recibió el foco como encabezamiento y mostró solo Manzanas, dos kilos, «Díanorte». Queda sin determinar en qué fase se unió el nombre de la tienda. Cerrar devolvió el foco a Borrador, un producto, sin confirmar.
+- 473–474. Al vibrar se dictó «Añade seis yogures en Mercadona Centro» y apareció íntegra sin locución inicial. Cancelar dejó vacío «Añadir…» y devolvió el foco al campo.
+
+Bloque cerrado para las condiciones probadas. No se confirmó ningún producto.
+
+### Regresión del 29 de diciembre tras el paso 474
+
+Pasaron 422 pruebas de iOS en iPhone 17 simulado con iOS 27.3 (Fast 376, Integration 14 y ShoppingUI 32), 212 pruebas del servidor con PostgreSQL aislado y los validadores de contrato, diseño y web. Tras el límite de 300 s del cliente de Xcode se completaron los 24 casos restantes en seis grupos. Se verificaron los 32 identificadores en los informes xcresult. ShoppingWeb y los destinos públicos no se repitieron.
+
+El primer intento local del servidor no tenía PostgreSQL disponible. La repetición completa pasó en 14 suites con una base temporal. Se comprobó el contrato con 40 operaciones, 134 ejemplos positivos y 50 peticiones negativas, el diseño con 71 pares y 26 recursos en cuatro variantes y la web con 10 páginas y 122 referencias.

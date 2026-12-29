@@ -6,6 +6,141 @@ import Testing
 @MainActor
 @Suite(.tags(.fast))
 struct ShoppingDraftSpeechTests {
+    @Test(arguments: [true, false])
+    func idleTimerRestoresOriginalSettingAfterLastCapture(disabled: Bool) {
+        final class Application: DictationIdleTiming {
+            var isIdleTimerDisabled = false
+        }
+        let app = Application()
+        app.isIdleTimerDisabled = disabled
+        let timer = DictationIdleTimer()
+        let first = UUID()
+        let second = UUID()
+        timer.begin(first, on: app)
+        #expect(app.isIdleTimerDisabled)
+        timer.begin(second, on: app)
+        timer.end(first, on: app)
+        timer.end(first, on: app)
+        #expect(app.isIdleTimerDisabled)
+        timer.end(second, on: app)
+        #expect(app.isIdleTimerDisabled == disabled)
+    }
+
+    @Test
+    func audioReadinessRequiresASampleAndRespectsCancellation() async throws {
+        let ready = DictationAudioReady()
+        ready.receivedSample()
+        try await ready.wait()
+        await #expect(throws: SpeechCaptureError.self) {
+            try await DictationAudioReady().wait(timeout: .milliseconds(5))
+        }
+        let pending = Task { try await DictationAudioReady().wait() }
+        pending.cancel()
+        await #expect(throws: CancellationError.self) { try await pending.value }
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func leavingBeforeAudioIsReadyKeepsTheOriginalText(background: Bool) async throws {
+        let speech = ControlledDraftSpeech(preparingOnly: true)
+        let model = makeModel(speech: speech, draft: ShoppingDraftSnapshot(text: "arroz"))
+        let capture = model.startDictation()
+        while await !speech.started { try Task.checkCancellation(); await Task.yield() }
+        #expect(model.activity == .preparingSpeech)
+        if background { model.setActive(false) } else { await model.cancelDictation().value }
+        await capture.value
+        await waitForActivity(.idle, in: model)
+        #expect(model.text == "arroz")
+        #expect(model.liveTranscript == nil)
+        #expect(model.notice == nil)
+    }
+
+    @Test
+    func onlyLiveShoppingCaptureRequestsAMediaSession() {
+        let live = SpeechCaptureService(localeIdentifier: "es-ES", startsMediaSession: true)
+        #expect(live.startsMediaSession)
+        #expect(!ControlledDraftSpeech().startsMediaSession)
+        #expect(!SpeechCaptureService(localeIdentifier: "es-ES").startsMediaSession)
+    }
+
+    @Test
+    func speakerEchoHasToBeActiveBeforeAcceptingTheRoute() {
+        #expect(DictationEchoMode.candidates(verifySpeakerEcho: true) == [.speaker, .voice])
+        #expect(DictationEchoMode.candidates(verifySpeakerEcho: false) == [.voice])
+        #expect(!DictationEchoMode.speaker.isActive(speaker: false, voice: true))
+        #expect(DictationEchoMode.speaker.isActive(speaker: true, voice: false))
+        #expect(!DictationEchoMode.voice.isActive(speaker: true, voice: false))
+        #expect(DictationEchoMode.voice.isActive(speaker: false, voice: true))
+    }
+
+    @Test(arguments: ["Salud.", "Salud. Añade dos kilos de manzanas en Día Norte"])
+    func validWordsAreNeverRemovedByNotificationContent(_ text: String) {
+        var transcript = DictationTranscript()
+        let result = transcript.update(text, isFinal: true, from: 0, to: 2,
+                                       announcements: DictationAnnouncementWindow(started: 100))
+        #expect(result == text)
+    }
+
+    @Test
+    func isolatedMarksAndBriefHypothesesDoNotReachTheDraft() {
+        var transcript = DictationTranscript()
+        var window = DictationAnnouncementWindow(started: 100)
+        window.screenshot(at: 115)
+        for fragment in ["D.", ".", " … ", ".par.", "¿?", "  "] {
+            let change = transcript.update(fragment, isFinal: false, from: 15, to: 16, announcements: window)
+            #expect(change == nil)
+        }
+        let mark = transcript.update(".", isFinal: true, from: 15, to: 16, announcements: window)
+        #expect(mark == nil)
+        let phrase = transcript.update("Vitamina D.", isFinal: false, from: 17, to: 19, announcements: window)
+        #expect(phrase == "Vitamina D.")
+        let correction = transcript.update("…", isFinal: true, from: 17, to: 19, announcements: window)
+        #expect(correction == "")
+    }
+
+    @Test(arguments: ["pan", "sal", "té", "2", "1,5", "米"])
+    func shortFinalProductsAndQuantitiesSurvive(_ word: String) {
+        var transcript = DictationTranscript()
+        let window = DictationAnnouncementWindow(started: 100)
+        let interim = transcript.update(word, isFinal: false, from: 0, to: 1, announcements: window)
+        #expect(interim == nil)
+        let final = transcript.update(word, isFinal: true, from: 0, to: 1, announcements: window)
+        #expect(final == word)
+        let tail = transcript.update(" ca", isFinal: false, from: 1, to: 2, announcements: window)
+        #expect(tail == nil)
+        let more = transcript.update(" y café.", isFinal: true, from: 1, to: 3, announcements: window)
+        #expect(more == word + " y café.")
+    }
+
+    @Test
+    func ordinaryDictationKeepsShortInterimSpeechAndAttachedPunctuation() {
+        var transcript = DictationTranscript()
+        let mark = transcript.update(".", isFinal: true, from: 0, to: 1, announcements: nil)
+        #expect(mark == nil)
+        let interim = transcript.update("pan", isFinal: false, from: 1, to: 2, announcements: nil)
+        #expect(interim == "pan")
+        let final = transcript.update("pan", isFinal: true, from: 1, to: 2, announcements: nil)
+        #expect(final == nil)
+        let punctuation = transcript.update(".", isFinal: true, from: 2, to: 3, announcements: nil)
+        #expect(punctuation == "pan.")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func withdrawingAnInterimAnnouncementRestoresOriginalInput() async throws {
+        let speech = ControlledDraftSpeech()
+        let original = "  pan en Aldi "
+        let model = makeModel(speech: speech, draft: ShoppingDraftSnapshot(text: original))
+        let capture = model.startDictation()
+        await waitForActivity(.recording, in: model)
+        try await speech.transcribe("Ca", capture: 1)
+        await waitForText("pan en Aldi\nCa", in: model)
+        try await speech.transcribe("", capture: 1)
+        await waitForText(original, in: model)
+        #expect(model.liveTranscript == nil)
+        await model.cancelDictation().value
+        await capture.value
+        #expect(model.text == original)
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func `A late finish from a cancelled capture cannot alter the next dictation`() async throws {
         let speech = ControlledDraftSpeech()
@@ -348,6 +483,7 @@ struct ShoppingDraftSpeechTests {
 }
 
 actor ControlledDraftSpeech: SpeechCapturing {
+    private let preparingOnly: Bool
     private let startError: SpeechCaptureError?
     private var captureCount = 0
     private var finishCount = 0
@@ -355,7 +491,8 @@ actor ControlledDraftSpeech: SpeechCapturing {
     private var finishes: [Int: (capture: Int, response: CheckedContinuation<Void, any Error>)] = [:]
     private var finishWaiters: [(count: Int, response: CheckedContinuation<Void, Never>)] = []
 
-    init(startError: SpeechCaptureError? = nil) {
+    init(startError: SpeechCaptureError? = nil, preparingOnly: Bool = false) {
+        self.preparingOnly = preparingOnly
         self.startError = startError
     }
 
@@ -366,9 +503,11 @@ actor ControlledDraftSpeech: SpeechCapturing {
         captureCount += 1
         let stream = AsyncThrowingStream<SpeechCaptureEvent, any Error>.makeStream()
         streams[captureCount] = stream.continuation
-        stream.continuation.yield(.recording(localeIdentifier: "es-ES"))
+        stream.continuation.yield(preparingOnly ? .preparing : .recording(localeIdentifier: "es-ES"))
         return stream.stream
     }
+
+    var started: Bool { captureCount > 0 }
 
     func finish() async throws {
         try await withCheckedThrowingContinuation { response in

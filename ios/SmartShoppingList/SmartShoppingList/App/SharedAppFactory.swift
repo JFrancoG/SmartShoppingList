@@ -8,7 +8,7 @@ enum SharedAppFactory {
         let storage = SharedAppStorage(configuration: configuration)
         let draft = ShoppingDraftViewModel(
             interpreter: FoundationModelsDraftInterpreter(appLocale: language.locale),
-            speech: SpeechCaptureService(localeIdentifier: language.locale.identifier),
+            speech: SpeechCaptureService(localeIdentifier: language.locale.identifier, startsMediaSession: true),
             persistence: FileDraftPersistence(fileURL: storage.draftFileURL)
         )
         let api = SharedHTTPAPI(configuration: configuration)

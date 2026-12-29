@@ -15,7 +15,7 @@ struct ShoppingHomeControls: View {
     @State private var unavailable = false
     @State private var detail: ShoppingAddition?
     @AccessibilityFocusState(for: .voiceOver) private var dictationFocused: Bool
-    @State private var emphasis: Range<Int>?
+    @State private var inputFeedback: ShoppingFeedbackEvent?
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -52,6 +52,21 @@ struct ShoppingHomeControls: View {
             } else if let error = draft.notice, message == nil {
                 VStack(spacing: 4) {
                     Text(error).font(.subheadline).foregroundStyle(.warning)
+                        .lineLimit(nil)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("home.inputError")
+                        .homeFocusTarget(.inputError, binding: homeFocus)
+                        .task(id: draft.activity == .idle ? draft.noticeID : nil) {
+                            guard draft.activity == .idle, voiceOver, !covered,
+                                  model.windows.presenter == windowID else { return }
+                            // Let the command bar return before targeting the new message.
+                            homeFocus?.wrappedValue = nil
+                            await Task.yield()
+                            guard !Task.isCancelled, draft.activity == .idle, draft.notice != nil,
+                                  !covered, model.windows.presenter == windowID else { return }
+                            homeFocus?.wrappedValue = .inputError
+                        }
                     HStack {
                         if draft.needsMicrophoneSettings {
                             Button("Settings") {
@@ -95,11 +110,11 @@ struct ShoppingHomeControls: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if draft.activity != .idle {
-                if let emphasis, emphasis.upperBound <= draft.text.count, !emphasis.isEmpty {
-                    let fragment = draft.text.dropFirst(emphasis.lowerBound).prefix(emphasis.count)
-                    Text(verbatim: String(fragment)).font(.body.weight(.medium))
-                        .underline().foregroundStyle(.appPrimary).lineLimit(2)
+                if let transcript = draft.liveTranscript {
+                    Text(verbatim: transcript).font(.body.weight(.medium))
+                        .underline().foregroundStyle(.appPrimary).lineLimit(3).truncationMode(.head)
                         .padding(8).shoppingFloatingSurface()
+                        .accessibilityIdentifier("home.transcript")
                 }
                 speechControls
             } else {
@@ -119,7 +134,7 @@ struct ShoppingHomeControls: View {
                     dismissAddition: {
                         if let result = model.recentAddition { model.finishAddition(result.id) }
                     },
-                    compact: compact,
+                    compact: compact, startsMediaSession: draft.startsMediaSession,
                     failedInput: draft.failedInput, allowMixedInput: true,
                     cursor: $selection, inputFocus: $writing,
                     reviewCount: model.purchaseRevisions.count,
@@ -136,6 +151,7 @@ struct ShoppingHomeControls: View {
                 .disabled(model.draftIsLocked || model.hasSharedSheet)
             }
         }
+        .shoppingFeedback(inputFeedback)
         .onChange(of: count) { _, _ in menu = false }
         .sheet(isPresented: $reviewing) { PurchaseChangesSheet(model: model, review: true) }
         .task(id: model.shoppingPermissionChange) {
@@ -156,6 +172,9 @@ struct ShoppingHomeControls: View {
             AdditionDetails(model: model, result: result)
         }
         .onChange(of: draft.activity) { old, new in
+            if new == .recording && !covered && model.windows.presenter == windowID {
+                inputFeedback = .init(id: UUID(), signal: voiceOver ? .voiceOverReady : .listeningChanged)
+            }
             if new == .idle && old != .interpreting && draft.inputReviewID == nil && draft.notice == nil &&
                 !covered && model.windows.presenter == windowID {
                 homeFocus?.wrappedValue = .input
@@ -173,15 +192,10 @@ struct ShoppingHomeControls: View {
             if text.isEmpty { draft.dismissNotice() }
         }
         .onChange(of: draft.scope) { _, _ in selection = nil; composing = false; detail = nil }
-        .task(id: draft.inputRevision) {
+        .onChange(of: draft.inputRevision) {
             guard let offsets = draft.insertedRange, offsets.upperBound <= draft.text.count else { return }
             let end = draft.text.index(draft.text.startIndex, offsetBy: offsets.upperBound)
-            emphasis = offsets
             selection = TextSelection(insertionPoint: end)
-            do {
-                try await Task.sleep(for: .milliseconds(1500))
-                emphasis = nil
-            } catch { return }
         }
         .onChange(of: writing) { _, focused in
             if focused { menu = false }
@@ -210,8 +224,11 @@ struct ShoppingHomeControls: View {
             }
             Text(interpreting ? "Interpreting…" : "Dictating…")
                 .accessibilityFocused($dictationFocused)
-                .task(id: draft.activity) {
-                    guard draft.activity == .recording else { return }
+                .task {
+                    // For a live microphone, moving focus would restart VoiceOver
+                    // speech immediately after startsMediaSession quieted it.
+                    guard !draft.startsMediaSession else { return }
+                    guard draft.activity == .preparingSpeech || draft.activity == .recording else { return }
                     await Task.yield()
                     guard !Task.isCancelled, !covered, model.windows.presenter == windowID else { return }
                     dictationFocused = true
@@ -219,6 +236,9 @@ struct ShoppingHomeControls: View {
             if draft.activity == .recording {
                 Button {
                     draft.finishDictation()
+                    if draft.activity == .finishingSpeech {
+                        inputFeedback = .init(id: UUID(), signal: .listeningChanged)
+                    }
                 } label: {
                     Label("Finish dictation", systemImage: "stop.circle.fill").labelStyle(.iconOnly).shoppingSymbol()
                 }.accessibilityIdentifier("home.stop")
@@ -267,6 +287,7 @@ struct ShoppingHomeControls: View {
 
     private func send() {
         focusWindow()
+        homeFocus?.wrappedValue = nil
         writing = false
         guard draft.availability == .available else {
             unavailable.toggle()
@@ -274,6 +295,9 @@ struct ShoppingHomeControls: View {
         }
         if draft.canInterpret {
             draft.interpretText(defaultStore: model.homeStore?.name)
+            if draft.activity == .interpreting {
+                inputFeedback = .init(id: UUID(), signal: .submittedText)
+            }
         } else if !draft.items.isEmpty {
             open(.draft)
         }

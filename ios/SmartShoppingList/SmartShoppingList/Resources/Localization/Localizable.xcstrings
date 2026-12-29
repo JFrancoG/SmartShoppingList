@@ -2353,6 +2353,28 @@
         }
       }
     },
+    "Speak after the vibration." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habla después de la vibración."
+          }
+        }
+      }
+    },
+    "Get ready to speak." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepárate para hablar."
+          }
+        }
+      }
+    },
     "Dictating…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6599,6 +6621,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Términos de uso"
+          }
+        }
+      }
+    },
+    "Local simulation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulación local"
+          }
+        }
+      }
+    },
+    "Local simulation · Live dictation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simulación local · Dictado real"
+          }
+        }
+      }
+    },
+    "Exit simulation on next launch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir de la simulación al reiniciar"
+          }
+        }
+      }
+    },
+    "This list is in memory. Restarting resets the draft. Your test account is separate." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta lista está en memoria. Al reiniciar se restablece el borrador. Tu cuenta de pruebas se mantiene separada."
           }
         }
       }

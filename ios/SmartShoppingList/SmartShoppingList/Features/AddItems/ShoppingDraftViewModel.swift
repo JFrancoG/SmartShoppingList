@@ -30,7 +30,13 @@ final class ShoppingDraftViewModel {
     private(set) var showsRecoveryControls: Bool
     private(set) var activity = DraftActivity.idle
     private(set) var availability: DraftInterpretationAvailability
-    private(set) var notice: LocalizedStringResource?
+    private(set) var notice: LocalizedStringResource? {
+        didSet {
+            // A retry can produce the same message within a single SwiftUI update.
+            if notice != nil { noticeID = UUID() }
+        }
+    }
+    private(set) var noticeID = UUID()
     private(set) var persistenceNotice: LocalizedStringResource?
     private(set) var hasLoaded: Bool
     private(set) var isReceivingIntent = false
@@ -47,6 +53,7 @@ final class ShoppingDraftViewModel {
     private(set) var editorError: LocalizedStringResource?
 
     @ObservationIgnored private let interpreter: any DraftInterpreting
+    var startsMediaSession: Bool { speech.startsMediaSession && availability == .available }
     @ObservationIgnored private let speech: any SpeechCapturing
     @ObservationIgnored private var persistence: any DraftPersisting
     @ObservationIgnored private let library: FileDraftPersistence?
@@ -116,6 +123,12 @@ final class ShoppingDraftViewModel {
 
     var showsShoppingText: Bool {
         showsRecoveryControls || activity == .preparingSpeech || activity == .recording || activity == .finishingSpeech
+    }
+
+    var liveTranscript: String? {
+        guard activity == .recording || activity == .finishingSpeech,
+              let currentTranscript, !currentTranscript.isEmpty else { return nil }
+        return currentTranscript
     }
 
     var shoppingText: String {
@@ -468,6 +481,10 @@ final class ShoppingDraftViewModel {
                         activity = .recording
                     case .transcript(let transcript):
                         currentTranscript = transcript
+                        if transcript.isEmpty {
+                            text = original
+                            continue
+                        }
                         if let selection {
                             let insertion = DictationInsertion(transcript, in: original, replacing: selection)
                             text = insertion.text

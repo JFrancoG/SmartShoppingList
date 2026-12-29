@@ -1,10 +1,46 @@
+import AVFoundation
 import Foundation
+import Speech
 import Testing
 @testable import SmartShoppingList
 
 @MainActor
 @Suite(.tags(.fast))
 struct ShoppingDraftViewModelTests {
+    @Test
+    func dictationMatchesOnlyIsolatedSpeechNearVoiceOverEvents() {
+        var window = DictationAnnouncementWindow(started: 100)
+        #expect(!window.isAnnouncement("D.", from: 0.1, to: 0.6))
+        #expect(!window.isAnnouncement("Dictando…", from: 0.2, to: 0.9))
+        #expect(!window.isAnnouncement("Capturas.", from: 15, to: 16))
+        window.screenshot(at: 115)
+        #expect(window.isAnnouncement(" Capturas.", from: 15, to: 16))
+        #expect(!window.isAnnouncement("D. Capturas.", from: 0.1, to: 16))
+        #expect(!window.isAnnouncement("Captura", from: 18, to: 19))
+        #expect(!window.isAnnouncement("D.", from: 15, to: 15.4))
+        #expect(!window.isAnnouncement("Vitamina D.", from: 0.1, to: 1.2))
+        #expect(!window.isAnnouncement(" D.", from: 0.7, to: 1.2))
+        #expect(!window.isAnnouncement("Capturas de atún", from: 15, to: 16))
+        #expect(!window.isAnnouncement("Añade seis yogures en Mercadona Centro", from: 0, to: 2))
+    }
+
+    @Test(arguments: [44_100.0, 48_000.0])
+    func processedMicrophoneSamplesMatchAnalyzerFormat(rate: Double) throws {
+        let input = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+        let output = try #require(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000,
+                                                channels: 1, interleaved: false))
+        let converter = try #require(AVAudioConverter(from: input, to: output))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: input, frameCapacity: 2048))
+        buffer.frameLength = buffer.frameCapacity
+        let channel = try #require(buffer.floatChannelData?[0])
+        channel.update(repeating: 0, count: Int(buffer.frameLength))
+        for _ in 0..<4 {
+            let sample = try #require(try SpeechCaptureService.convert(buffer, using: converter))
+            #expect(sample.bufferFormat == output)
+            #expect(abs(sample.bufferDuration.seconds - 2048 / rate) < 0.005)
+        }
+    }
+
     @Test
     func undoRestoresRemovedRowAndLastProduct() {
         let milk = item(1, name: "Leche", quantity: "2 briks", store: "Día Norte")
@@ -236,6 +272,13 @@ struct ShoppingDraftViewModelTests {
         #expect(model.showsRecoveryControls)
         #expect(model.showsShoppingText)
         #expect(model.showsManualEntry)
+        let firstNotice = model.noticeID
+        let retry = model.interpretText()
+        await interpreter.waitForCalls(2)
+        try interpreter.fail(error, call: 2)
+        await retry.value
+        #expect(model.notice != nil)
+        #expect(model.noticeID != firstNotice)
         let saved = try #require(await persistence.load())
         #expect(saved.items == [existing])
         #expect(saved.text == "añade peras y café del supermercado que te dije")

@@ -112,6 +112,8 @@
 
 ### Fixed
 
+- 2026-12-29 | 🐛 fix(ios): isolate dictation from VoiceOver ([#58](https://github.com/JFrancoG/SmartShoppingList/issues/58))
+
 - 2026-12-27 | 🐛 fix(ios): restore shopping focus and feedback
 
 - 2026-12-15 | 🐛 fix(server): isolate deployment entitlements

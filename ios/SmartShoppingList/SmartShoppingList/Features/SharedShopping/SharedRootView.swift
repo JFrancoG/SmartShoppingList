@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum ShoppingHomeTarget: Hashable {
-    case draft, store, input
+    case draft, store, input, inputError
 }
 
 extension EnvironmentValues {

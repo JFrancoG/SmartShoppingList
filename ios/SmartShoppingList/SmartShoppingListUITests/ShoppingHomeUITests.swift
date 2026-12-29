@@ -65,11 +65,72 @@ final class ShoppingHomeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Otra tienda"].waitForExistence(timeout: 4))
     }
 
+    func testLocalDictationSurvivesRelaunchWithoutArguments() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shopping-ai-validation", "-real-dictation", "-AppleLanguages", "(es)"]
+        defer {
+            app.terminate()
+            app.launchArguments = ["-shopping-ai-validation"]
+            app.launch()
+        }
+        for launch in 1...2 {
+            if launch == 2 {
+                app.terminate()
+                app.launchArguments = []
+            }
+            app.launch()
+            let banner = app.buttons["debug.localScenario"]
+            XCTAssertTrue(banner.waitForExistence(timeout: 8))
+            XCTAssertTrue(["Simulación local · Dictado real", "Local simulation · Live dictation"].contains(banner.label))
+            XCTAssertTrue(app.staticTexts["Casa"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Datos de prueba"].exists)
+            XCTAssertFalse(app.buttons["Test data"].exists)
+        }
+    }
+
+    func testCancelLocalDictationRestoresEmptyInput() {
+        let app = launchShopping(fixture: "-shopping-ai-validation")
+        XCTAssertEqual(app.buttons["debug.localScenario"].label, "Simulación local")
+        tap("home.mic", in: app)
+        let transcript = app.staticTexts["home.transcript"]
+        XCTAssertTrue(transcript.waitForExistence(timeout: 5))
+        tap("Cancelar", in: app)
+        XCTAssertTrue(transcript.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["home.mic"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["home.send"].exists)
+        XCTAssertFalse(app.buttons["home.draft"].exists)
+    }
+
     func testDictationStatusAndStopAreExposed() {
         let app = launchShopping(fixture: "-shopping-voiceover-validation")
         tap("home.mic", in: app)
         XCTAssertTrue(app.buttons["home.stop"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Dictando…"].exists)
+        let transcript = app.staticTexts["home.transcript"]
+        XCTAssertTrue(transcript.waitForExistence(timeout: 4))
+        XCTAssertEqual(transcript.label, "Add 6 Yogurts to Aldi")
+        XCTAssertFalse(transcript.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["home.stop"].isHittable)
+        tap("home.stop", in: app)
+        XCTAssertTrue(transcript.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["draft.close"].waitForExistence(timeout: 5))
+    }
+
+    func testDictationErrorWrapsAndRemainsReadableAfterSend() {
+        let app = launchShopping(fixture: "-shopping-ai-validation", interpretationFailure: true)
+        tap("home.mic", in: app)
+        XCTAssertTrue(app.staticTexts["home.transcript"].waitForExistence(timeout: 5))
+        tap("home.stop", in: app)
+        let error = app.staticTexts["home.inputError"]
+        for attempt in 1...2 {
+            if attempt == 2 { tap("home.send", in: app) }
+            XCTAssertTrue(error.waitForExistence(timeout: 5))
+            XCTAssertTrue(error.label.hasSuffix("continuar a mano."))
+            XCTAssertGreaterThan(error.frame.height, 35)
+            XCTAssertTrue(app.buttons["Reintentar"].isHittable)
+            XCTAssertTrue(app.buttons["home.send"].isHittable)
+            XCTAssertFalse(app.buttons["draft.close"].exists)
+        }
     }
 
     func testStorePickerSpeaksPendingCounts() {
@@ -610,10 +671,11 @@ final class ShoppingHomeUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["home.input"].firstMatch.isHittable)
     }
 
-    private func launchShopping(fixture: String = "-shopping-ui-validation", largeText: Bool = false, revokeArchive: Bool = false, slowHomeRefresh: Bool = false) -> XCUIApplication {
+    private func launchShopping(fixture: String = "-shopping-ui-validation", largeText: Bool = false, revokeArchive: Bool = false, slowHomeRefresh: Bool = false, interpretationFailure: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [fixture, "-AppleLanguages", "(es)"]
+        if interpretationFailure { app.launchArguments.append("-simulate-interpretation-failure") }
         if slowHomeRefresh { app.launchArguments.append("-slow-home-refresh") }
         if revokeArchive { app.launchArguments.append("-revoke-archive-on-refresh") }
         if largeText {

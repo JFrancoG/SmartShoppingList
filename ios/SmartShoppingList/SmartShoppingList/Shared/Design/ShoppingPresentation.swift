@@ -11,13 +11,13 @@ enum ShoppingGeometry {
 }
 
 enum ShoppingSignal: Equatable {
-    case selection, deselection, undoRemoval, removal, undoPurchase, listeningChanged
+    case selection, deselection, undoRemoval, removal, undoPurchase, voiceOverReady, listeningChanged, submittedText
     case purchase, addition, savedEdit, storeChange, failedWrite, blockedAction
 
     var feedback: SensoryFeedback {
         switch self {
-        case .deselection: .impact(weight: .heavy)
-        case .selection, .removal, .undoRemoval: .impact(weight: .medium)
+        case .deselection, .voiceOverReady: .impact(weight: .heavy)
+        case .selection, .removal, .undoRemoval, .submittedText: .impact(weight: .medium)
         case .undoPurchase, .listeningChanged: .impact(weight: .light)
         case .purchase, .addition, .savedEdit, .storeChange: .success
         case .failedWrite: .error

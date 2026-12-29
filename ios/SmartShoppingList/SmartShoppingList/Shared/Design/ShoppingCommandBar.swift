@@ -9,6 +9,7 @@ struct ShoppingCommandBar: View {
     var dismissAddition: (() -> Void)?
     @Environment(\.homeFocus) private var homeFocus
     var compact = false
+    var startsMediaSession = false
     var failedInput = false
     var allowMixedInput = false
     var cursor: Binding<TextSelection?>?
@@ -124,7 +125,13 @@ struct ShoppingCommandBar: View {
             if text.isEmpty || selected > 0 || allowMixedInput {
                 Button(action: dictate) {
                     Label("Start dictation", systemImage: "mic").shoppingSymbol()
-                }.accessibilityIdentifier("home.mic")
+                }
+                .accessibilityIdentifier("home.mic")
+                .accessibilityAddTraits(startsMediaSession ? .startsMediaSession : [])
+                .accessibilityHint(startsMediaSession
+                    ? (UIDevice.current.userInterfaceIdiom == .phone
+                        ? Text("Speak after the vibration.") : Text("Get ready to speak."))
+                    : Text(""))
             }
             if !text.isEmpty && selected == 0 {
                 Button(action: send) {

@@ -20,6 +20,9 @@ struct ShoppingPresentationTests {
     }
 
     @Test func feedbackMatchesIntent() {
+        #expect(ShoppingSignal.voiceOverReady.feedback == .impact(weight: .heavy))
+        #expect(ShoppingSignal.listeningChanged.feedback == .impact(weight: .light))
+        #expect(ShoppingSignal.submittedText.feedback == .impact(weight: .medium))
         #expect(ShoppingSignal.undoRemoval.feedback == .impact(weight: .medium))
         #expect(ShoppingSignal.removal.feedback == .impact(weight: .medium))
         #expect(ShoppingSignal.savedEdit.feedback == .success)

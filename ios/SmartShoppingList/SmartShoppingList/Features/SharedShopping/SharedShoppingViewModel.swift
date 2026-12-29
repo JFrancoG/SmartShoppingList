@@ -50,6 +50,8 @@ final class SharedShoppingViewModel {
     private(set) var recentAddition: ShoppingAddition?
     #if DEBUG
     var initialPreviewAddition: ShoppingAddition?
+    enum LocalScenario { case realDictation, simulated }
+    var localScenario: LocalScenario?
     #endif
     var revealItemID: UUID?
 

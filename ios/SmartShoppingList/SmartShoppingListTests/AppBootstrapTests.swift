@@ -5,6 +5,27 @@ import Testing
 @MainActor
 @Suite
 struct AppBootstrapTests {
+    #if DEBUG
+    @Test(.tags(.fast))
+    func localDictationRestartsOnlyWithinTheSameDebugInstallation() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let scenario = LocalDictationScenario(defaults: defaults, installation: "first")
+        let flags = ["-shopping-ai-validation", "-real-dictation"]
+        #expect(!scenario.resolve(arguments: ["-real-dictation"]))
+        #expect(scenario.resolve(arguments: flags))
+        let restart = LocalDictationScenario(defaults: defaults, installation: "first")
+        #expect(restart.resolve(arguments: []))
+        #expect(!LocalDictationScenario(defaults: defaults, installation: "new").resolve(arguments: []))
+        restart.end()
+        #expect(!scenario.resolve(arguments: []))
+        #expect(scenario.resolve(arguments: flags))
+        #expect(!scenario.resolve(arguments: ["-shopping-ai-empty-validation"]))
+        #expect(!scenario.resolve(arguments: []))
+    }
+    #endif
+
     @Test(.tags(.fast))
     func `Concurrent startup callers wait for evidence and share one composed context`() async throws {
         let gate = BootstrapEvidenceGate()
