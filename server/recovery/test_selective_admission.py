@@ -129,6 +129,11 @@ class EvidenceTests(unittest.TestCase):
         self.rows = [row(name, "selective") | dict(clients_ok=[6, 5, 5, 4], local_503=10, queue_ms=1010,
                                                    proxy_503=50, vapor_503=10)
                      for name in ("witness", "receipts")]
+        for item in self.rows:
+            item["diagnostics"] = dict(
+                proxy={"session.probe_mutation": 14, "status.probe_mutation": 30, "cancel.probe_mutation": 6},
+                server={"cancel.queue.local": 10}, decisions={"local": 10}, probes={"mutation": 2},
+                withdrawals={"probe_mutation": 1}, closed_end=False, closed_ms=110, longest_ms=110)
 
     def reject(self, **changes):
         with self.assertRaises(RuntimeError):

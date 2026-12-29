@@ -181,6 +181,8 @@
 
 ### Tests
 
+- 2026-12-29 | ✅ test(recovery): diagnose refusals and traffic withdrawal
+
 - 2026-12-29 | ✅ test(recovery): isolate deletion capacity refusals
 
 - 2026-12-29 | ✅ test(recovery): measure mixed load and readiness cost

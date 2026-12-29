@@ -12,9 +12,18 @@ private struct DeletionAdmission: AsyncMiddleware {
 
     private var bounded: Bool { !source && Environment.get("SL_BOUNDED_ADMISSION") == "1" }
 
-    func retryLater() throws -> Response {
+    // A diagnostic is never a capacity grant. Only the admission gate can issue the busy epoch.
+    enum Refusal: String, Error {
+        case coverage, pending, changed, evidence, mutation, overlap, checking
+        case session, queue, occupied, timeout
+    }
+
+    func retryLater(_ reason: Refusal) throws -> Response {
         let response = try APIEncoding.response(APIProblem.unavailable.json, status: .serviceUnavailable)
         response.headers.replaceOrAdd(name: "Retry-After", value: "1")
+        if !source && Environment.get("SL_SELECTIVE_ADMISSION") == "1" {
+            response.headers.replaceOrAdd(name: "X-Lab-Reason", value: reason.rawValue)
+        }
         return response
     }
 
@@ -47,8 +56,8 @@ private struct DeletionAdmission: AsyncMiddleware {
         return try row?.decode(column: "generation", as: String.self)
     }
 
-    func readyGeneration() async throws -> String? {
-        guard let generation = try await coverage() else { return nil }
+    func readyGeneration() async throws -> Result<String, Refusal> {
+        guard let generation = try await coverage() else { return .failure(.coverage) }
         let sql = try shoppingSQL(service.databases.database())
         let pending = try await sql.raw("""
             SELECT 1 FROM local_history.acceptances a
@@ -57,13 +66,15 @@ private struct DeletionAdmission: AsyncMiddleware {
                 WHERE c.position = a.position AND c.account = a.account AND j.user_id = c.account
             ) LIMIT 1
             """).first()
-        guard pending == nil, try await coverage() == generation else { return nil }
-        return generation
+        guard pending == nil else { return .failure(.pending) }
+        guard let current = try await coverage() else { return .failure(.coverage) }
+        guard current == generation else { return .failure(.changed) }
+        return .success(generation)
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         // Reject before authentication, challenge allocation or a FOR UPDATE status query.
-        guard let initial = try await coverage() else { return try retryLater() }
+        guard let initial = try await coverage() else { return try retryLater(.coverage) }
         let barrier = Environment.get("SL_INFLIGHT_COVERAGE") == "1"
             ? request.headers.first(name: "X-Lab-Hold").flatMap(Barrier.init(rawValue:))
             : nil
@@ -81,19 +92,21 @@ private struct DeletionAdmission: AsyncMiddleware {
                   AND NOT EXISTS (SELECT FROM local_history.confirmed_jobs c
                                   WHERE c.job = j.id AND c.account = j.user_id)
                 """).first()
-            guard pending == nil else { return try retryLater() }
+            guard pending == nil else { return try retryLater(.pending) }
         }
         if barrier == .claim {
             try await barrier?.wait(in: control)
         }
-        guard try await coverage() == initial else { return try retryLater() }
+        guard let before = try await coverage() else { return try retryLater(.coverage) }
+        guard before == initial else { return try retryLater(.changed) }
         let response = try await next.respond(to: request)
         guard (200..<300).contains(response.status.code) else { return response }
-        guard try await hasEvidence(request, response) else { return try retryLater() }
+        guard try await hasEvidence(request, response) else { return try retryLater(.evidence) }
         if barrier != .claim {
             try await barrier?.wait(in: control)
         }
-        guard try await coverage() == initial else { return try retryLater() }
+        guard let after = try await coverage() else { return try retryLater(.coverage) }
+        guard after == initial else { return try retryLater(.changed) }
         return response
     }
 
@@ -241,8 +254,8 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
     }
 
     // Only the admission gate may classify a refusal, before the operation starts.
-    private func capacityRefusal() throws -> Response {
-        let response = try admission.retryLater()
+    private func capacityRefusal(_ reason: DeletionAdmission.Refusal) throws -> Response {
+        let response = try admission.retryLater(reason)
         if selective, generation != nil {
             response.headers.replaceOrAdd(name: "X-Lab-Busy-Epoch", value: epoch.uuidString)
         }
@@ -251,15 +264,20 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
 
     private func readiness() async throws -> Response {
         // Read-only work may overlap a coverage check. A mutation invalidates the sample.
-        guard !checking, !mutating, selective || (!active && !waiting && !probing) else {
-            return try admission.retryLater()
-        }
+        guard !checking else { return try admission.retryLater(.checking) }
+        guard !mutating else { return try admission.retryLater(.mutation) }
+        guard selective || (!active && !waiting && !probing) else { return try admission.retryLater(.occupied) }
         checking = true
         defer { checking = false }
         let before = admissions
-        guard let current = try await admission.readyGeneration(), before == admissions else {
-            return try admission.retryLater()
+        let current: String
+        switch try await admission.readyGeneration() {
+        case .failure(let reason):
+            return try admission.retryLater(reason)
+        case .success(let value):
+            current = value
         }
+        guard before == admissions else { return try admission.retryLater(.overlap) }
         // Expose an opaque epoch only. A replacement sender must earn fresh successful probes.
         if current != generation {
             generation = current
@@ -281,13 +299,13 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
         }
         // Session checks do not take the account lock. Never lend this slot to a private status query.
         if request.method == .POST && request.url.path == "/v1/account/deletion-session-status" {
-            guard !probing, selective || !checking else { return try capacityRefusal() }
+            guard !probing, selective || !checking else { return try capacityRefusal(.session) }
             probing = true
             defer { probing = false }
             return try await admission.respond(to: request, chainingTo: next)
         }
 
-        guard try await acquire(request) else { return try capacityRefusal() }
+        if let reason = try await acquire(request) { return try capacityRefusal(reason) }
         defer {
             active = false
             mutating = false
@@ -295,11 +313,13 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
         return try await admission.respond(to: request, chainingTo: next)
     }
 
-    private func acquire(_ request: Request) async throws -> Bool {
-        guard !waiting else { return false }
+    private func acquire(_ request: Request) async throws -> DeletionAdmission.Refusal? {
+        guard !waiting else { return .queue }
         if active {
             // Only a private read may wait. Mutations never enter the queue.
-            guard request.method == .POST && request.url.path == "/v1/account/deletions/status" else { return false }
+            guard request.method == .POST && request.url.path == "/v1/account/deletions/status" else {
+                return .occupied
+            }
             let deadline = ContinuousClock.now + .seconds(1)
             waiting = true
             defer { waiting = false }
@@ -309,13 +329,13 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
             while active && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(10))
             }
-            guard ContinuousClock.now < deadline else { return false }
+            guard ContinuousClock.now < deadline else { return .timeout }
         }
         try Task.checkCancellation()
         mutating = request.method != .POST || request.url.path != "/v1/account/deletions/status"
         if !selective || mutating { admissions += 1 }
         active = true
-        return true
+        return nil
     }
 }
 

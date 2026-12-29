@@ -1,8 +1,10 @@
 """Private, epoch-bound capacity refusals on the promoted deletion host."""
 from contextlib import contextmanager
 import json
+from threading import Event
 from time import monotonic, monotonic_ns
 
+from admission_diagnostics import Diagnostics, SERVER
 from archive import Blocked, publish, require
 from bounded_admission import STATUS, refused as timed_refusal
 from http_deletions import check_response, check_signal, check_status, receive
@@ -31,16 +33,86 @@ def capacity_reply(status, retry, content, body):
 class SelectiveRoute(MeteredRoute):
     def __init__(self, path):
         super().__init__(path, "periodic")
+        self.pause_session = None
         self.local_refusals = 0
+        self.diagnostics = Diagnostics()
 
-    def server_failure(self, status, retry, content, body, busy_epoch):
-        # A refusal is never a successful probe. It cannot extend or restore a grant.
-        if busy_epoch and capacity_reply(status, retry, content, body):
+    def start_window(self):
+        require(self.open and monotonic() < self.until, "measurement must start with live coverage")
+        self.diagnostics = Diagnostics()
+
+    def admit(self, operation):
+        with self.lock:
+            now = monotonic()
+            if self.open and now >= self.until:
+                self.diagnostics.close("expired", self.until)
+            if self.cached_request(now):
+                return True
+            cause = self.diagnostics.cause or "unarmed"
+            self.diagnostics.proxy[operation + "." + cause] += 1
+            return False
+
+    def sample(self):
+        epoch = super().sample()
+        if epoch is None:
             with self.lock:
-                if self.open and busy_epoch == self.epoch and monotonic() < self.until:
-                    self.local_refusals += 1
-                    return
-        self.withdraw()
+                self.diagnostics.probes[self.probe_reason] += 1
+        return epoch
+
+    def observe(self, epoch, start, now):
+        previous, deadline, was_open = self.epoch, self.until, self.open
+        ready = super().observe(epoch, start, now)
+        if ready:
+            self.diagnostics.reopen(now)
+        elif was_open and now:
+            if now >= deadline:
+                self.diagnostics.close("expired", deadline)
+            elif not epoch:
+                self.diagnostics.close("probe_" + (self.probe_reason or "unknown"), now)
+            elif epoch != previous:
+                self.diagnostics.close("changed", now)
+            else:
+                self.diagnostics.close("slow", now)
+        return ready
+
+    def server_failure(self, status, retry, content, body, busy_epoch, *, operation="submit", reason=None):
+        # Delay one real response before taking the routing lock. Probes must still proceed.
+        pause = self.pause_session
+        if pause and operation == "session":
+            arrived, resume = pause
+            arrived.set()
+            require(resume.wait(5), "late refusal not released")
+        # The reason is diagnostic only. It never authorizes or renews a grant.
+        valid = capacity_reply(status, retry, content, body)
+        reason = reason if valid and reason in SERVER else "unknown"
+        with self.lock:
+            now = monotonic()
+            stats = self.diagnostics
+            if not valid:
+                decision = "invalid"
+            elif not busy_epoch:
+                decision = "unmarked"
+            elif not self.open:
+                decision = "closed"
+            elif now >= self.until:
+                decision = "expired"
+            elif busy_epoch != self.epoch:
+                decision = "mismatch"
+            else:
+                decision = "local"
+            stats.server[f"{operation}.{reason}.{decision}"] += 1
+            stats.decisions[decision] += 1
+            if decision == "local":
+                self.local_refusals += 1
+                return
+            if self.open:
+                if now >= self.until:
+                    stats.close("expired", self.until)
+                else:
+                    stats.close("changed" if decision == "mismatch" else "server_" + reason, now)
+            # Invalidate any concurrent sample atomically with the decision.
+            self.revision += 1
+            self.observe(None, 0, 0)
 
 
 def check_capacity(route, previous, count):
@@ -103,9 +175,23 @@ def occupied_session(edge, route, pair, registry):
         check_status(edge.request(STATUS, body=http.first.receipt), http.first.receipt, "accepted")
         require(route.poll(), "busy session prevented coverage verification")
         # A real outage must still win, even with an otherwise valid reply ready to send.
-        pair.disconnect(lost)
-        live_but_unready(http)
-        require(not route.poll() and route.epoch is None, "lost coverage masked by local saturation")
+        arrived, resume = Event(), Event()
+        route.pause_session = (arrived, resume)
+        with edge.send(SESSION, token(http, 1), {}) as late:
+            try:
+                require(arrived.wait(2), "missing in-flight capacity refusal")
+                quiet(late)
+                pair.disconnect(lost)
+                live_but_unready(http)
+                require(not route.poll() and route.epoch is None, "lost coverage masked by local saturation")
+                since = route.diagnostics.since
+                quiet(late)
+            finally:
+                route.pause_session = None
+                resume.set()
+            receive(late, 503)
+        require(not route.open and since is not None and route.diagnostics.since == since,
+                "late reply changed the first withdrawal")
         refused(edge, route, http)
         release(http.control, "session", active)
     restore_sender(edge, route, pair, lost, previous)
@@ -119,8 +205,16 @@ def exercise(http, db, sub, store, registry):
         reopen(edge, route, http)
         expired = full_queue(edge, route, pair)
         print(f"{label} overflow isolated and expired queue reused", flush=True)
+        require(route.diagnostics.server == {"submit.queue.local": 1, "cancel.queue.local": 1, "status.queue.local": 1,
+                                             "status.timeout.local": 1}, "wrong queue diagnostics")
         occupied_session(edge, route, pair, registry)
+        require(route.diagnostics.server["session.session.local"] == 1
+                and route.diagnostics.server["session.session.closed"] == 1
+                and route.diagnostics.decisions == {"local": 5, "closed": 1},
+                "late capacity reply counted as local or lost")
+        require(route.diagnostics.withdrawals["probe_coverage"] == 1, "sender loss attributed to saturation")
         print(f"{label} reserved slot isolated until real sender loss", flush=True)
+        print(f"{label} late refusal preserved the original withdrawal", flush=True)
         before = route.local_refusals
         report = pressure(edge, route, pair, breakdown=True)
         report.update(registry=registry, mode="selective", queue_ms=expired,
@@ -128,6 +222,13 @@ def exercise(http, db, sub, store, registry):
         print(f"{label} mixed HTTP and synchronous writes reconciled", flush=True)
         route.withdraw()
         reopen(edge, route, http)
+        route.start_window()
         with reconcile(edge, route, pair, registry, report, label):
             yield
+        stats = route.diagnostics
+        require(stats.withdrawals["probe_coverage"] == 1 and stats.withdrawals["server_coverage"] == 1,
+                "wrong withdrawal for lost sender or stale submission")
+        require(stats.withdrawals["probe_mutation"] == 1 and stats.probes["pending"] >= 1,
+                "synchronous stall or independent confirmation not distinguished")
+        print(f"{label} refusal and withdrawal causes verified", flush=True)
         print("SELECTIVE_ADMISSION " + json.dumps(report, sort_keys=True), flush=True)
