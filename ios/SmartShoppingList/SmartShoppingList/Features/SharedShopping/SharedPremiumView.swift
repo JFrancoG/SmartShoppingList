@@ -12,27 +12,18 @@ struct SharedPremiumView: View {
             Form {
                 SharedOperationSection(viewModel: viewModel)
                 SharedPremiumStatusSection(viewModel: viewModel)
-                SharedPremiumGroupNotice(viewModel: viewModel, date: referenceDate ?? context.date)
 
-                if viewModel.membershipAccess?.premiumActive == true {
-                    SharedPremiumManagementSection(
-                        viewModel: viewModel,
-                        showsSubscriptionManagement: $showsSubscriptionManagement
-                    )
-                }
-
-                SharedPremiumBenefitsSection()
-
+                SharedPremiumManagementSection(
+                    viewModel: viewModel,
+                    showsSubscriptionManagement: $showsSubscriptionManagement
+                )
+                SharedPremiumBenefitsSection(
+                    active: viewModel.membershipAccess?.premiumActive == true,
+                    verifiedOnly: viewModel.verifyingCurrentPurchase
+                )
                 SharedPremiumOptionsSection(viewModel: viewModel)
-
-                if viewModel.membershipAccess?.premiumActive != true {
-                    SharedPremiumManagementSection(
-                        viewModel: viewModel,
-                        showsSubscriptionManagement: $showsSubscriptionManagement
-                    )
-                }
-
                 SharedPremiumRestoreSection(viewModel: viewModel)
+                SharedPremiumGroupNotice(viewModel: viewModel, date: referenceDate ?? context.date)
 #if DEBUG
                 if viewModel.allowsSandboxRefundTesting {
                     SharedSandboxRefundSection(viewModel: viewModel)
@@ -104,4 +95,16 @@ struct SharedPremiumView: View {
     }
     .environment(\.locale, Locale(identifier: "en"))
     .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Sin renovación · ES", traits: .sharedShopping(.premiumRenewalOff)) {
+    @Previewable @Environment(SharedShoppingViewModel.self) var viewModel
+    NavigationStack { SharedPremiumView(viewModel: viewModel) }
+        .environment(\.locale, Locale(identifier: "es"))
+}
+
+#Preview("Periodo de gracia · ES", traits: .sharedShopping(.premiumGrace)) {
+    @Previewable @Environment(SharedShoppingViewModel.self) var viewModel
+    NavigationStack { SharedPremiumView(viewModel: viewModel) }
+        .environment(\.locale, Locale(identifier: "es"))
 }

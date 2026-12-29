@@ -5,28 +5,32 @@ struct SharedGroupMemberLabel: View {
     let member: SharedGroupMember
     let isCurrentUser: Bool
     let isAdministrator: Bool
-    let showsIdentifier: Bool
+    let identifier: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: labelSpacing) {
-            if let name = member.visibleName {
-                Text(name)
-            } else {
-                Text("Unnamed member")
-            }
-            if isCurrentUser {
-                Text("You")
-                    .foregroundStyle(.textSecondary)
-            }
-            if isAdministrator {
-                Text("Administrator")
-                    .foregroundStyle(.textSecondary)
-            }
-            if showsIdentifier {
-                Text("Member ID: \(member.id.uuidString.lowercased())")
-                    .font(.caption)
-                    .foregroundStyle(.textSecondary)
-                    .textSelection(.enabled)
+        HStack(spacing: 12) {
+            ShoppingAvatar(name: member.visibleName)
+            VStack(alignment: .leading, spacing: labelSpacing) {
+                if let name = member.visibleName {
+                    Text(name)
+                } else {
+                    Text("Unnamed member")
+                }
+                if isCurrentUser && isAdministrator {
+                    Text("You · Administrator").foregroundStyle(.textSecondary)
+                } else if isCurrentUser {
+                    Text("You")
+                        .foregroundStyle(.textSecondary)
+                } else if isAdministrator {
+                    Text("Administrator")
+                        .foregroundStyle(.textSecondary)
+                }
+                if let identifier {
+                    Text("Member ID: \(identifier)")
+                        .font(.caption)
+                        .foregroundStyle(.textSecondary)
+                        .textSelection(.enabled)
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -42,7 +46,7 @@ struct SharedGroupMemberLabel: View {
                 member: member,
                 isCurrentUser: member.id == viewModel.session?.user.id,
                 isAdministrator: member.id == viewModel.group?.administratorUserId,
-                showsIdentifier: viewModel.memberNeedsIdentifier(member)
+                identifier: viewModel.memberIdentifier(member)
             )
         }
     }
@@ -58,7 +62,7 @@ struct SharedGroupMemberLabel: View {
                 member: member,
                 isCurrentUser: member.id == viewModel.session?.user.id,
                 isAdministrator: member.id == viewModel.group?.administratorUserId,
-                showsIdentifier: viewModel.memberNeedsIdentifier(member)
+                identifier: viewModel.memberIdentifier(member)
             )
         }
     }

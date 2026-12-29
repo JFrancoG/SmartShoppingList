@@ -60,12 +60,28 @@ enum DraftPreviewSupport {
     }
 
     #if DEBUG
-    static func aiValidationViewModel(emptyInterpretation: Bool) -> ShoppingDraftViewModel {
-        ShoppingDraftViewModel(
+    static func aiValidationViewModel(emptyInterpretation: Bool, review: Bool = false, realDictation: Bool = false) -> ShoppingDraftViewModel {
+        // Opt in only within the local shopping fixture. Keep the draft in memory.
+        if realDictation {
+            let locale = AppLanguage.current.locale
+            return ShoppingDraftViewModel(
+                interpreter: FoundationModelsDraftInterpreter(appLocale: locale),
+                speech: SpeechCaptureService(localeIdentifier: locale.identifier, startsMediaSession: true),
+                persistence: MemoryDraftPersistence()
+            )
+        }
+
+        var snapshot = ShoppingDraftSnapshot()
+        if review {
+            let recent = ShoppingDraftItem(name: "Yogurts", quantity: "8", store: "Mercadona Centro")
+            snapshot.items = [ShoppingDraftItem(name: "Yogurts", quantity: "6", store: recent.store), recent]
+            snapshot.lastInputIDs = [recent.id]
+        }
+        return ShoppingDraftViewModel(
             interpreter: ValidationDraftInterpreter(emptyInterpretation: emptyInterpretation),
             speech: ValidationSpeechCapture(),
             persistence: MemoryDraftPersistence(),
-            initialDraft: ShoppingDraftSnapshot()
+            initialDraft: snapshot
         )
     }
     #endif
@@ -132,6 +148,9 @@ private struct ValidationDraftInterpreter: DraftInterpreting {
     var availability: DraftInterpretationAvailability { .available }
 
     func interpret(_ text: String) async throws -> [SuggestedProduct] {
+        if ProcessInfo.processInfo.arguments.contains("-simulate-interpretation-failure") {
+            throw DraftInterpretationError.failed
+        }
         if emptyInterpretation { throw DraftInterpretationError.noProducts }
         return [SuggestedProduct(name: "Yogurts", quantity: "6", store: "Aldi")]
     }

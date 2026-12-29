@@ -6,7 +6,7 @@ enum SharedErrorMessage {
             switch error {
             case .configuration, .invalidInvitation:
                 return message(for: error)
-            case .server(_, let code, _, _) where [
+            case .server(_, let code, _, _, _) where [
                 "invalid_session", "not_found", "invitation_expired", "invitation_revoked", "invitation_consumed",
                 "group_access_restricted", "rate_limited", "client_update_required"
             ].contains(code):
@@ -31,7 +31,7 @@ enum SharedErrorMessage {
             return "The submission is too large. Review the draft before confirming it."
         case .transport, .invalidResponse:
             return "The result could not be confirmed. The original submission is kept so you can retry without duplicating products."
-        case .server(_, let code, _, _):
+        case .server(_, let code, _, _, _):
             switch code {
             case "result_removed":
                 return "This result was removed after account deletion. Refresh the list; the original operation will not be repeated."

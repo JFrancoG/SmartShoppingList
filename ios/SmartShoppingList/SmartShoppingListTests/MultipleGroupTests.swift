@@ -6,6 +6,17 @@ import Testing
 @Suite(.tags(.fast))
 @MainActor
 struct MultipleGroupTests {
+    @Test func coldActivationDoesNotRequestTheSameAccountTwiceWithoutPremium() async throws {
+        let fixture = try MembershipFixture()
+        let api = MembershipAPI(fixture: fixture)
+        let model = fixture.model(api: api)
+        await model.refreshOnActivation()
+        #expect(await api.userLookups == 1)
+        await model.refreshOnActivation()
+        #expect(await api.userLookups == 2)
+        #expect(await api.membershipMutations == 0)
+    }
+
     @Test
     func `The new group name survives a refresh and starts empty for the next account`() async throws {
         let fixture = try MembershipFixture()
@@ -403,6 +414,10 @@ struct MultipleGroupTests {
         #expect(model.group == nil)
         #expect(model.stores.isEmpty)
         #expect(model.session?.activeGroupID == fixture.first.id)
+        #expect(model.lostGroupID == fixture.first.id)
+        model.acknowledgeLostGroup()
+        await model.refresh()
+        #expect(model.lostGroupID == nil)
         #expect(model.draft.items == fixture.draft.items)
         await model.selectGroup(id: fixture.second.id)
         #expect(model.group?.id == fixture.second.id)
@@ -526,6 +541,62 @@ struct MultipleGroupTests {
         #expect(model.purchaseSelection.isEmpty)
         #expect(model.selectedStoreID == nil)
         #expect(model.draft.items == fixture.draft.items)
+    }
+
+    @Test(arguments: [false, true])
+    func returningToAGroupRevalidatesItsOwnSelection(removed: Bool) async throws {
+        let fixture = try MembershipFixture()
+        let api = MembershipAPI(fixture: fixture)
+        let model = fixture.model(api: api)
+        await model.load()
+        await model.selectGroup(id: fixture.first.id)
+        model.selectedStoreID = fixture.firstStore.id
+        await model.loadSelectedStore()
+        let first = try #require(model.items.first)
+        model.togglePurchaseItem(first)
+        model.draft.text = "Tomates y pan"
+
+        await model.selectGroup(id: fixture.second.id)
+        #expect(model.purchaseSelection.isEmpty)
+        #expect(model.selectedStoreID == nil)
+        model.selectedStoreID = fixture.secondStore.id
+        await model.loadSelectedStore()
+        let second = try #require(model.items.first)
+        model.togglePurchaseItem(second)
+        if removed { await api.removeFirstGroupItems() }
+
+        await model.selectGroup(id: fixture.first.id)
+        #expect(model.selectedStoreID == fixture.firstStore.id)
+        #expect(model.purchaseSelection.map(\.id) == (removed ? [] : [first.id]))
+        #expect(model.draft.text == "Tomates y pan")
+        #expect(model.pendingOperation == nil)
+        await model.selectGroup(id: fixture.second.id)
+        #expect(model.selectedStoreID == fixture.secondStore.id)
+        #expect(model.purchaseSelection.map(\.id) == [second.id])
+    }
+
+    @Test func revokedMembershipDropsSavedSelectionEvenIfTheUserLaterRejoins() async throws {
+        let fixture = try MembershipFixture()
+        let api = MembershipAPI(fixture: fixture)
+        let model = fixture.model(api: api)
+        await model.load()
+        await model.selectGroup(id: fixture.first.id)
+        model.selectedStoreID = fixture.firstStore.id
+        await model.loadSelectedStore()
+        model.togglePurchaseItem(try #require(model.items.first))
+        try #require(model.purchaseSelection.count == 1)
+        await model.selectGroup(id: fixture.second.id)
+        await api.setMemberships([fixture.second])
+        await model.refresh()
+        try #require(model.groups.map(\.id) == [fixture.second.id])
+        await api.setMemberships([fixture.first, fixture.second])
+        await model.refresh()
+        await model.selectGroup(id: fixture.first.id)
+        #expect(model.group?.id == fixture.first.id)
+        #expect(model.selectedStoreID == nil)
+        model.selectedStoreID = fixture.firstStore.id
+        await model.loadSelectedStore()
+        #expect(model.purchaseSelection.isEmpty)
     }
 
     @Test

@@ -53,3 +53,9 @@ enum SharedAdditionMessage {
         return "Added \(request.items.count) products to the lists for \(storeNames, format: .list(type: .and))."
     }
 }
+
+struct ShoppingAddition: Identifiable {
+    let id = UUID()
+    let rows: [SharedItem]
+    let notice: LocalizedStringResource
+}

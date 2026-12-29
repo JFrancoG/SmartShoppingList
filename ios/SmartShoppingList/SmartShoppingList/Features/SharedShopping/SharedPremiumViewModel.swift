@@ -222,7 +222,7 @@ final class SharedPremiumViewModel {
             // A submitted proof remains unchanged because its server reservation may already exist.
             if let pendingRecovery, pendingRecovery.userID == session.user.id,
                store.expectedEnvironment.accepts(pendingRecovery.environment), pendingRecovery.request == nil,
-               let challenge = pendingRecovery.challenge, challenge.expiresAt <= Date() {
+               let challenge = pendingRecovery.challenge, challenge.expiresAt.timeIntervalSinceNow <= 0 {
                 try await credentials.saveSubscriptionRecovery(nil)
                 self.pendingRecovery = nil
             }
@@ -313,7 +313,7 @@ final class SharedPremiumViewModel {
                     return false
                 }
             }
-            if case SharedAPIError.server(_, "subscription_recovery_pending_review", _, _) = error {
+            if case SharedAPIError.server(_, "subscription_recovery_pending_review", _, _, _) = error {
                 notice = "This subscription recovery needs review. Contact soporte@jesusfranco.dev."
             } else {
                 notice = "Premium recovery could not be confirmed. Your purchase is kept. Use Restore purchases to retry."

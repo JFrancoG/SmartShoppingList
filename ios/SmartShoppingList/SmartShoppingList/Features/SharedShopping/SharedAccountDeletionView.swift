@@ -8,6 +8,8 @@ struct SharedAccountDeletionView: View {
     @Environment(\.usesPreparedShoppingPreview) private var usesPreparedPreview
     @ScaledMetric(relativeTo: .body) private var appleButtonHeight = ShoppingControlMetrics.minimumTargetSize
     @State private var confirmsDeletion = false
+    @State private var explainsGroups = false
+    @State private var explainsApple = false
     @State private var showsSubscriptions = false
     let viewModel: SharedShoppingViewModel
 
@@ -15,38 +17,53 @@ struct SharedAccountDeletionView: View {
 
     var body: some View {
         Form {
-            Section {
-                Text(deletion.statusMessage)
-                    .fixedSize(horizontal: false, vertical: true)
-                if deletion.isBusy {
-                    ProgressView("Updating deletion request…")
+            if deletion.preview == nil || deletion.pending?.submitted == true || deletion.storageFailed {
+                Section {
+                    Text(deletion.statusMessage)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if deletion.isBusy && !deletion.needsStatusRefresh {
+                        ProgressView("Updating deletion request…")
+                    }
                 }
+                .listRowBackground(Color.surface)
             }
-            .listRowBackground(Color.surface)
 
             switch deletion.phase {
             case .review, .verifyingIdentity, .authorized:
                 if let preview = deletion.preview {
-                    Section("What will be deleted") {
+                    Section {
+                        Text("This cannot be undone.").font(.headline)
                         Text("Your profile, sessions and local draft on this device will be deleted. You will leave every group.")
                         Text("Your contributions will be removed from shared lists and history. Data from other members will remain.")
                         if preview.legacyContentCount > 0 {
                             Text("Some older shared content has no reliable author. Its text will also be removed, including text written by other members.")
                         }
-                        ForEach(preview.groups) { group in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(group.name).font(.headline)
-                                if group.willDelete {
-                                    Text("This group has no other members and will be deleted.")
-                                } else if group.administers {
-                                    Text("The group will remain without an administrator. Another member can assume administration.")
-                                } else {
-                                    Text("Other members will keep this group.")
-                                }
+                    }.listRowBackground(Color.surface)
+                    if !preview.groups.isEmpty {
+                        Section {
+                            HStack {
+                                Text("Your groups").bold()
+                                Spacer()
+                                Button("More information", systemImage: "info.circle") { explainsGroups = true }
+                                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                                    .frame(minWidth: 44, minHeight: 44)
                             }
-                        }
+                            ForEach(preview.groups) { group in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: group.name)
+                                    Group {
+                                        if group.willDelete {
+                                            Text("This group has no other members and will be deleted.")
+                                        } else if group.administers {
+                                            Text("The group will remain without an administrator. Another member can assume administration.")
+                                        } else {
+                                            Text("Other members will keep this group.")
+                                        }
+                                    }.font(.subheadline).foregroundStyle(.textSecondary)
+                                }.accessibilityElement(children: .combine)
+                            }
+                        }.listRowBackground(Color.surface)
                     }
-                    .listRowBackground(Color.surface)
                 }
                 Section("Subscription") {
                     Text("Deleting your Smart List account does not cancel your Apple subscription. Manage it with Apple to stop renewals.")
@@ -55,11 +72,10 @@ struct SharedAccountDeletionView: View {
                     }
                     .foregroundStyle(.appPrimary)
                     .frame(minHeight: ShoppingControlMetrics.minimumTargetSize)
-                    Text("A new account will not recover deleted data. You can restore an eligible active Premium subscription using the same Apple purchase account.")
                 }
                 .listRowBackground(Color.surface)
 
-                Section("Verify your identity") {
+                Section {
                     if let notice = deletion.notice {
                         Text(notice)
                             .foregroundStyle(.textSecondary)
@@ -77,7 +93,7 @@ struct SharedAccountDeletionView: View {
                             confirmsDeletion = true
                         }
                         .disabled(!deletion.canAuthorize)
-                    } else {
+                    } else if deletion.preview != nil && (deletion.canAuthorize || deletion.isVerifyingIdentity) {
                         SignInWithAppleButton(.continue) { request in
                             deletion.configureAppleRequest(request)
                         } onCompletion: { result in
@@ -94,7 +110,7 @@ struct SharedAccountDeletionView: View {
                 .listRowSeparator(.hidden)
 
                 Section {
-                    Button("Refresh summary", systemImage: "arrow.clockwise") {
+                    Button(deletion.preview == nil ? "Retry" : "Refresh summary", systemImage: "arrow.clockwise") {
                         Task {
                             await viewModel.prepareAccountDeletion(forceRefresh: true)
                         }
@@ -127,23 +143,16 @@ struct SharedAccountDeletionView: View {
                     }
                     .listRowBackground(Color.surface)
                 }
-                if deletion.pending?.lastStatus?.appleRevocationOutcome == .manualActionRequired {
-                    Section {
-                        Text("Your account data has been deleted. Apple access could not be revoked automatically. Remove Smart List from Sign in with Apple in your Apple account settings.")
-                    }
-                    .listRowBackground(Color.surface)
-                }
                 if deletion.needsStatusRefresh {
                     Section {
-                        SharedAccountDeletionAction(title: "Check status") {
-                            Task {
-                                await viewModel.checkAccountDeletion()
-                            }
-                        }
-                        .disabled(!deletion.canRefreshStatus)
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                        DeletionStatusAction(model: viewModel)
+                    }.listRowBackground(Color.clear).listRowSeparator(.hidden)
+                } else if deletion.hasCompletedLocalDeletion,
+                          deletion.pending?.lastStatus?.appleRevocationOutcome == .manualActionRequired {
+                    Section {
+                        Text("Unlink Smart List from your Apple Account.")
+                        ShoppingProgressButton(title: "How to unlink", outlined: true) { explainsApple = true }
+                    }.listRowBackground(Color.surface)
                 }
                 if deletion.canCancelRequest {
                     Section {
@@ -180,6 +189,21 @@ struct SharedAccountDeletionView: View {
         .modifier(ShoppingFormStyle())
         .navigationTitle("Delete account")
         .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("deletion.details")
+        .sheet(isPresented: $explainsGroups) {
+            ShoppingSheet(title: "Your groups") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Your contributions will be removed from shared lists and history. Data from other members will remain.")
+                    Text("Groups you administer can continue if other members remain. They can choose a new administrator.")
+                    Text("A new account will not recover deleted data. You can restore an eligible active Premium subscription using the same Apple purchase account.")
+                }
+            }
+        }
+        .sheet(isPresented: $explainsApple) {
+            ShoppingSheet(title: "How to unlink") {
+                Text("Your account data has been deleted. Apple access could not be revoked automatically. Remove Smart List from Sign in with Apple in your Apple account settings.")
+            }
+        }
         .manageSubscriptionsSheet(isPresented: $showsSubscriptions)
         .task {
             guard !usesPreparedPreview else { return }

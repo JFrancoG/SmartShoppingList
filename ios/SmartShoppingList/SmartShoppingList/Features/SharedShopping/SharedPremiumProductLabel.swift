@@ -1,30 +1,34 @@
 import SwiftUI
 
 struct SharedPremiumProductLabel: View {
-    @ScaledMetric(relativeTo: .headline) private var inlineSpacing = 12.0
-    @ScaledMetric(relativeTo: .subheadline) private var stackedSpacing = 4.0
     let product: SharedSubscriptionProduct
+    var selected = false
+    var savings: Int?
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: inlineSpacing) {
-                Text(product.displayName).font(.headline)
-                Text(product.displayPrice).font(.subheadline)
+        HStack(spacing: 12) {
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(selected ? Color.appPrimary : Color.textSecondary)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                ViewThatFits(in: .horizontal) {
+                    HStack { name.fixedSize(); Spacer(); price.fixedSize() }
+                    VStack(alignment: .leading) { name; price }
+                }
+                if let savings {
+                    Text("Save \(savings)%").font(.subheadline.bold()).foregroundStyle(.appPrimary)
+                }
             }
-            .fixedSize(horizontal: true, vertical: true)
-            VStack(spacing: stackedSpacing) {
-                Text(product.displayName).font(.headline)
-                Text(product.displayPrice).font(.subheadline)
-            }
-            .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(product.displayName)
-        .accessibilityValue(
-            product.period == .monthly
-                ? Text("\(product.displayPrice) per month")
-                : Text("\(product.displayPrice) per year")
-        )
+        .frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44)
+        .fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var name: some View { Text(product.displayName).font(.headline) }
+    private var price: Text {
+        product.period == .monthly ? Text("\(product.displayPrice) per month") : Text("\(product.displayPrice) per year")
     }
 }
 

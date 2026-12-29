@@ -2,6 +2,9 @@ import SwiftUI
 
 struct SharedGroupManagementView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var choosing = false
+    @State private var beforeLeaving = false
+    @State private var proposing = false
     @State private var confirmsDeparture = false
     @State private var confirmsClosure = false
     @Bindable var viewModel: SharedShoppingViewModel
@@ -39,13 +42,19 @@ struct SharedGroupManagementView: View {
                     }
                     .listRowBackground(Color.surface)
                 }
-                Section("Members") {
+                Section {
+                    HStack {
+                        Text(verbatim: administration.group.name).font(.headline)
+                        Spacer()
+                        Text(administration.memberCount, format: .number)
+                            .accessibilityLabel("Members · \(administration.memberCount)")
+                    }.accessibilityElement(children: .combine)
                     ForEach(viewModel.groupMembers) { member in
                         SharedGroupMemberLabel(
                             member: member,
                             isCurrentUser: member.id == viewModel.session?.user.id,
                             isAdministrator: member.id == administration.group.administratorUserId,
-                            showsIdentifier: viewModel.memberNeedsIdentifier(member)
+                            identifier: viewModel.memberIdentifier(member)
                         )
                     }
                 }
@@ -54,35 +63,11 @@ struct SharedGroupManagementView: View {
                     SharedGroupTransferSection(viewModel: viewModel, transfer: transfer)
                 } else if administration.capabilities.canProposeTransfer {
                     Section {
-                        Picker("New administrator", selection: $viewModel.selectedSuccessorID) {
-                            Text("Choose a member").tag(Optional<UUID>.none)
-                            ForEach(viewModel.groupSuccessorCandidates) { member in
-                                SharedGroupMemberLabel(
-                                    member: member,
-                                    isCurrentUser: false,
-                                    isAdministrator: false,
-                                    showsIdentifier: viewModel.memberNeedsIdentifier(member)
-                                )
-                                .tag(Optional(member.id))
-                            }
-                        }
-                        .pickerStyle(.navigationLink)
-                        .tint(.appPrimary)
-                        .disabled(!viewModel.canMutate)
-                        Button("Propose transfer", systemImage: "arrow.left.arrow.right") {
-                            Task {
-                                await viewModel.proposeGroupTransfer()
-                            }
-                        }
-                        .buttonStyle(ShoppingActionButtonStyle())
-                        .disabled(!viewModel.canProposeGroupTransfer)
-                    } header: {
-                        Text("Transfer administration")
-                    } footer: {
-                        Text("The chosen member must accept within 7 days. You remain administrator until acceptance and then stay as a member.")
-                        Text("Group capacity follows the new administrator’s plan. Existing data is kept; if a limit is exceeded, only additions that increase usage are blocked.")
-                    }
-                    .listRowBackground(Color.surface)
+                        Button("Transfer administration", systemImage: "arrow.left.arrow.right") {
+                            beforeLeaving = false
+                            choosing = true
+                        }.disabled(!viewModel.canMutate)
+                    }.listRowBackground(Color.surface)
                 }
                 Section {
                     if administration.capabilities.canLeave {
@@ -90,49 +75,87 @@ struct SharedGroupManagementView: View {
                             Button("Close group and leave", role: .destructive) {
                                 confirmsClosure = true
                             }
-                                .buttonStyle(ShoppingActionButtonStyle())
+                                .buttonStyle(ShoppingActionButtonStyle(widthFraction: 1))
                                 .disabled(!viewModel.canMutate)
                         } else {
                             Button("Leave group", role: .destructive) {
                                 confirmsDeparture = true
                             }
-                                .buttonStyle(ShoppingActionButtonStyle())
+                                .buttonStyle(ShoppingActionButtonStyle(widthFraction: 1))
                                 .disabled(!viewModel.canMutate)
                         }
+                    } else if administration.capabilities.canProposeTransfer && administration.pendingTransfer == nil {
+                        Button("Leave group", role: .destructive) {
+                            beforeLeaving = true
+                            choosing = true
+                        }.disabled(!viewModel.canMutate)
                     } else {
                         Text("Transfer administration to another member before leaving the group.")
                             .foregroundStyle(.textSecondary)
                     }
-                } header: {
-                    Text("Group membership")
                 } footer: {
-                    if administration.group.isPendingAdministration && administration.memberCount == 1 {
+                    if viewModel.pendingAddition != nil {
+                        Text("Resolve the pending submission in Home before leaving.")
+                    } else if administration.group.isPendingAdministration && administration.memberCount == 1 {
                         Text("Leaving as the last member will delete this group and its history. Your local draft is kept.")
-                    } else {
-                        Text("Leaving keeps your local draft. Group purchases and history are preserved on the server.")
                     }
                 }
-                .listRowBackground(Color.surface)
+                .listRowInsets(administration.capabilities.canLeave ? EdgeInsets() : nil)
+                .listRowBackground(administration.capabilities.canLeave ? Color.clear : Color.surface)
+                .listRowSeparator(.hidden)
             }
         }
         .modifier(ShoppingFormStyle())
-        .navigationTitle("Group management")
+        .navigationTitle("Members")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Refresh members and administration", systemImage: "arrow.clockwise") {
-                    Task {
-                        await viewModel.loadGroupManagement()
+        .sheet(isPresented: $choosing, onDismiss: { viewModel.selectedSuccessorID = nil }) {
+            ShoppingSheet(title: beforeLeaving ? "Before leaving" : "Transfer administration") {
+                VStack(alignment: .leading, spacing: 16) {
+                    if beforeLeaving {
+                        Text("Transfer administration to another member before leaving the group.")
                     }
+                    Text("The chosen member must accept within 7 days. You remain administrator until acceptance and then stay as a member.")
+                    ForEach(viewModel.groupSuccessorCandidates) { member in
+                        Button {
+                            viewModel.selectedSuccessorID = member.id
+                        } label: {
+                            HStack {
+                                SharedGroupMemberLabel(
+                                    member: member, isCurrentUser: false, isAdministrator: false,
+                                    identifier: viewModel.memberIdentifier(member)
+                                )
+                                Spacer()
+                                if viewModel.selectedSuccessorID == member.id {
+                                    Image(systemName: "checkmark").foregroundStyle(.appPrimary)
+                                }
+                            }.contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(viewModel.selectedSuccessorID == member.id ? .isSelected : [])
+                        .disabled(proposing)
+                    }
+                    Text("Group capacity follows the new administrator’s plan. Existing data is kept; if a limit is exceeded, only additions that increase usage are blocked.")
+                        .font(.subheadline).foregroundStyle(.textSecondary)
+                    ShoppingProgressButton(title: "Propose transfer", busy: proposing) {
+                        proposing = true
+                        Task {
+                            await viewModel.proposeGroupTransfer()
+                            proposing = false
+                            choosing = false
+                        }
+                    }.disabled(!viewModel.canProposeGroupTransfer)
                 }
-                .labelStyle(.iconOnly)
-                .disabled(viewModel.isBusy)
-            }
+            }.interactiveDismissDisabled(proposing)
         }
         .task {
             guard refreshesOnAppear else { return }
             await viewModel.load()
             await viewModel.loadGroupManagement()
+        }
+        .onChange(of: viewModel.isBusy) { _, busy in
+            if !busy && viewModel.groupManagementState == .notLoaded && viewModel.group != nil {
+                Task { await viewModel.loadGroupManagement() }
+            }
         }
         .refreshable {
             await viewModel.loadGroupManagement()

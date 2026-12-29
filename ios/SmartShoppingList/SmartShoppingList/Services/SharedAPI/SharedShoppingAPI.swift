@@ -55,17 +55,17 @@ enum SharedAPIError: Error, Equatable {
     case invalidResponse
     case requestTooLarge
     case transport
-    case server(status: Int, code: String, requestID: UUID?, retryAfter: Int?)
+    case server(status: Int, code: String, requestID: UUID?, retryAfter: Int?, conflicts: [SharedItem] = [])
 
     var isSessionInvalid: Bool {
-        guard case .server(401, let code, _, _) = self else { return false }
+        guard case .server(401, let code, _, _, _) = self else { return false }
         return Self.matchesContract(status: 401, code: code)
     }
 
     var isUncertain: Bool {
         switch self {
         case .transport, .invalidResponse: true
-        case .server(let status, let code, _, _):
+        case .server(let status, let code, _, _, _):
             status >= 500 || status == 429 || !Self.matchesContract(status: status, code: code)
         default: false
         }

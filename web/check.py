@@ -2,7 +2,8 @@
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from build import OUT, MAIL, build
+from build import OUT, MAIL, build, paragraph, route
+from content import ES, EN
 
 
 class Page(HTMLParser):
@@ -20,6 +21,8 @@ class Page(HTMLParser):
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         assert tag not in ("script", "iframe", "form")
+        if tag == "details":
+            assert "open" not in values and "name" not in values
         if tag == "html":
             self.lang = values["lang"]
         if tag == "meta" and values.get("name") == "robots":
@@ -61,4 +64,15 @@ for pair in pairs:
             assert target.is_file() and OUT in target.parents, (path, ref)
             if url.fragment:
                 assert url.fragment in pages[target].ids, (path, ref)
+for copy in (ES, EN):
+    for index, (_, title, intro, sections) in enumerate(copy["pages"], 1):
+        html = (OUT / route(copy, index)).read_text(encoding="utf-8")
+        assert "<nav" not in html and "<footer" not in html and "bag.png" in html
+        assert html.count("<summary>") == (5 if index == 1 else 1)
+        if index == 1:
+            assert f'class="support" href="mailto:{MAIL}"' in html and "<ol>" not in html
+        else:
+            assert paragraph(intro) in html and html.count('href="#s') == len(sections)
+        for heading, paragraphs in sections:
+            assert all(paragraph(text) in html for text in paragraphs)
 print(f"OK: {len(pages)} pages, {sum(len(p.refs) for p in pages.values())} references")

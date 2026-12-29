@@ -728,10 +728,11 @@ actor SharedHTTPAPI: SharedShoppingAPI, SharedAccountDeletionAPI, SharedSubscrip
         }
         guard response.statusCode == status else {
             let failure = try? SharedJSON.decoder().decode(ServerFailure.self, from: data)
+            var conflicts: [SharedItem] = []
             if failure?.code == "item_conflict", let purchaseContext {
                 guard response.statusCode == 409 else { throw SharedAPIError.invalidResponse }
                 do {
-                    try purchaseContext.validate(data)
+                    conflicts = try purchaseContext.validate(data)
                 } catch {
                     Self.logger.error("method=\(diagnostic.method, privacy: .public) route=\(diagnostic.route, privacy: .public) stage=decoding reason=purchase_conflict")
                     throw error
@@ -742,7 +743,8 @@ actor SharedHTTPAPI: SharedShoppingAPI, SharedAccountDeletionAPI, SharedSubscrip
                 status: response.statusCode,
                 code: failure?.code ?? "invalid_response",
                 requestID: failure?.requestId,
-                retryAfter: retryAfter.flatMap { $0 >= 0 ? $0 : nil }
+                retryAfter: retryAfter.flatMap { $0 >= 0 ? $0 : nil },
+                conflicts: conflicts
             )
         }
         if status != 204 {
@@ -952,7 +954,7 @@ private struct PurchaseConflictContext {
     let groupID: UUID
     let request: FinalizePurchaseRequest
 
-    func validate(_ data: Data) throws {
+    func validate(_ data: Data) throws -> [SharedItem] {
         guard let payload = try? SharedJSON.decoder().decode(PurchaseConflictPayload.self, from: data),
               (1...request.items.count).contains(payload.conflicts.count),
               Set(payload.conflicts.map(\.itemId)).count == payload.conflicts.count else {
@@ -984,6 +986,7 @@ private struct PurchaseConflictContext {
             }
             guard valid else { throw SharedAPIError.invalidResponse }
         }
+        return payload.conflicts.compactMap(\.current)
     }
 }
 

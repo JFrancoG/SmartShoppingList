@@ -6,6 +6,33 @@ import Testing
 
 @Suite(.tags(.fast)) @MainActor
 struct SharedShoppingViewModelTests {
+    @Test func requiredUpdateKeepsDraftAndBlocksRemoteActionsUntilVerification() async throws {
+        let api = SharedFlowAPI()
+        let credentials = MemorySharedCredentialStore(session: api.session)
+        let item = ShoppingDraftItem(name: "Pan", store: "Aldi")
+        let model = try makeModel(api: api, credentials: credentials, items: [item])
+        await model.load()
+        model.draft.text = "Arroz"
+        await api.setReadError(.server(status: 426, code: "client_update_required", requestID: nil, retryAfter: nil))
+        await model.refresh()
+        #expect(model.requiresClientUpdate)
+        #expect(!model.canMutate)
+        #expect(!model.canRetryOperation)
+        #expect(!model.needsGroupSetup)
+        #expect(!model.draftIsLocked)
+        #expect(model.readFailure != nil)
+        #expect(model.presentedNotice == nil)
+        #expect(model.draft.items == [item])
+        #expect(model.draft.text == "Arroz")
+        #expect(await credentials.loadSession()?.user.id == api.session.user.id)
+        await api.setReadError(nil)
+        await model.refreshOnActivation()
+        #expect(!model.requiresClientUpdate)
+        #expect(model.readFailure == nil)
+        #expect(model.sessionIsVerified)
+        #expect(await api.sentBatches.isEmpty)
+    }
+
     @Test(arguments: [
         SharedAPIError.transport,
         .invalidResponse,
@@ -83,8 +110,13 @@ struct SharedShoppingViewModelTests {
         let api = SharedFlowAPI()
         await api.setReadError(.server(status: 401, code: "invalid_session", requestID: nil, retryAfter: nil))
         let credentials = MemorySharedCredentialStore(session: api.session)
-        let model = try makeModel(api: api, credentials: credentials)
+        let saved = ShoppingDraftItem(name: "Leche", store: "Aldi")
+        let model = try makeModel(api: api, credentials: credentials, items: [saved])
         await model.load()
+        #expect(model.draft.items == [saved])
+        #expect(!model.draftIsLocked)
+        #expect(!model.canMutate)
+        #expect(await api.sentBatches.isEmpty)
         #expect(model.session == nil)
         #expect(await credentials.loadSession() == nil)
         #expect(model.presentedNotice != nil)
@@ -738,6 +770,24 @@ struct SharedShoppingViewModelTests {
         #expect(model.shouldMaintainAppleLogin)
     }
 
+    @Test
+    func appleCancellationKeepsInvitationAndAllowsAnotherAttempt() async throws {
+        let api = SharedFlowAPI()
+        let invitation = PendingInvitation(id: UUID(), token: String(repeating: "A", count: 43))
+        let credentials = MemorySharedCredentialStore(invitation: invitation)
+        let model = try makeModel(api: api, credentials: credentials)
+        await model.load()
+        await model.prepareAppleLogin()
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        model.configureAppleRequest(request)
+        model.receiveAppleAuthorization(.failure(ASAuthorizationError(.canceled)))
+        #expect(model.appleLoginFailure == nil)
+        #expect(model.appleLoginPreparationError == nil)
+        #expect(model.shouldMaintainAppleLogin)
+        #expect(await credentials.loadInvitation() == invitation)
+        #expect(await api.loginRequests == 0)
+    }
+
     @Test("A mismatched Apple state never sends credentials and preserves the pending invitation")
     func wrongState() async throws {
         let api = SharedFlowAPI()
@@ -757,6 +807,38 @@ struct SharedShoppingViewModelTests {
         #expect(await api.loginRequests == 0)
         #expect(await credentials.loadInvitation() == invitation)
         #expect(model.session == nil)
+        #expect(model.appleLoginFailure != nil)
+    }
+
+    @Test func returningFromShortcutKeepsInvitationAndDoesNotReplayNavigation() async throws {
+        let api = SharedFlowAPI()
+        let credentials = MemorySharedCredentialStore()
+        let model = try makeModel(api: api, credentials: credentials)
+        let invitation = PendingInvitation(id: UUID(), token: String(repeating: "A", count: 43))
+        let product = ShoppingDraftItem(name: "Pan", store: "Aldi")
+        await model.receiveInvitation(invitationURL(invitation))
+        await model.load()
+        model.draft.text = "Falta leche"
+        #expect(try await model.addDraftItemFromIntent(product))
+        let id = try #require(model.draftIntentNavigationID)
+        let scene = UUID()
+        model.windows.activate(scene, locked: false)
+        let destination = model.windows.destination(
+            in: scene, shortcut: id, invitation: model.pendingInvitation?.id, ready: model.canPresentRootNotice
+        )
+        #expect(destination == .draft(id))
+        model.acknowledgeDraftIntentNavigation(id: UUID())
+        #expect(model.draftIntentNavigationID == id)
+        model.acknowledgeDraftIntentNavigation(id: id)
+        await model.refreshOnActivation()
+        #expect(try await !model.addDraftItemFromIntent(product))
+        #expect(model.draftIntentNavigationID == nil)
+        #expect(model.windows.destination(in: scene, shortcut: nil, invitation: invitation.id, ready: true) == nil)
+        #expect(model.draft.items == [product])
+        #expect(model.draft.text == "Falta leche")
+        #expect(await credentials.loadInvitation() == invitation)
+        #expect(await api.acceptedInvitations == 0)
+        #expect(await api.sentBatches.isEmpty)
     }
 
     @Test("Opening a trusted link before login persists it without accepting a group")
@@ -961,6 +1043,8 @@ struct SharedShoppingViewModelTests {
         #expect(!model.draft.isEditorPresented)
         #expect(await credentials.loadOperation() == original)
         let uncertainNotice = try #require(model.presentedNotice)
+        #expect(model.alertNotice == nil)
+        #expect(model.pendingAddition?.items.map(\.name) == ["Bread"])
         #expect(uncertainNotice.storeDestination == nil)
         #expect(!model.openNoticeStore(uncertainNotice))
         await model.addManualItem()
@@ -1823,20 +1907,27 @@ private actor SharedFlowAPI: SharedShoppingAPI, SharedAccountDeletionAPI {
         failCurrentUser = fails
     }
 
+    private var retainedStores = Set<UUID>()
+
+    func allowPurchase(keepingStores: Bool) {
+        if keepingStores { retainedStores = Set(purchaseItems.map(\.storeId)) }
+        purchaseError = nil
+    }
+
     func allowPurchaseButFailRefresh() {
         purchaseError = nil
         failRefreshAfterPurchase = true
     }
 
-    func preparePurchaseItems() throws -> [SharedItem] {
+    func preparePurchaseItems(count: Int = 5) throws -> [SharedItem] {
         let groupID = try #require(session.user.group).id
         let firstStore = UUID()
         let secondStore = UUID()
-        purchaseItems = (0..<6).map { index in
+        purchaseItems = (0...count).map { index in
             SharedItem(
                 id: UUID(),
                 groupId: groupID,
-                storeId: index < 5 ? firstStore : secondStore,
+                storeId: index < count ? firstStore : secondStore,
                 name: "Producto \(index)",
                 quantity: nil,
                 status: "pending",
@@ -1869,14 +1960,14 @@ private actor SharedFlowAPI: SharedShoppingAPI, SharedAccountDeletionAPI {
         )
     }
 
-    func changeFirstPurchaseItem() {
+    func changeFirstPurchaseItem(quantity: String? = nil) {
         guard let item = purchaseItems.first else { return }
         purchaseItems[0] = SharedItem(
             id: item.id,
             groupId: item.groupId,
             storeId: item.storeId,
             name: "Editado por otra persona",
-            quantity: item.quantity,
+            quantity: quantity ?? item.quantity,
             status: "pending",
             version: 2,
             createdBy: item.createdBy,
@@ -1920,6 +2011,8 @@ private actor SharedFlowAPI: SharedShoppingAPI, SharedAccountDeletionAPI {
     let acceptanceGate: SharedFlowGate?
     let acceptanceError: SharedAPIError?
     let firstBatchError: SharedAPIError?
+    var failThirdBatch = false
+    func interruptSecondPart() { failThirdBatch = true }
     let previewError: SharedAPIError
 
     init(
@@ -2038,7 +2131,7 @@ private actor SharedFlowAPI: SharedShoppingAPI, SharedAccountDeletionAPI {
         if hideStoresAfterPurchaseConflict, !sentPurchases.isEmpty {
             return []
         }
-        return try Set(purchaseItems.map(\.storeId)).map { id in
+        return try Set(purchaseItems.map(\.storeId)).union(retainedStores).map { id in
             let count = purchaseItems.filter { $0.storeId == id && $0.status == "pending" }.count
             return SharedStore(
                 id: id,
@@ -2054,7 +2147,7 @@ private actor SharedFlowAPI: SharedShoppingAPI, SharedAccountDeletionAPI {
     }
     func archivedStores(groupID: UUID, token: String) async throws -> [SharedStore] { [] }
     func groupCapacity(groupID: UUID, token: String) async throws -> SharedGroupCapacity {
-        let count = Set(purchaseItems.map(\.storeId)).count
+        let count = Set(purchaseItems.map(\.storeId)).union(retainedStores).count
         return try SharedGroupCapacity(
             groupId: groupID,
             capacityOwnerUserId: session.user.id,
@@ -2103,6 +2196,7 @@ private actor SharedFlowAPI: SharedShoppingAPI, SharedAccountDeletionAPI {
     func addItems(_ request: AddItemsRequest, groupID: UUID, token: String) async throws -> [SharedItem] {
         requestCount += 1
         sentBatches.append(request)
+        if failThirdBatch && sentBatches.count == 3 { throw SharedAPIError.transport }
         await batchGate?.pause()
         if sentBatches.count == 1, let firstBatchError {
             throw firstBatchError
@@ -2335,7 +2429,45 @@ extension SharedShoppingViewModelTests {
         #expect(await credentials.loadOperation() == nil)
     }
 
-    @Test("Reloading deselects changed products and preserves other checks", arguments: [false, true])
+    @Test func homeStoreSwitchPreservesInputAndRestoresSelectionWithoutWriting() async throws {
+        let api = SharedFlowAPI()
+        let items = try await api.preparePurchaseItems()
+        let model = try makeModel(api: api, credentials: MemorySharedCredentialStore(session: api.session))
+        await model.load()
+        let first = try #require(model.stores.first { $0.id == items[0].storeId })
+        let second = try #require(model.stores.first { $0.id == items[5].storeId })
+        model.draft.text = "Arroz y café"
+        await model.chooseHomeStore(first)
+        model.togglePurchaseItem(items[0])
+        let reads = await api.requestCount
+        await model.chooseHomeStore(first)
+        #expect(await api.requestCount == reads)
+        await model.chooseHomeStore(second)
+        #expect(model.purchaseSelection.isEmpty)
+        await model.chooseHomeStore(first)
+        #expect(model.purchaseSelection == [items[0]])
+        #expect(model.draft.text == "Arroz y café")
+        #expect(model.homePendingCount == model.items.count)
+        #expect(await api.sentPurchases.isEmpty)
+        #expect(await api.sentBatches.isEmpty)
+    }
+
+    @Test func homeManualEntryUsesCurrentStoreWithoutDiscardingTheDraft() async throws {
+        let api = SharedFlowAPI()
+        _ = try await api.preparePurchaseItems()
+        let saved = ShoppingDraftItem(name: "Pan", store: "Aldi")
+        let model = try makeModel(api: api, credentials: MemorySharedCredentialStore(session: api.session), items: [saved])
+        await model.load()
+        let store = try #require(model.stores.first)
+        await model.chooseHomeStore(store)
+        model.beginHomeProduct()
+        #expect(model.draft.isEditorPresented)
+        #expect(model.draft.editorItem.store == store.name)
+        #expect(model.draft.items == [saved])
+        #expect(await api.sentBatches.isEmpty)
+    }
+
+    @Test("Reloading holds changed products for review and preserves other checks", arguments: [false, true])
     func reloadingReconcilesSelection(changingStore: Bool) async throws {
         let api = SharedFlowAPI()
         let items = try await api.preparePurchaseItems()
@@ -2354,17 +2486,18 @@ extension SharedShoppingViewModelTests {
         } else {
             await model.refresh()
         }
-        #expect(model.purchaseSelection == [items[1]])
-        #expect(!model.purchaseSelectionNeedsReview)
+        #expect(model.purchaseSelection == Array(items.prefix(2)))
+        #expect(model.purchaseSelectionNeedsReview)
+        #expect(!model.canFinalizePurchase)
+        let changes = model.purchaseRevisions
+        #expect(changes.map(\.id) == [items[0].id])
+        await model.finalizePurchase()
+        #expect(await api.sentPurchases.isEmpty)
+        await model.refresh()
+        #expect(model.purchaseRevisions == changes)
+        #expect(model.applySelection(changes, including: [items[0].id]))
         #expect(model.canFinalizePurchase)
         #expect(await api.sentPurchases.isEmpty)
-        let notice = try #require(model.presentedNotice)
-        model.dismissPresentedNotice(notice)
-        await model.refresh()
-        #expect(model.presentedNotice == nil)
-        #expect(model.canFinalizePurchase)
-        let changed = try #require(model.items.first { $0.id == items[0].id })
-        model.togglePurchaseItem(changed)
         await model.finalizePurchase()
         let request = try #require(await api.sentPurchases.first)
         #expect(request.items.first { $0.id == items[0].id }?.expectedVersion == 2)
@@ -2397,10 +2530,12 @@ extension SharedShoppingViewModelTests {
             #expect(await api.sentPurchases.count == 1)
             return
         }
+        #expect(model.purchaseRejected)
+        #expect(!model.canFinalizePurchase)
+        #expect(model.applySelection(model.purchaseRevisions, including: []))
         #expect(model.purchaseSelection == [items[1]])
         #expect(!model.purchaseSelectionNeedsReview)
         #expect(model.canFinalizePurchase)
-        #expect(model.notice != nil)
         #expect(await api.sentPurchases.count == 1)
         await model.finalizePurchase()
         let requests = await api.sentPurchases
@@ -2413,6 +2548,26 @@ extension SharedShoppingViewModelTests {
 
 
 extension SharedShoppingViewModelTests {
+    @Test(arguments: [true, false])
+    func completedPurchaseRequiresVerifiedEmptyStore(keepingStores: Bool) async throws {
+        let api = SharedFlowAPI()
+        let items = try await api.preparePurchaseItems()
+        await api.allowPurchase(keepingStores: keepingStores)
+        let model = try makeModel(api: api, credentials: MemorySharedCredentialStore(session: api.session))
+        await model.load()
+        model.selectedStoreID = items[0].storeId
+        await model.loadSelectedStore()
+        model.togglePurchaseItem(items[0])
+        await model.finalizePurchase()
+        #expect(!model.completedStorePurchase)
+        for item in model.items { model.togglePurchaseItem(item) }
+        await model.finalizePurchase()
+        #expect(model.completedStorePurchase == keepingStores)
+        #expect((model.selectedStoreID != nil) == keepingStores)
+        await model.loadSelectedStore()
+        #expect(!model.completedStorePurchase)
+    }
+
     @Test
     func `a confirmed purchase does not reappear when refreshing the list fails`() async throws {
         let api = SharedFlowAPI()
@@ -2621,7 +2776,7 @@ extension SharedShoppingViewModelTests {
         #expect(model.storeItemsState == .failed)
         #expect(!model.canFinalizePurchase)
         #expect(!model.items.contains(products[0]))
-        #expect(model.purchaseSelection == [products[0]])
+        #expect(model.purchaseSelection.isEmpty)
     }
 }
 
@@ -2751,7 +2906,8 @@ extension SharedShoppingViewModelTests {
         await model.refresh()
         #expect(model.purchaseSelection == [products[1]])
         #expect(model.canFinalizePurchase)
-        #expect(model.presentedNotice != nil)
+        #expect(model.departures.map(\.reason) == [.unavailable])
+        #expect(model.departures.first?.id == products[0].id)
         #expect(await api.sentPurchases.isEmpty)
     }
 
@@ -2782,7 +2938,7 @@ extension SharedShoppingViewModelTests {
 
 
 extension SharedShoppingViewModelTests {
-    @Test("An edit conflict closes the unavailable product only after a successful reload", arguments: [false, true])
+    @Test("An unavailable product can only be reused after a successful reload", arguments: [false, true])
     func unavailableEditConflict(refreshFails: Bool) async throws {
         let api = SharedFlowAPI()
         let products = try await api.preparePurchaseItems()
@@ -2803,23 +2959,22 @@ extension SharedShoppingViewModelTests {
         #expect(await credentials.loadOperation() == nil)
         #expect(model.editName == "Mi propuesta sin guardar")
         #expect(!model.canSaveItemEdit)
-        #expect(model.presentedNotice != nil)
         #expect(await api.sentItemChanges.count == 1)
+        #expect(model.isItemEditorPresented)
+        #expect(model.editingItem?.id == products[0].id)
+        #expect(model.editItemMissing == !refreshFails)
+        model.closeItemEdit(asNew: true)
         if refreshFails {
-            #expect(model.isItemEditorPresented)
-            #expect(model.editingItem?.id == products[0].id)
             #expect(model.storeItemsState == .failed)
+            #expect(model.isItemEditorPresented)
         } else {
-            #expect(!model.isItemEditorPresented)
-            #expect(model.editingItem == nil)
-            #expect(model.latestEditingItem == nil)
-            #expect(!model.items.contains { $0.id == products[0].id })
-            #expect(!model.canPresentRootNotice)
-            model.itemEditorPresentationDidDismiss()
-            #expect(model.canPresentRootNotice)
-            let notice = try #require(model.presentedNotice)
-            model.dismissPresentedNotice(notice)
             #expect(model.presentedNotice == nil)
+            #expect(!model.isItemEditorPresented)
+            #expect(!model.draft.isEditorPresented)
+            model.itemEditorPresentationDidDismiss()
+            #expect(model.draft.isEditorPresented)
+            #expect(model.draft.editorItem.name == "Mi propuesta sin guardar")
+            #expect(await api.sentItemChanges.count == 1)
         }
     }
 }
@@ -3319,5 +3474,207 @@ extension SharedShoppingViewModelTests {
         #expect(await credentials.loadSession() == nil)
         #expect(await credentials.loadOperation() == nil)
         #expect(relaunched.draft.items == [draft])
+    }
+}
+
+extension SharedShoppingViewModelTests {
+    @Test
+    func reviewEachRemoteFieldBeforeUpdatingTheVersion() async throws {
+        let api = SharedFlowAPI()
+        let items = try await api.preparePurchaseItems()
+        let model = try makeModel(api: api, credentials: MemorySharedCredentialStore(session: api.session))
+        await model.load()
+        model.selectedStoreID = items[0].storeId
+        await model.loadSelectedStore()
+        model.beginEditingItem(items[0])
+        #expect(!model.canSaveItemEdit)
+        model.editName = "Mi producto"
+        model.editQuantity = "2 paquetes"
+        await api.changeFirstPurchaseItem(quantity: "3 kg")
+        await model.refresh()
+        let latest = try #require(model.latestEditingItem)
+        #expect(model.editConflicts == [.name, .quantity])
+        model.resolveEdit(.name, using: items[0], keepMine: false)
+        #expect(model.editName == "Mi producto")
+        model.resolveEdit(.name, using: latest, keepMine: true)
+        #expect(model.editConflicts == [.quantity])
+        #expect(!model.canSaveItemEdit)
+        model.resolveEdit(.quantity, using: latest, keepMine: false)
+        #expect(model.editName == "Mi producto")
+        #expect(model.editQuantity == "3 kg")
+        #expect(model.canSaveItemEdit)
+        #expect(model.editingItem?.version == latest.version)
+        model.closeItemEdit()
+        #expect(model.editingItem == nil)
+        #expect(await api.sentItemChanges.isEmpty)
+    }
+}
+
+extension SharedShoppingViewModelTests {
+    @Test
+    func oversizedAdditionRequiresConsentAndResumesOnlyRemainingParts() async throws {
+        let api = SharedFlowAPI(firstBatchError: .server(
+            status: 413, code: "body_too_large", requestID: UUID(), retryAfter: nil
+        ))
+        await api.interruptSecondPart()
+        let credentials = MemorySharedCredentialStore(session: api.session)
+        let rows = ["A", "B", "C"].map { ShoppingDraftItem(name: "Pan " + $0, store: $0) }
+        let model = try makeModel(api: api, credentials: credentials, items: rows)
+        await model.load()
+        await model.addDraftItems()
+        let review = try #require(model.delivery)
+        #expect(review.needsApproval)
+        #expect(review.total == 3)
+        await model.retryPendingOperation()
+        #expect(await api.sentBatches.count == 1)
+        await model.reviewDelivery(confirm: true)
+        #expect(model.delivery?.confirmed == 1)
+        #expect(model.draft.items == Array(rows.dropFirst()))
+        let reopened = try makeModel(api: api, credentials: credentials, items: model.draft.items)
+        await reopened.load()
+        #expect(reopened.delivery?.confirmed == 1)
+        await reopened.retryPendingOperation()
+        let sent = await api.sentBatches
+        try #require(sent.count == 5)
+        #expect(sent[1] == review.remaining[0].request)
+        #expect(sent[2] == sent[3])
+        #expect(sent[4] == review.remaining[2].request)
+        #expect(reopened.draft.items.isEmpty)
+        #expect(await credentials.loadOperation() == nil)
+    }
+}
+
+extension SharedShoppingViewModelTests {
+    @Test
+    func legacyPendingAdditionConsumesOnlyMatchingDeviceRows() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let disk = FileDraftPersistence(fileURL: directory.appendingPathComponent("draft-v1.json"))
+        let api = SharedFlowAPI(firstBatchError: nil)
+        let session = api.session
+        let group = try #require(session.user.group)
+        let home = disk.scoped(DraftScope(user: session.user.id, group: group.id))
+        let sent = ShoppingDraftItem(name: "Pan", store: "A")
+        let kept = ShoppingDraftItem(name: "Arroz", store: "B")
+        try await disk.save(ShoppingDraftSnapshot(text: "Otra entrada", items: [sent, kept]))
+        try await home.save(ShoppingDraftSnapshot(items: [sent]))
+        let operation = PendingSharedOperation.addItems(
+            userID: session.user.id, groupID: group.id,
+            request: AddItemsRequest(operationId: UUID(), items: [
+                SharedNewItem(name: sent.name, quantity: nil, store: .newName(sent.store))
+            ]),
+            sourceDraft: ShoppingDraftSnapshot(items: [sent])
+        )
+        let credentials = MemorySharedCredentialStore(session: session, operation: operation)
+        let model = try makeIntentModel(api: api, credentials: credentials, persistence: disk)
+        await model.load()
+        await model.retryPendingOperation()
+        #expect(model.pendingOperation == nil)
+        #expect(model.draft.items == [sent])
+        #expect(try await home.load()?.items == [sent])
+        #expect(try await disk.load()?.items == [kept])
+        #expect(try await disk.load()?.text == "Otra entrada")
+        await model.addDraftItems()
+        #expect(try await home.load()?.items.isEmpty == true)
+        #expect(try await disk.load()?.items == [kept])
+    }
+}
+
+extension SharedFlowAPI {
+    func rejectMixedPurchase() {
+        let destination = purchaseItems[5].storeId
+        let changed = ["purchased", "cancelled", "pending"].map { status in
+            let row = purchaseItems.removeFirst()
+            return SharedItem(
+                id: row.id, groupId: row.groupId, storeId: status == "pending" ? destination : row.storeId,
+                name: row.name, quantity: row.quantity, status: status, version: 2,
+                createdBy: row.createdBy, createdAt: row.createdAt, purchasedBy: nil, purchasedAt: nil
+            )
+        }
+        purchaseItems.append(changed[2])
+        changeFirstPurchaseItem(quantity: "12 kg")
+        purchaseError = .server(status: 409, code: "item_conflict", requestID: UUID(),
+                                retryAfter: nil, conflicts: changed + [purchaseItems[0]])
+    }
+
+    func throttlePurchase() {
+        purchaseError = .server(status: 429, code: "rate_limited", requestID: UUID(), retryAfter: 60)
+    }
+}
+
+extension SharedShoppingViewModelTests {
+    @Test
+    func mixedConflictSeparatesVerifiedReasonsAndRequiresExplicitSelection() async throws {
+        let api = SharedFlowAPI()
+        let rows = try await api.preparePurchaseItems()
+        let model = try makeModel(api: api, credentials: MemorySharedCredentialStore(session: api.session))
+        await model.load()
+        model.selectedStoreID = rows[0].storeId
+        await model.loadSelectedStore()
+        for row in rows.prefix(5) { model.togglePurchaseItem(row) }
+        await api.rejectMixedPurchase()
+        await model.finalizePurchase()
+        #expect(model.departures.map(\.reason) == [.bought, .removed, .moved(rows[5].storeId)])
+        #expect(model.purchaseSelection == Array(rows[3...4]))
+        #expect(model.purchaseRevisions.first?.current.quantity == "12 kg")
+        #expect(model.highlights?.quantities == [rows[3].id])
+        #expect(!model.canFinalizePurchase)
+        model.acknowledgeDepartures()
+        #expect(model.applySelection(model.purchaseRevisions, including: [rows[3].id]))
+        #expect(await api.sentPurchases.count == 1)
+        await model.finalizePurchase()
+        #expect(await api.sentPurchases.last?.items.map(\.expectedVersion) == [2, 1])
+        #expect(model.purchaseSelection.isEmpty)
+        #expect(model.completedStorePurchase == false)
+        model.selectedStoreID = rows[5].storeId
+        await model.loadSelectedStore()
+        #expect(model.purchaseSelection.isEmpty)
+        #expect(model.items.contains { $0.id == rows[2].id })
+    }
+
+    @Test
+    func staleRevisionAndEmptySelectionCannotAuthorizePurchase() async throws {
+        let api = SharedFlowAPI()
+        let rows = try await api.preparePurchaseItems()
+        let model = try makeModel(api: api, credentials: MemorySharedCredentialStore(session: api.session))
+        await model.load()
+        model.selectedStoreID = rows[0].storeId
+        await model.loadSelectedStore()
+        model.togglePurchaseItem(rows[0])
+        await api.changeFirstPurchaseItem()
+        await model.refresh()
+        let stale = model.purchaseRevisions
+        #expect(!model.applySelection(stale, including: []))
+        await api.configurePendingItems(error: .transport)
+        await model.refresh()
+        #expect(model.purchaseRevisions == stale)
+        #expect(!model.applySelection(stale, including: [rows[0].id]))
+        await api.configurePendingItems()
+        await api.removeFirstPurchaseItem()
+        await model.refresh()
+        #expect(!model.applySelection(stale, including: [rows[0].id]))
+        #expect(model.purchaseSelection.isEmpty)
+        #expect(model.departures.count == 1)
+        await model.finalizePurchase()
+        #expect(await api.sentPurchases.isEmpty)
+    }
+
+    @Test
+    func selectionLimitAndThrottledRetryPreserveOriginalPurchase() async throws {
+        let api = SharedFlowAPI()
+        let rows = try await api.preparePurchaseItems(count: 51)
+        let model = try makeModel(api: api, credentials: MemorySharedCredentialStore(session: api.session))
+        await model.load()
+        model.selectedStoreID = rows[0].storeId
+        await model.loadSelectedStore()
+        for row in rows.prefix(51) { model.togglePurchaseItem(row) }
+        #expect(model.purchaseSelection == Array(rows.prefix(50)))
+        await api.throttlePurchase()
+        await model.finalizePurchase()
+        #expect(model.hasPendingPurchase)
+        #expect(model.retryNotBefore != nil)
+        await model.retryPendingOperation()
+        #expect(await api.sentPurchases.count == 1)
+        #expect(model.purchaseSelection.count == 50)
     }
 }

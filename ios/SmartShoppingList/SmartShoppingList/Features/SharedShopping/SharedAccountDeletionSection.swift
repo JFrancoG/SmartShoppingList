@@ -12,7 +12,7 @@ struct SharedAccountDeletionSection: View {
     var body: some View {
         if deletion.isAvailable,
            viewModel.session != nil || deletion.pending != nil || deletion.storageFailed {
-            Section("Account deletion") {
+            Section {
                 switch deletion.phase {
                 case .review, .verifyingIdentity, .authorized:
                     if deletion.pending != nil {
@@ -40,7 +40,7 @@ struct SharedAccountDeletionSection: View {
                             .foregroundStyle(.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if deletion.isBusy {
+                    if deletion.isBusy && !deletion.needsStatusRefresh {
                         ProgressView("Updating deletion request…")
                     }
                 }
@@ -48,7 +48,7 @@ struct SharedAccountDeletionSection: View {
                     if deletion.pending != nil || deletion.storageFailed {
                         Text("View details")
                     } else {
-                        Text("Delete account")
+                        Text("Delete account").foregroundStyle(.danger)
                     }
                 }
             }
@@ -56,12 +56,7 @@ struct SharedAccountDeletionSection: View {
 
             if deletion.needsStatusRefresh {
                 Section {
-                    SharedAccountDeletionAction(title: "Check status") {
-                        Task {
-                            await viewModel.checkAccountDeletion()
-                        }
-                    }
-                    .disabled(!viewModel.canRefresh)
+                    DeletionStatusAction(model: viewModel)
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -98,3 +93,23 @@ struct SharedAccountDeletionSection: View {
     }
 }
 #endif
+
+struct DeletionStatusAction: View {
+    let model: SharedShoppingViewModel
+    @State private var checking = false
+
+    var body: some View {
+        let local = model.accountDeletion.pending?.lastStatus?.status == .completed
+        if model.accountDeletion.statusOffline && !local {
+            Label("No connection", systemImage: "wifi.slash").foregroundStyle(.warning)
+        }
+        ShoppingProgressButton(title: local ? "Retry" : "Check status", busy: checking || model.accountDeletion.isBusy) {
+            checking = true
+            Task {
+                await model.checkAccountDeletion()
+                checking = false
+            }
+        }
+        .disabled(!model.canRefresh)
+    }
+}

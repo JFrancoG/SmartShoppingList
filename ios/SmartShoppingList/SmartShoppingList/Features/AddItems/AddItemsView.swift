@@ -7,6 +7,26 @@ import SwiftUI
 }
 
 struct AddItemsView: View {
+    @Environment(\.shoppingWindowID) private var windowID
+
+    private var ownsEditor: Bool {
+        guard let shared, let windowID else { return true }
+        return shared.windows.presenter == windowID
+    }
+
+    private func setDraftVisible(_ visible: Bool) {
+        if let shared, let windowID {
+            shared.setDraftVisible(visible && shared.windows.settingsOwner != windowID, in: windowID)
+        } else {
+            viewModel.setActive(visible)
+        }
+    }
+
+    private func focusWindow() {
+        guard let shared, let windowID else { return }
+        shared.windows.focus(windowID, locked: shared.hasSharedSheet)
+    }
+
     @Environment(\.scenePhase) private var scenePhase
     @AccessibilityFocusState private var focusedControl: DraftItemAccessibilityTarget?
     @State private var editorOriginID: UUID?
@@ -22,10 +42,6 @@ struct AddItemsView: View {
         NavigationStack {
             ScrollViewReader { scrollProxy in
                 Form {
-                    if !viewModel.hasLoaded {
-                        ProgressView("Restoring draft…")
-                    }
-
                     if let shared {
                         SharedOperationSection(viewModel: shared)
                         SharedGroupSelector(viewModel: shared)
@@ -52,6 +68,7 @@ struct AddItemsView: View {
                                 Button("Add manually", systemImage: "plus") {
                                     editorOriginID = nil
                                     focusedControl = nil
+                                    focusWindow()
                                     viewModel.beginAddingItem()
                                 }
                                 .buttonStyle(ShoppingActionButtonStyle())
@@ -80,6 +97,7 @@ struct AddItemsView: View {
                                 DraftItemRow(item: item, accessibilityFocus: $focusedControl) {
                                     editorOriginID = item.id
                                     focusedControl = nil
+                                    focusWindow()
                                     viewModel.beginEditingItem(item)
                                 } onRemove: {
                                     viewModel.removeItem(id: item.id)
@@ -101,6 +119,7 @@ struct AddItemsView: View {
                                     systemImage: "plus"
                                 ) {
                                     Task {
+                                        focusWindow()
                                         await shared.addDraftItems()
                                     }
                                 }
@@ -113,7 +132,7 @@ struct AddItemsView: View {
                     }
 
                     if let shared, shared.hasLoaded, shared.group == nil {
-                        if shared.hasUnverifiedGroups {
+                        if shared.hasUnverifiedGroups, shared.readFailure == nil {
                             Section {
                                 Text("Your groups haven’t been checked yet. Connect and refresh to see your shopping lists.")
                                     .foregroundStyle(.textSecondary)
@@ -149,6 +168,13 @@ struct AddItemsView: View {
                     }
                 }
                 .modifier(ShoppingFormStyle())
+                .opacity(viewModel.hasLoaded ? 1 : 0)
+                .accessibilityHidden(!viewModel.hasLoaded)
+                .overlay {
+                    if !viewModel.hasLoaded {
+                        ProgressView("Restoring draft…")
+                    }
+                }
                 .disabled(!viewModel.hasLoaded || viewModel.isReceivingIntent)
                 .navigationTitle(shared?.group?.name ?? String(localized: "Add"))
                 .navigationBarTitleDisplayMode(.inline)
@@ -158,7 +184,10 @@ struct AddItemsView: View {
                             .labelStyle(.iconOnly)
                     }
                 }
-                .sheet(isPresented: $viewModel.isEditorPresented, onDismiss: {
+                .sheet(isPresented: Binding(
+                    get: { ownsEditor && viewModel.isEditorPresented },
+                    set: { if ownsEditor { viewModel.isEditorPresented = $0 } }
+                ), onDismiss: {
                     viewModel.editorPresentationDidDismiss()
                     restoreEditorFocus(using: scrollProxy)
                 }) {
@@ -170,9 +199,9 @@ struct AddItemsView: View {
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     switch phase {
                     case .active:
-                        viewModel.setActive(true)
+                        setDraftVisible(true)
                     case .background:
-                        viewModel.setActive(false)
+                        setDraftVisible(false)
                     case .inactive:
                         break
                     @unknown default:
@@ -180,7 +209,7 @@ struct AddItemsView: View {
                     }
                 }
                 .onDisappear {
-                    viewModel.setActive(false)
+                    setDraftVisible(false)
                 }
             }
         }

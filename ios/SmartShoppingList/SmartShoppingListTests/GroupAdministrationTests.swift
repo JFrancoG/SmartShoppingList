@@ -197,6 +197,50 @@ struct GroupAdministrationTests {
         #expect(model.group?.creatorUserId == fixture.group.creatorUserId)
     }
 
+    @Test
+    func linksStayBoundToTheirInvitationAcrossRefreshAndRevocation() async throws {
+        let fixture = try SharedPreviewFixture.sample()
+        let credentials = MemorySharedCredentialStore(session: fixture.session)
+        let api = GroupAdministrationAPI(fixture: fixture, credentials: credentials)
+        let model = try makeModel(api: api, credentials: credentials, draft: fixture.draft)
+        await model.load()
+        await model.openInvitations()
+        await model.createInvitation()
+        let first = try #require(model.invitations.first)
+        let firstURL = try #require(model.shareableLink(for: first, at: .now))
+        await model.createInvitation()
+        let second = try #require(model.invitations.first)
+        let secondURL = try #require(model.shareableLink(for: second, at: .now))
+        #expect(firstURL != secondURL)
+        #expect(model.shareableLink(for: first, at: first.expiresAt) == nil)
+        await model.openInvitations()
+        #expect(model.shareableLink(for: first, at: .now) == firstURL)
+        await model.revokeInvitation(first)
+        await model.revokeInvitation(first)
+        #expect(await api.revokedIDs == [first.id])
+        #expect(model.shareableLink(for: first, at: .now) == nil)
+        #expect(model.shareableLink(for: second, at: .now) == secondURL)
+        await model.logout()
+        #expect(model.shareableLink(for: second, at: .now) == nil)
+        #expect(model.shareURL == nil)
+    }
+
+    @Test
+    func avatarAndInvitationStates() throws {
+        #expect(ShoppingAvatar.initials("  María   García Fernández ") == "MG")
+        #expect(ShoppingAvatar.initials("Álvaro") == "Á")
+        #expect(ShoppingAvatar.initials(nil).isEmpty)
+        #expect(ShoppingAvatar.initials("  ").isEmpty)
+        let fixture = try SharedPreviewFixture.sample()
+        let base = fixture.invitation
+        for accepted in [true, false] {
+            let row = SharedInvitation(id: base.id, groupId: base.groupId, createdAt: base.createdAt,
+                                       expiresAt: base.expiresAt, revokedAt: accepted ? nil : base.createdAt,
+                                       acceptedAt: accepted ? base.createdAt : nil, acceptedBy: nil)
+            #expect(!row.isActive(at: base.createdAt))
+        }
+    }
+
     private func makeModel(
         api: GroupAdministrationAPI,
         credentials: MemorySharedCredentialStore,
@@ -419,11 +463,20 @@ private actor GroupAdministrationAPI: SharedShoppingAPI {
     func createGroup(_ request: CreateGroupRequest, token: String) async throws -> SharedGroup {
         throw SharedAPIError.configuration
     }
+    private var links: [SharedInvitation] = []
+    private(set) var revokedIDs: [UUID] = []
     func createInvitation(groupID: UUID, token: String) async throws -> CreatedInvitation {
-        throw SharedAPIError.configuration
+        let row = SharedInvitation(id: UUID(), groupId: groupID, createdAt: .now,
+                                   expiresAt: Date().addingTimeInterval(86_400), revokedAt: nil,
+                                   acceptedAt: nil, acceptedBy: nil)
+        links.append(row)
+        return CreatedInvitation(invitation: row, url: fixture.createdInvitation.url.appendingPathComponent(row.id.uuidString))
     }
-    func invitations(groupID: UUID, token: String) async throws -> [SharedInvitation] { [] }
-    func revokeInvitation(groupID: UUID, invitationID: UUID, token: String) async throws {}
+    func invitations(groupID: UUID, token: String) async throws -> [SharedInvitation] { links }
+    func revokeInvitation(groupID: UUID, invitationID: UUID, token: String) async throws {
+        revokedIDs.append(invitationID)
+        links.removeAll { $0.id == invitationID }
+    }
     func previewInvitation(_ invitation: PendingInvitation, token: String) async throws -> InvitationPreview {
         throw SharedAPIError.configuration
     }

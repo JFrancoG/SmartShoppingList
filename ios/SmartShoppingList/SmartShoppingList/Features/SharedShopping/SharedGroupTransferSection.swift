@@ -3,58 +3,85 @@ import SwiftUI
 struct SharedGroupTransferSection: View {
     let viewModel: SharedShoppingViewModel
     let transfer: SharedGroupTransfer
+    @State private var resolving: SharedGroupTransferAction?
+    @State private var reviewing = false
+
+    private func resolve(_ action: SharedGroupTransferAction) {
+        guard resolving == nil else { return }
+        resolving = action
+        Task {
+            defer { resolving = nil }
+            guard viewModel.administration?.pendingTransfer?.id == transfer.id, transfer.expiresAt > .now else { return }
+            await viewModel.resolveGroupTransfer(action)
+            reviewing = false
+        }
+    }
 
     var body: some View {
-        Section {
-            if let member = viewModel.groupMember(id: transfer.recipientUserId) {
-                LabeledContent("Proposed administrator") {
-                    SharedGroupMemberLabel(
-                        member: member,
-                        isCurrentUser: member.id == viewModel.session?.user.id,
-                        isAdministrator: false,
-                        showsIdentifier: viewModel.memberNeedsIdentifier(member)
-                    )
-                }
-            } else {
-                Text("Proposed member ID: \(transfer.recipientUserId.uuidString.lowercased())")
-            }
-            Text("Expires on \(transfer.expiresAt, format: .dateTime.day().month().year().hour().minute())")
-                .foregroundStyle(.textSecondary)
-            if viewModel.administration?.capabilities.canAcceptTransfer == true {
-                Button("Accept administration", systemImage: "checkmark") {
-                    Task {
-                        await viewModel.resolveGroupTransfer(.accept)
+        Section("Pending transfer") {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                if transfer.expiresAt <= context.date {
+                    Text("Expired").foregroundStyle(.textSecondary)
+                } else if viewModel.administration?.capabilities.canAcceptTransfer == true {
+                    ShoppingProgressButton(title: "Review proposal") { reviewing = true }
+                        .accessibilityIdentifier("members.proposal")
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        identity(transfer.recipientUserId)
+                        expiry
+                        if viewModel.administration?.capabilities.canWithdrawTransfer == true {
+                            Button("Withdraw proposal", role: .destructive) { resolve(.withdraw) }
+                                .disabled(!viewModel.canMutate)
+                        }
                     }
                 }
-                .buttonStyle(ShoppingActionButtonStyle())
-                .disabled(!viewModel.canMutate)
-                Button("Decline transfer", role: .destructive) {
-                    Task {
-                        await viewModel.resolveGroupTransfer(.reject)
-                    }
-                }
-                .buttonStyle(ShoppingActionButtonStyle())
-                .disabled(!viewModel.canMutate || viewModel.administration?.capabilities.canRejectTransfer != true)
             }
-            if viewModel.administration?.capabilities.canWithdrawTransfer == true {
-                Button("Withdraw proposal", role: .destructive) {
-                    Task {
-                        await viewModel.resolveGroupTransfer(.withdraw)
-                    }
-                }
-                .buttonStyle(ShoppingActionButtonStyle())
-                .disabled(!viewModel.canMutate)
-            }
-        } header: {
-            Text("Pending transfer")
-        } footer: {
-            Text("Accepting makes you responsible for invitations and group administration. The previous administrator stays as a member.")
-            Text("Group capacity follows the new administrator’s plan. Existing data is kept; if a limit is exceeded, only additions that increase usage are blocked.")
         }
         .listRowBackground(Color.surface)
+        .sheet(isPresented: $reviewing) {
+            ShoppingSheet(title: "Review proposal") {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let group = viewModel.group { Text(verbatim: group.name).font(.headline) }
+                    Text("Proposed by").font(.subheadline).foregroundStyle(.textSecondary)
+                    identity(transfer.proposerUserId)
+                    Text("Accepting makes you responsible for invitations and group administration. The previous administrator stays as a member.")
+                    Text("Group capacity follows the new administrator’s plan. Existing data is kept; if a limit is exceeded, only additions that increase usage are blocked.")
+                    expiry
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        if context.date < transfer.expiresAt && viewModel.administration?.pendingTransfer?.id == transfer.id {
+                            ShoppingSheetActions {
+                                ShoppingProgressButton(title: "Decline", busy: resolving == .reject, outlined: true) {
+                                    resolve(.reject)
+                                }.disabled(!viewModel.canMutate || viewModel.administration?.capabilities.canRejectTransfer != true)
+                            } primary: {
+                                ShoppingProgressButton(title: "Accept", busy: resolving == .accept) {
+                                    resolve(.accept)
+                                }.disabled(!viewModel.canMutate || viewModel.administration?.capabilities.canAcceptTransfer != true)
+                            }
+                        } else { Text("Expired") }
+                    }
+                }
+            }.interactiveDismissDisabled(resolving != nil)
+        }
+    }
+
+    private var expiry: some View {
+        Text("Expires on \(transfer.expiresAt, format: .dateTime.day().month().year().hour().minute())")
+            .font(.subheadline).foregroundStyle(.textSecondary)
+    }
+
+    @ViewBuilder private func identity(_ id: UUID) -> some View {
+        if let member = viewModel.groupMember(id: id) {
+            SharedGroupMemberLabel(
+                member: member, isCurrentUser: id == viewModel.session?.user.id,
+                isAdministrator: id == viewModel.group?.administratorUserId,
+                identifier: viewModel.memberIdentifier(member)
+            )
+        } else {
+            Text("Member ID: \(id.uuidString.lowercased())")
+        }
     }
 }
-
 #Preview("Transfer · ES", traits: .sharedShopping(.groupTransferRecipient)) {
     @Previewable @Environment(SharedShoppingViewModel.self) var viewModel
     Form {

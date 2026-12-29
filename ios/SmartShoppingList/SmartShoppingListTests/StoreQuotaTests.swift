@@ -5,6 +5,68 @@ import Testing
 @Suite(.tags(.fast))
 @MainActor
 struct StoreQuotaTests {
+    #if DEBUG
+    @Test
+    func fullCapacityPurchaseFreesStoreBeforeExplicitRestoration() async throws {
+        let model = try SharedPreviewSupport.aiValidationViewModel(emptyInterpretation: false, fullCapacity: true)
+        await model.load()
+        model.visibleStoreManagementGroupID = try #require(model.group).id
+        await model.loadStoreManagement()
+        #expect(model.stores.map(\.pendingItemCount) == [3, 2, 1])
+        let target = try #require(model.archivedStores.first)
+        let lidl = try #require(model.stores.first { $0.name == "Lidl sur" })
+        #expect(!model.canChangeStoreState(target, action: .restore))
+        let inventory = try await model.capacityInventory(for: lidl)
+        let coffee = try #require(inventory.products.first)
+        #expect(coffee.name == "Café molido" && coffee.quantity == "2 paquetes")
+        await model.refreshOnActivation()
+        #expect(model.purchaseFeedbackID == nil)
+        await model.resolveCapacityItems(inventory, ids: [coffee.id], cancelling: false)
+        #expect(model.purchaseFeedbackID != nil)
+        #expect(model.purchaseSuccess == nil)
+        await model.loadStoreManagement()
+        #expect(model.pendingOperation == nil)
+        #expect(model.stores.map(\.pendingItemCount) == [3, 2, 0])
+        let empty = try #require(model.stores.first { $0.id == lidl.id })
+        #expect(model.canChangeStoreState(empty, action: .archive))
+        await model.changeStoreState(empty, action: .archive)
+        #expect(model.stores.count == 2)
+        let restorable = try #require(model.archivedStores.first { $0.id == target.id })
+        #expect(model.canChangeStoreState(restorable, action: .restore))
+        await model.changeStoreState(restorable, action: .restore)
+        #expect(model.stores.contains { $0.id == target.id })
+        #expect(model.archivedStores.map(\.id) == [lidl.id])
+    }
+    #endif
+
+    @Test
+    func activationRevalidatesVisibleStoresWithoutRepeatingChanges() async throws {
+        let fixture = try SharedPreviewFixture.sample()
+        let credentials = MemorySharedCredentialStore(session: fixture.session)
+        let api = StoreQuotaAPI(fixture: fixture, credentials: credentials)
+        let model = makeModel(fixture, api: api, credentials: credentials)
+        await model.load()
+        model.visibleStoreManagementGroupID = try #require(model.group).id
+        await model.loadStoreManagement()
+        let empty = try #require(model.stores.last)
+
+        await model.refreshOnActivation()
+        #expect(model.storeManagementState == .loaded)
+        #expect(model.canChangeStoreState(empty, action: .archive))
+
+        await api.setEmptyStoreArchived(true)
+        await model.refreshOnActivation()
+        #expect(model.storeManagementState == .loaded)
+        #expect(model.groupCapacity?.activeStoreCount == 1)
+        #expect(model.archivedStores.map(\.id) == [empty.id])
+        #expect(!model.canChangeStoreState(empty, action: .archive))
+        #expect(await api.changeOperationIDs.isEmpty)
+
+        model.visibleStoreManagementGroupID = nil
+        await model.refreshOnActivation()
+        #expect(model.storeManagementState == .notLoaded)
+    }
+
     @Test(arguments: ["unchanged", "occupied", "newAdministrator"])
     func `Archiving from the empty shopping list rechecks occupancy and authority before writing`(
         change: String
@@ -147,6 +209,7 @@ struct StoreQuotaTests {
         let original = try #require(action == .archive ? model.stores.last : model.archivedStores.first)
 
         await model.changeStoreState(original, action: action)
+        #expect(model.storeChangeSuccess == nil)
 
         #expect(model.pendingOperation == nil)
         #expect(await credentials.loadOperation() == nil)
@@ -158,6 +221,7 @@ struct StoreQuotaTests {
         let ids = await api.storeOperationIDs
         #expect(ids.count == 2)
         #expect(ids.last != refusedID)
+        #expect(model.storeChangeSuccess == ids.last)
         #expect(model.pendingOperation == nil)
     }
 
@@ -301,6 +365,112 @@ struct StoreQuotaTests {
         #expect(await api.additionOperationIDs.isEmpty)
     }
 
+    @Test
+    func matchingStoreTakesPriorityOverCapacity() async throws {
+        let fixture = try SharedPreviewFixture.sample()
+        let credentials = MemorySharedCredentialStore(session: fixture.session)
+        let api = StoreQuotaAPI(fixture: fixture, credentials: credentials)
+        await api.restrictCapacity()
+        let model = makeModel(fixture, api: api, credentials: credentials)
+        await model.load()
+        model.selectedStoreID = fixture.stores[0].id
+        await model.loadSelectedStore()
+        let item = try #require(model.items.first)
+        model.togglePurchaseItem(item)
+        model.beginEditingItem(item)
+        model.editStoreID = nil
+        model.editNewStore = "Carrefour"
+        #expect(model.editStoreIssue == .limit)
+        #expect(!model.canSaveItemEdit)
+        model.editNewStore = "  " + fixture.stores[1].name.uppercased()
+        #expect(model.editMatch?.id == fixture.stores[1].id)
+        #expect(model.canSaveItemEdit)
+        model.editNewStore = fixture.stores[0].name
+        #expect(!model.canSaveItemEdit)
+        model.closeItemEdit()
+        #expect(model.isPurchaseSelected(item))
+    }
+
+    @Test
+    func capacityManagementPreservesEditingAndRequiresFreshPermission() async throws {
+        let fixture = try SharedPreviewFixture.sample()
+        let credentials = MemorySharedCredentialStore(session: fixture.session)
+        let api = StoreQuotaAPI(fixture: fixture, credentials: credentials)
+        let model = makeModel(fixture, api: api, credentials: credentials)
+        await model.load()
+        model.selectedStoreID = fixture.stores[0].id
+        await model.loadSelectedStore()
+        let original = try #require(model.items.first)
+        model.beginEditingItem(original)
+        model.editName = "Propuesta"
+        let store = try #require(model.homeStore)
+        let inventory = try await model.capacityInventory(for: store)
+        let other = try #require(inventory.products.first { $0.id != original.id })
+        await model.resolveCapacityItems(inventory, ids: [original.id], cancelling: true)
+        await model.resolveCapacityItems(inventory, ids: [UUID()], cancelling: true)
+        #expect(await api.cancelledItemIDs.isEmpty)
+        await model.resolveCapacityItems(inventory, ids: [other.id], cancelling: true)
+        #expect(await api.cancelledItemIDs == [other.id])
+        #expect(model.selectedStoreID == store.id)
+        #expect(model.isItemEditorPresented)
+        #expect(model.editName == "Propuesta")
+        model.closeItemEdit()
+        let latest = try await model.capacityInventory(for: #require(model.homeStore))
+        await api.changeAdministrator(to: UUID())
+        await model.loadStoreManagement()
+        await model.resolveCapacityItems(latest, ids: [original.id], cancelling: true)
+        #expect(await api.cancelledItemIDs == [other.id])
+    }
+
+    @Test
+    func retryVerifiesAvailabilityWithoutSavingAndRejectsArchivedMatches() async throws {
+        let fixture = try SharedPreviewFixture.sample()
+        let credentials = MemorySharedCredentialStore(session: fixture.session)
+        let api = StoreQuotaAPI(fixture: fixture, credentials: credentials)
+        let model = makeModel(fixture, api: api, credentials: credentials)
+        await model.load()
+        model.selectedStoreID = fixture.stores[0].id
+        await model.loadSelectedStore()
+        let item = try #require(model.items.first)
+        model.beginEditingItem(item)
+        model.editName = "Propuesta local"
+        model.editQuantity = "3 briks"
+        model.editStoreID = fixture.stores[1].id
+        await api.failNextUserLookup()
+        await model.refresh()
+        #expect(model.editStoreIssue == .unverified)
+        #expect(!model.canSaveItemEdit)
+        await model.refresh()
+        #expect(model.canSaveItemEdit)
+        #expect(model.editName == "Propuesta local")
+        #expect(model.editQuantity == "3 briks")
+        await api.setEmptyStoreArchived(true)
+        model.editStoreID = nil
+        model.editNewStore = fixture.stores[1].name
+        await model.verifyEditStores()
+        #expect(model.editStoreIssue == .archived)
+        #expect(!model.canSaveItemEdit)
+        #expect(await api.changeOperationIDs.isEmpty)
+    }
+
+    @Test
+    func archivedOpenStoreRequiresEvidenceAndExplicitNewDestination() async throws {
+        let fixture = try SharedPreviewFixture.sample()
+        let credentials = MemorySharedCredentialStore(session: fixture.session)
+        let api = StoreQuotaAPI(fixture: fixture, credentials: credentials)
+        let model = makeModel(fixture, api: api, credentials: credentials)
+        await model.load()
+        await model.chooseHomeStore(fixture.stores[1])
+        await api.setEmptyStoreArchived(true)
+        await model.refresh()
+        #expect(model.selectedStoreID == nil)
+        #expect(model.closedHomeStore?.id == fixture.stores[1].id)
+        #expect(model.items.isEmpty)
+        await model.chooseHomeStore(fixture.stores[0])
+        #expect(model.closedHomeStore == nil)
+        #expect(model.selectedStoreID == fixture.stores[0].id)
+    }
+
     private func makeModel(
         _ fixture: SharedPreviewFixture,
         api: StoreQuotaAPI,
@@ -322,6 +492,8 @@ private actor StoreQuotaAPI: SharedShoppingAPI {
     private var group: SharedGroup
     private var storedItems: [SharedItem]
     private var emptyStoreArchived = false
+    private var storeLimit = 3
+    func restrictCapacity() { storeLimit = 2 }
     private var fullStores = false
     private var legacyStores = false
     private var loseStoreResponse = false
@@ -429,10 +601,10 @@ private actor StoreQuotaAPI: SharedShoppingAPI {
             capacityOwnerUserId: group.administratorUserId,
             activeStoreCount: emptyStoreArchived ? 1 : 2,
             limits: SharedStoreLimits(
-                storesPerGroup: SharedResourceLimit(maximum: 3, enforced: true),
+                storesPerGroup: SharedResourceLimit(maximum: storeLimit, enforced: true),
                 pendingItemsPerStore: SharedResourceLimit(maximum: 50, enforced: true)
             ),
-            canCreateStore: true
+            canCreateStore: emptyStoreArchived || storeLimit > 2
         )
     }
     private func store(_ original: SharedStore, archived: Bool = false) throws -> SharedStore {

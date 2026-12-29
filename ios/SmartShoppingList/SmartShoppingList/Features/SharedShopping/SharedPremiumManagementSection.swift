@@ -6,24 +6,11 @@ struct SharedPremiumManagementSection: View {
 
     var body: some View {
         if viewModel.premium.status?.isConfigured == true,
-           viewModel.membershipAccess?.premiumActive == true || viewModel.premium.pendingVerification != nil {
+           viewModel.membershipAccess?.premiumActive == true || viewModel.premium.status?.state == .inGracePeriod {
             Section {
-                if viewModel.membershipAccess?.premiumActive == true {
-                    Button("Manage subscription", systemImage: "creditcard") {
-                        showsSubscriptionManagement = true
-                    }
-                    .buttonStyle(ShoppingActionButtonStyle(widthFraction: 1, usesCapsule: true))
-                    .disabled(viewModel.isBusy)
-                }
-                if viewModel.premium.pendingVerification != nil {
-                    Button("Retry purchase verification", systemImage: "arrow.clockwise") {
-                        Task {
-                            await viewModel.loadPremium(reportsActionErrors: true)
-                        }
-                    }
-                    .buttonStyle(ShoppingActionButtonStyle(widthFraction: 1, usesCapsule: true))
-                    .disabled(viewModel.isBusy)
-                }
+                ShoppingProgressButton(title: "Manage subscription") {
+                    showsSubscriptionManagement = true
+                }.disabled(viewModel.isBusy)
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)

@@ -60,7 +60,7 @@ struct SharedGroupView: View {
                         SharedEmptyStoreArchiveSection(viewModel: viewModel)
                     }
                 } else if viewModel.hasLoaded && !viewModel.isBusy {
-                    if viewModel.hasUnverifiedGroups {
+                    if viewModel.hasUnverifiedGroups, viewModel.readFailure == nil {
                         Section {
                             Text("Your groups haven’t been checked yet. Connect and refresh to see your shopping lists.")
                                 .foregroundStyle(.textSecondary)

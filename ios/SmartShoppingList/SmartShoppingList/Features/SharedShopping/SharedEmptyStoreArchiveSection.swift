@@ -12,22 +12,21 @@ struct SharedEmptyStoreArchiveSection: View {
                     storeToArchive = store
                     confirmsArchive = true
                 }
-                .buttonStyle(ShoppingActionButtonStyle(usesCapsule: true))
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: ShoppingGeometry.target)
                 .disabled(!viewModel.canMutate)
                 .accessibilityLabel(Text("Archive store: \(store.name)"))
-            } footer: {
-                Text("An archived store keeps its identity and history. Restore it before adding products to it again.")
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .shoppingAlert(Text("Archive store?"), isPresented: $confirmsArchive, presenting: storeToArchive) { selected in
+            .shoppingAlert(Text("Archive \(storeToArchive?.name ?? "")?"), isPresented: $confirmsArchive, presenting: storeToArchive) { selected in
                 ShoppingAlertActions(primaryTitle: Text("Archive")) {
                     Task {
                         await viewModel.archiveEmptyStoreFromShopping(selected)
                     }
                 } cancel: {}
-            } message: { selected in
-                Text("Archive \(selected.name)? It will stop appearing in shopping lists and will keep its history.")
+            } message: { _ in
+                Text("It will disappear from shopping lists. Its history will be kept.")
             }
         }
     }

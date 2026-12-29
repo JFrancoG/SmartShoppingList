@@ -52,28 +52,8 @@ struct SharedAccountSection: View {
                     .foregroundStyle(.textSecondary)
             }
             .listRowBackground(Color.surface)
-        } else if let session = viewModel.session, !deletion.blocksAccountUse, !viewModel.requiresDeletedAccountCleanup {
-            Section("Account") {
-                if let name = session.user.displayName, !name.isEmpty {
-                    Text(name)
-                        .font(.headline)
-                        .foregroundStyle(.textPrimary)
-                }
-                Label("Signed in with Apple", systemImage: "apple.logo")
-                    .foregroundStyle(.textSecondary)
-                Button("Sign out") {
-                    Task {
-                        await viewModel.logout()
-                    }
-                }
-                .buttonStyle(ShoppingActionButtonStyle())
-                .disabled(viewModel.isBusy)
-            }
-            .listRowBackground(Color.surface)
-        } else if !deletion.blocksAccountUse && !viewModel.requiresDeletedAccountCleanup {
+        } else if viewModel.session == nil && !deletion.blocksAccountUse && !viewModel.requiresDeletedAccountCleanup {
             Section {
-                Text("Sign in with Apple to create a group or accept an invitation.")
-                    .foregroundStyle(.textPrimary)
                 SignInWithAppleButton(.signIn) { request in
                     viewModel.configureAppleRequest(request)
                 } onCompletion: { result in
@@ -85,6 +65,9 @@ struct SharedAccountSection: View {
                 .frame(maxWidth: .infinity)
                 .disabled(scenePhase != .active || !viewModel.canRequestAppleLogin)
 
+                if let error = viewModel.appleLoginFailure, viewModel.appleLoginPreparationError == nil {
+                    Text(error).foregroundStyle(.warning).font(.subheadline)
+                }
                 if let error = viewModel.appleLoginPreparationError {
                     Text(error)
                         .foregroundStyle(.textSecondary)
@@ -97,10 +80,6 @@ struct SharedAccountSection: View {
                     ProgressView("Connecting…")
                         .foregroundStyle(.textSecondary)
                 }
-            } header: {
-                Text("Sign in with Apple")
-            } footer: {
-                Text("Your draft and pending invitation are kept while you sign in.")
             }
             .listRowBackground(Color.surface)
             .task(id: scenePhase == .active && viewModel.shouldMaintainAppleLogin) {

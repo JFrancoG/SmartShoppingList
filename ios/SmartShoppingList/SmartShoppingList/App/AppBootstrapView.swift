@@ -1,7 +1,11 @@
 import SwiftUI
 
 struct AppBootstrapView: View {
+    @State private var windowID = UUID()
     @State private var isTestDataNoticePresented = false
+    #if DEBUG
+    @State private var explainScenario = false
+    #endif
     @Bindable var bootstrap: AppBootstrap
 
     var body: some View {
@@ -9,20 +13,26 @@ struct AppBootstrapView: View {
             if let shopping = bootstrap.shopping {
                 VStack(spacing: 0) {
                     if bootstrap.environment == .sandbox {
-                        Button {
-                            isTestDataNoticePresented = true
-                        } label: {
-                            Label("Test data", systemImage: "info.circle")
-                                .font(.footnote)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(.rect)
+                        dataBanner(shopping)
+                            .font(.footnote)
+                            .background(.bar, ignoresSafeAreaEdges: [])
+                    }
+                    if shopping.windows.presenter == windowID, let message = bootstrap.invitationNotice {
+                        HStack {
+                            Text(message)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                bootstrap.invitationNotice = nil
+                            } label: {
+                                Label("Close", systemImage: "xmark").labelStyle(.iconOnly).shoppingSymbol()
+                            }
                         }
-                        .background(.bar, ignoresSafeAreaEdges: [])
-                        .accessibilityHint("Learn how this version keeps test data separate.")
+                        .padding(.horizontal, ShoppingGeometry.margin)
+                        .accessibilityElement(children: .contain)
                     }
                     AppRootView(viewModel: shopping.draft, shared: shopping)
+                        .environment(\.shoppingWindowID, windowID)
                 }
             } else {
                 AppPreparationView(state: bootstrap.state) {
@@ -38,6 +48,9 @@ struct AppBootstrapView: View {
             await bootstrap.prepare()
         }
         .onOpenURL { url in
+            if let shopping = bootstrap.shopping {
+                shopping.windows.focus(windowID, locked: shopping.hasSharedSheet)
+            }
             Task {
                 await bootstrap.receiveInvitation(url)
             }
@@ -47,22 +60,42 @@ struct AppBootstrapView: View {
         } message: {
             Text("Test data. Lists and purchases stay separate from the App Store version.")
         }
-        .alert("Invitation", isPresented: Binding(
-            get: { bootstrap.invitationNotice != nil },
-            set: { isPresented in
-                if !isPresented {
-                    bootstrap.invitationNotice = nil
+    }
+
+    @ViewBuilder private func dataBanner(_ shopping: SharedShoppingViewModel) -> some View {
+        #if DEBUG
+        if let scenario = shopping.localScenario {
+            Button { explainScenario = true } label: {
+                bannerLabel(scenario == .realDictation ? "Local simulation · Live dictation" : "Local simulation")
+            }
+            .accessibilityIdentifier("debug.localScenario")
+            .alert("Local simulation", isPresented: $explainScenario) {
+                if scenario == .realDictation {
+                    Button("Exit simulation on next launch") { LocalDictationScenario.current.end() }
                 }
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("This list is in memory. Restarting resets the draft. Your test account is separate.")
             }
-        )) {
-            Button("OK", role: .cancel) {
-                bootstrap.invitationNotice = nil
-            }
-        } message: {
-            if let notice = bootstrap.invitationNotice {
-                Text(notice)
-            }
+        } else {
+            testBanner
         }
+        #else
+        testBanner
+        #endif
+    }
+
+    private var testBanner: some View {
+        Button { isTestDataNoticePresented = true } label: { bannerLabel("Test data") }
+            .accessibilityHint("Learn how this version keeps test data separate.")
+    }
+
+    private func bannerLabel(_ title: LocalizedStringResource) -> some View {
+        Label { Text(title) } icon: { Image(systemName: "info.circle") }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(.rect)
     }
 }
 

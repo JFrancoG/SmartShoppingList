@@ -1,0 +1,30 @@
+{
+  "configurations": [
+    {
+      "id": "7D9A2E5B-1D1F-497F-AAB4-72E7AD748B7F",
+      "name": "Configuration 1",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "codeCoverage": false,
+    "targetForVariableExpansion": {
+      "containerPath": "container:SmartShoppingList.xcodeproj",
+      "identifier": "E060492F305DF55F0015D66D",
+      "name": "SmartShoppingList"
+    }
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:SmartShoppingList.xcodeproj",
+        "identifier": "E0604946305DF5600015D66D",
+        "name": "SmartShoppingListUITests"
+      },
+      "selectedTests": [
+        "ShoppingWebUITests"
+      ]
+    }
+  ],
+  "version": 1
+}
