@@ -183,7 +183,7 @@ def saturated(http, db, sub, store, registry, report):
     print(f"PASS registry load, {registry} drained without releasing the unconfirmed job", flush=True)
 
 
-def exercise(http, db, sub, store, registry):
+def prepare(http, db, sub, store, registry):
     lost = {"witness": handoff.WITNESS, "receipts": handoff.RECEIPTS}[registry]
     pair = Inflight(http, db, sub, store)
     report = dict(registry=registry, transaction=baseline(db, sub, store), healthy_200=sessions(http, 200))
@@ -203,5 +203,10 @@ def exercise(http, db, sub, store, registry):
     http.second.sessions(False)
     report["readmission"] = elapsed(start)
     print(f"PASS registry load, {registry} outage fenced requests and worker until verified readmission", flush=True)
+    return report
+
+
+def exercise(http, db, sub, store, registry):
+    report = prepare(http, db, sub, store, registry)
     saturated(http, db, sub, store, registry, report)
     print("REGISTRY_LOAD " + json.dumps(report, sort_keys=True), flush=True)

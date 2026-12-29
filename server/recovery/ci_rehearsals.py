@@ -93,7 +93,7 @@ COORDINATED_START = (
 )
 
 
-def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False, load=None):
+def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False, load=None, bounded=False):
     http = http or restart or inflight or load is not None
 
     def coverage(*markers):
@@ -120,13 +120,21 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
     )
 
     if load:
+        pressure = (
+            f"PASS bounded admission, {load} refused mutation intact and resumed one waiting read",
+            f"PASS bounded admission, {load} refused overflow and expired one private read",
+            f"PASS bounded admission, {load} reserved probes stayed responsive and queue was reusable",
+            f"PASS bounded admission, {load} released permits without confirming the pending deletion",
+        ) if bounded else (
+            f"PASS registry load, {load} delayed while confirmed sessions remained available",
+            f"PASS registry load, {load} blocked both connections and queued the burst",
+            f"PASS registry load, {load} drained without releasing the unconfirmed job",
+        )
         client = (
             *responses("original operation reconciled and fresh challenge issued on promoted host"),
             f"PASS registry load, {load} baseline advanced both independent histories",
             f"PASS registry load, {load} outage fenced requests and worker until verified readmission",
-            f"PASS registry load, {load} delayed while confirmed sessions remained available",
-            f"PASS registry load, {load} blocked both connections and queued the burst",
-            f"PASS registry load, {load} drained without releasing the unconfirmed job",
+            *pressure,
         )
 
     deletions = deletions or http
@@ -170,6 +178,8 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
 
 
 EVIDENCE = {
+    "bounded-admission": (promotion_phases(load="witness", bounded=True)
+                          + promotion_phases(load="receipts", bounded=True)),
     "registry-load": promotion_phases(load="witness") + promotion_phases(load="receipts"),
     "inflight-coverage": promotion_phases(inflight=True),
     "client-restart": promotion_phases(restart=True),
@@ -609,8 +619,8 @@ def hosting_report(output):
     return reports[0]
 
 
-def registry_reports(output):
-    prefix = "REGISTRY_LOAD "
+def registry_reports(output, *, bounded=False):
+    prefix = "BOUNDED_ADMISSION " if bounded else "REGISTRY_LOAD "
     reports = [json.loads(line[len(prefix):]) for line in output.splitlines() if line.startswith(prefix)]
     if len(reports) != 2:
         raise RuntimeError("expected two registry load reports")
@@ -618,8 +628,14 @@ def registry_reports(output):
     def positive(value):
         return type(value) in (float, int) and 0 < value < math.inf
 
-    groups = {"transaction", "healthy_200", "offline_503", "free_200", "queued_200"}
-    times = {"pause", "sync_wait", "drain", "readmission", "submit_503", "status_200"}
+    groups = {"transaction", "healthy_200", "offline_503", "free_200"}
+    times = {"readmission", "submit_503"}
+    if bounded:
+        groups.add("overflow_503")
+        times.update(("resumed_200", "queued_503", "reused_503"))
+    else:
+        groups.add("queued_200")
+        times.update(("pause", "sync_wait", "drain", "status_200"))
     for report, registry in zip(reports, ("witness", "receipts")):
         if (not isinstance(report, dict) or set(report) != groups | times | {"registry"}
                 or report["registry"] != registry or not all(positive(report[k]) for k in times)):
@@ -632,7 +648,13 @@ def registry_reports(output):
                     or not samples["min"] <= samples["p50"] <= samples["p95"] <= samples["max"]
                     or (group != "transaction" and samples["max"] >= 5000)):
                 raise RuntimeError("invalid registry load distribution")
-        if not (250 <= report["pause"] <= report["sync_wait"] <= report["submit_503"] < 5000
+        if bounded:
+            if not (report["resumed_200"] < 1000 and report["overflow_503"]["max"] < 750
+                    and report["free_200"]["max"] < report["reused_503"]
+                    and 1000 <= report["queued_503"] < 2000 and 1000 <= report["reused_503"] < 2000
+                    and report["queued_503"] + report["reused_503"] <= report["submit_503"] < 5000):
+                raise RuntimeError("invalid bounded admission timings")
+        elif not (250 <= report["pause"] <= report["sync_wait"] <= report["submit_503"] < 5000
                 and report["pause"] <= report["status_200"] < 5000
                 and report["pause"] <= report["queued_200"]["min"]
                 and report["drain"] <= report["queued_200"]["max"]):
@@ -667,6 +689,7 @@ def inflight_failure(output, drill="inflight-coverage"):
 
 def run(server, drill, image=None):
     command = {
+        "bounded-admission": ["bash", "recovery/rehearse.sh", "--bounded-admission"],
         "registry-load": ["bash", "recovery/rehearse.sh", "--registry-load"],
         "inflight-coverage": ["bash", "recovery/rehearse.sh", "--inflight-coverage"],
         "client-restart": ["bash", "recovery/rehearse.sh", "--client-restart"],
@@ -715,13 +738,13 @@ def run(server, drill, image=None):
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
-    if drill in ("inflight-coverage", "registry-load") and result.returncode:
+    if drill in ("inflight-coverage", "registry-load", "bounded-admission") and result.returncode:
         inflight_failure(result.stdout, drill)
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
-    if drill == "registry-load":
-        print(*registry_reports(result.stdout), sep="\n")
+    if drill in ("registry-load", "bounded-admission"):
+        print(*registry_reports(result.stdout, bounded=drill == "bounded-admission"), sep="\n")
     if drill == "timeline-rotation":
         print(timeline_report(result.stdout))
     if drill == "wal-promotion":

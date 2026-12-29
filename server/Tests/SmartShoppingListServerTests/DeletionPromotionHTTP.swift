@@ -10,7 +10,9 @@ private struct DeletionAdmission: AsyncMiddleware {
     let control: URL
     let source: Bool
 
-    private func retryLater() throws -> Response {
+    private var bounded: Bool { !source && Environment.get("SL_BOUNDED_ADMISSION") == "1" }
+
+    func retryLater() throws -> Response {
         let response = try APIEncoding.response(APIProblem.unavailable.json, status: .serviceUnavailable)
         response.headers.replaceOrAdd(name: "Retry-After", value: "1")
         return response
@@ -93,15 +95,24 @@ private struct DeletionAdmission: AsyncMiddleware {
             throw APIProblem.unavailable
         }
         if path == "/v1/account/deletion-session-status" {
-            if fields["deletionAccepted"] as? Bool == true {
-                guard let token = request.headers.bearerAuthorization?.token,
-                      try await sql.raw("""
-                        SELECT 1 FROM local_history.confirmed_jobs c
-                        JOIN app_sessions s ON s.user_id = c.account AND s.token_hash = ANY(c.sessions)
-                        WHERE s.token_hash = \(bind: IdentitySecrets.hash(token)) AND s.revoked_at IS NOT NULL
-                        """).first() != nil else {
-                    return false
-                }
+            guard let token = request.headers.bearerAuthorization?.token else { return false }
+            guard let accepted = fields["deletionAccepted"] as? Bool else { return false }
+            if accepted {
+                return try await sql.raw("""
+                    SELECT 1 FROM local_history.confirmed_jobs c
+                    JOIN app_sessions s ON s.user_id = c.account AND s.token_hash = ANY(c.sessions)
+                    WHERE s.token_hash = \(bind: IdentitySecrets.hash(token)) AND s.revoked_at IS NOT NULL
+                    """).first() != nil
+            }
+            if bounded {
+                // A snapshot during SyncRep may see the claimed challenge but not the session receipt yet.
+                return try await sql.raw("""
+                    SELECT 1 FROM app_sessions s JOIN account_deletion_jobs j ON j.user_id = s.user_id
+                    WHERE s.token_hash = \(bind: IdentitySecrets.hash(token))
+                      AND (j.accepted_at IS NOT NULL OR (j.state = 'prepared' AND EXISTS (
+                          SELECT FROM account_deletion_challenges c WHERE c.job_id = j.id AND c.claimed_at IS NOT NULL
+                      )))
+                    """).first() == nil
             }
         } else if response.status == .accepted || fields["status"] as? String == "accepted" {
             guard let value = fields["operationId"] as? String, let job = UUID(uuidString: value) else {
@@ -196,6 +207,54 @@ func rehearseDeletionHTTP(_ lab: IntegratedLab, sessions: [DeletionSessions]) as
     try #require(promotion.terminationStatus == 0)
 }
 
+/// Only the promoted lab host uses this budget. Each request occupies at most one database connection.
+private actor BoundedDeletionAdmission: AsyncMiddleware {
+    private let admission: DeletionAdmission
+    private var probing = false
+    private var active = false
+    private var waiting = false
+    private var sequence = 0
+
+    init(admission: DeletionAdmission) {
+        self.admission = admission
+    }
+
+    func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        // Session checks do not take the account lock. Never lend this slot to a private status query.
+        if request.method == .POST && request.url.path == "/v1/account/deletion-session-status" {
+            guard !probing else { return try admission.retryLater() }
+            probing = true
+            defer { probing = false }
+            return try await admission.respond(to: request, chainingTo: next)
+        }
+
+        guard try await acquire(request) else { return try admission.retryLater() }
+        defer { active = false }
+        return try await admission.respond(to: request, chainingTo: next)
+    }
+
+    private func acquire(_ request: Request) async throws -> Bool {
+        guard !waiting else { return false }
+        if active {
+            // Only a private read may wait. Mutations never enter the queue.
+            guard request.method == .POST && request.url.path == "/v1/account/deletions/status" else { return false }
+            let deadline = ContinuousClock.now + .seconds(1)
+            waiting = true
+            defer { waiting = false }
+            sequence += 1
+            let signal = admission.control.appendingPathComponent("queued-\(sequence)")
+            try Data().write(to: signal, options: .withoutOverwriting)
+            while active && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            guard ContinuousClock.now < deadline else { return false }
+        }
+        try Task.checkCancellation()
+        active = true
+        return true
+    }
+}
+
 private extension DeletionAdmission {
     func serve(
         _ client: DeletionServiceFixture,
@@ -207,7 +266,11 @@ private extension DeletionAdmission {
             server.middleware = Middlewares()
             server.middleware.use(APIErrorMiddleware())
             server.middleware.use(ClientContractMiddleware())
-            server.middleware.use(self)
+            if bounded {
+                server.middleware.use(BoundedDeletionAdmission(admission: self))
+            } else {
+                server.middleware.use(self)
+            }
             let routes = try AccountDeletionRoutes(service: service, authentication: client.authentication())
             try server.register(collection: routes)
             try await server.asyncBoot()
