@@ -56,6 +56,6 @@ Pasaron los validadores locales de contrato, diseño y reparto de ensayos, adem�
 
 ## Qué queda por medir
 
-La retirada se comprueba al llegar la siguiente petición. Las mediciones excluyen el tiempo hasta que un balanceador real observa el fallo, la reparación de los registros y la confirmación independiente. La reapertura requiere dos consultas sucesivas que aquí lanza el coordinador. La frecuencia real de sondeo y la carga añadida por consultar PostgreSQL antes de reenviar cada petición siguen pendientes de evaluación entre máquinas.
+La retirada se comprueba al llegar la siguiente petición. Las mediciones excluyen el tiempo hasta que un balanceador real observa el fallo, la reparación de los registros y la confirmación independiente. La reapertura requiere dos consultas sucesivas que aquí lanza el coordinador. La [#54-BD](issue-54-mixed-load.md) compara dos políticas de sondeo bajo carga local. La frecuencia real y el coste de consultar PostgreSQL antes de reenviar cada petición siguen pendientes de evaluación entre máquinas.
 
 La comprobación de disponibilidad no reserva una plaza durante el reenvío. El filtro de admisión y los controles de cobertura de cada operación siguen siendo necesarios si el estado cambia después de la consulta. Este ensayo se limita al servidor de pruebas. El contenedor distribuible, los clientes y el alojamiento permanecen sin cambios.

@@ -172,7 +172,10 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
         http.prepare_promoted()
     registry = os.environ.get("SL_REGISTRY_LOAD")
     traffic = nullcontext()
-    if os.environ.get("SL_TRAFFIC_READINESS") == "1":
+    if mode := os.environ.get("SL_MIXED_LOAD"):
+        from mixed_load import exercise
+        traffic = exercise(http, db, sub, store, registry, mode)
+    elif os.environ.get("SL_TRAFFIC_READINESS") == "1":
         from traffic_readiness import exercise
         traffic = exercise(http, db, sub, store, registry)
     elif registry:

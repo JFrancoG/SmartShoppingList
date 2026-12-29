@@ -119,6 +119,7 @@ class ReadinessTests(unittest.TestCase):
             edge.request("deletions", body={}, expected=503)
             self.assertFalse(gate.open)
             edge.request("deletions", body={}, expected=503)
+            self.assertTrue(gate.lost_reply)
             self.assertEqual(posts, [b"{}"])
             self.assertEqual(gate.forwarded, 1)
             self.assertFalse(gate.poll())
