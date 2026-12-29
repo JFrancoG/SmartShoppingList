@@ -173,7 +173,7 @@ def admit(repo, index, db, sub, store, expected, *, http=None):
     registry = os.environ.get("SL_REGISTRY_LOAD")
     traffic = nullcontext()
     if os.environ.get("SL_SELECTIVE_ADMISSION") == "1":
-        from selective_admission import exercise
+        from fair_admission import exercise
         traffic = exercise(http, db, sub, store, registry)
     elif mode := os.environ.get("SL_MIXED_LOAD"):
         from mixed_load import exercise

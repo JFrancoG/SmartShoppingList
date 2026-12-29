@@ -123,25 +123,32 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
     )
 
     if mixed:
-        extra = ()
+        extra = fair = final = ()
         if mixed == "selective":
             label = f"PASS selective admission, {load}"
             extra = (f"{label} overflow isolated and expired queue reused",
                      f"{label} reserved slot isolated until real sender loss",
                      f"{label} late refusal preserved the original withdrawal")
+            gate = f"PASS fair admission, {load}"
+            fair = (f"{gate} mixed traffic reconciled with reserved waiting places",
+                    f"{gate} expired submission and cancellation left the challenge intact",
+                    f"{gate} FIFO cancellation fenced submission and preserved both sessions",
+                    f"{gate} sender loss discarded both waiting mutations")
+            final = (f"{label} refusal and withdrawal causes verified",
+                     f"{gate} fresh queued submission confirmed exactly once")
         else:
             label = f"PASS mixed load, {load} {mixed}"
         client = (
             *responses("original operation reconciled and fresh challenge issued on promoted host"),
             *extra,
             f"{label} mixed HTTP and synchronous writes reconciled",
+            *fair,
             f"{label} sender loss fenced traffic and worker",
             f"{label} recent sample could not authorize a new deletion",
             f"{label} stalled submission drained once without early reopening",
             f"{label} confirmed receipts and sessions restored",
+            *final,
         )
-        if mixed == "selective":
-            client += (f"{label} refusal and withdrawal causes verified",)
     elif readiness:
         client = (
             *responses("original operation reconciled and fresh challenge issued on promoted host"),
@@ -803,7 +810,10 @@ def run(server, drill, image=None):
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
     if drill in ("mixed-load", "selective-admission"):
-        print(*mixed_reports(result.stdout, selective=drill == "selective-admission"), sep="\n")
+        reports = mixed_reports(result.stdout, selective=drill == "selective-admission")
+        if drill == "selective-admission":
+            reports.extend(mixed_reports(result.stdout, fair=True))
+        print(*reports, sep="\n")
     if drill == "traffic-readiness":
         print(*readiness_reports(result.stdout), sep="\n")
     if drill in ("registry-load", "bounded-admission"):

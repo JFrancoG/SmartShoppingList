@@ -54,6 +54,10 @@ def diagnostics(row):
             or data["decisions"].get("local", 0) != row["local_503"]):
         raise RuntimeError("inconsistent diagnostic decisions")
     proxy_keys = {f"{op}.{cause}" for op in missing for cause in withdrawals}
+    if row["mode"] == "fair":
+        proxy_keys.update({"status.full", "status.timeout", "cancel.timeout"})
+        if episodes:
+            proxy_keys.update({"status.withdrawn", "cancel.withdrawn"})
     server_keys = {f"{op}.{cause}.unmarked" for op in missing for cause in SERVER - CAPACITY}
     server_keys.update(f"{op}.unknown.invalid" for op in missing)
     for op, reasons in (("session", ("session",)), ("status", ("queue", "timeout")), ("cancel", ("queue", "occupied"))):
@@ -86,23 +90,50 @@ def selective_counts(row, ok):
     clients = row["clients_ok"]
     if (not isinstance(clients, list) or len(clients) != 4
             or not all(count(n) and n <= 20 for n in clients) or sum(clients) != ok
-            or not count(row["local_503"]) or row["local_503"] > row["vapor_503"]
-            or not positive(row["queue_ms"]) or not 1000 <= row["queue_ms"] < 2000):
+            or not count(row["local_503"]) or row["local_503"] > row["vapor_503"]):
         raise RuntimeError("invalid selective admission evidence")
 
 
-def mixed_reports(output, *, selective=False):
-    prefix = "SELECTIVE_ADMISSION " if selective else "MIXED_LOAD "
-    cases = (("witness", "selective"), ("receipts", "selective")) if selective else CASES
+def fair_counts(row):
+    # Mixed bursts have two status reads and only one cancellation. The session bypasses the queue.
+    lanes = {"status", "cancel"}
+    waited = counters(row["waited"], lanes)
+    resumed = counters(row["resumed"], lanes)
+    peak, delay = row["peak"], row["max_wait_ms"]
+    if (row["local_503"] or not count(peak) or peak > len(row["waited"]) or bool(peak) != bool(waited)
+            or (resumed and not (positive(delay) and delay < 1000))
+            or (not resumed and not (count(delay) and delay == 0))
+            or not positive(row["expiry_ms"]) or not 1000 <= row["expiry_ms"] < 2000
+            or not positive(row["cycle_ms"]) or row["cycle_ms"] >= 5000
+            or not positive(row["submission_wait_ms"]) or row["submission_wait_ms"] >= 1000):
+        raise RuntimeError("invalid bounded queue measurements")
+    proxy = row["diagnostics"]["proxy"]
+    for lane, size in (("status", 40), ("cancel", 20)):
+        abandoned = sum(proxy.get(f"{lane}.{cause}", 0) for cause in ("timeout", "withdrawn"))
+        queued = row["waited"].get(lane, 0)
+        if (queued != row["resumed"].get(lane, 0) + abandoned
+                or queued + sum(n for k, n in proxy.items() if k.startswith(lane + ".")) - abandoned > size):
+            raise RuntimeError("unaccounted waiting operation")
+
+
+def mixed_reports(output, *, selective=False, fair=False):
+    if selective and fair:
+        raise ValueError("choose a single admission policy")
+    prefix, cases = "MIXED_LOAD ", CASES
+    if selective or fair:
+        prefix, mode = ("FAIR_ADMISSION ", "fair") if fair else ("SELECTIVE_ADMISSION ", "selective")
+        cases = (("witness", mode), ("receipts", mode))
     reports = [json.loads(line[len(prefix):]) for line in output.splitlines() if line.startswith(prefix)]
     if len(reports) != len(cases):
         raise RuntimeError("unexpected number of load reports")
-    times = {"offline_ms", "busy_ms", "reopen_ms"}
+    times = set() if fair else {"offline_ms", "busy_ms", "reopen_ms"}
     totals = {"proxy_503", "vapor_503", "ready", "active_peak", "observations"}
     rates = {"http_per_s", "ok_per_s", "window_ms"}
     fields = times | totals | rates | {"registry", "mode", "ok", "refused", "writes", "probes"}
-    if selective:
-        fields |= {"clients_ok", "local_503", "queue_ms", "diagnostics"}
+    if selective or fair:
+        fields |= {"clients_ok", "local_503", "diagnostics"}
+        fields |= {"peak", "waited", "resumed", "max_wait_ms", "expiry_ms", "cycle_ms",
+                   "submission_wait_ms"} if fair else {"queue_ms"}
     for row, case in zip(reports, cases):
         if (not isinstance(row, dict) or set(row) != fields or (row["registry"], row["mode"]) != case
                 or not all(count(row[k]) for k in totals)
@@ -115,11 +146,15 @@ def mixed_reports(output, *, selective=False):
                 or row["observations"] < 20 or row["active_peak"] > 2
                 or (row["mode"] == "request" and row["ready"] < 80 - row["proxy_503"])):
             raise RuntimeError("inconsistent mixed load counts")
-        if selective:
+        if selective or fair:
             selective_counts(row, ok)
             diagnostics(row)
+            if fair:
+                fair_counts(row)
+            elif not positive(row["queue_ms"]) or not 1000 <= row["queue_ms"] < 2000:
+                raise RuntimeError("invalid selective admission expiry")
         window = row["window_ms"]
-        if (max(row[k] for k in times) >= 1000 or window < 1600
+        if (any(row[k] >= 1000 for k in times) or window < 1600
                 or row["ok"]["max"] >= 5000 or (rejected and row["refused"]["max"] >= 5000)
                 or not math.isclose(row["http_per_s"], 80000 / window)
                 or not math.isclose(row["ok_per_s"], ok * 1000 / window)):

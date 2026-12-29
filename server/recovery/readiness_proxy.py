@@ -65,6 +65,10 @@ class Route:
     def admit(self, operation):
         return self.poll(request=True)
 
+    @contextmanager
+    def slot(self, operation):
+        yield self.admit(operation)
+
     def poll(self, *, request=False):
         # Serialize probes only. Never keep the lock across a forwarded request.
         if not self.lock.acquire(blocking=False):
@@ -104,21 +108,22 @@ class DeletionProxy(BaseHTTPRequestHandler):
         require(0 < length <= 131072, "unexpected deletion body")
         data = self.rfile.read(length)
         result = None
-        if route.admit(operation):
-            try:
-                result = self.forward(route.path, data)
-            except (HTTPException, OSError):
-                # The upstream may already have accepted the operation. Never resend it.
-                route.lost_reply = True
-                route.withdraw()
-        if result is None:
-            status, retry, content = 503, "1", "application/json"
-            body = json.dumps(dict(code="service_unavailable", requestId=str(uuid4()),
-                                   message="El servicio no está disponible temporalmente.")).encode()
-        else:
-            status, retry, content, body, busy_epoch, reason = result
-            if status >= 500:
-                route.server_failure(status, retry, content, body, busy_epoch, operation=operation, reason=reason)
+        with route.slot(operation) as admitted:
+            if admitted:
+                try:
+                    result = self.forward(route.path, data)
+                except (HTTPException, OSError):
+                    # The upstream may already have accepted the operation. Never resend it.
+                    route.lost_reply = True
+                    route.withdraw()
+            if result is None:
+                status, retry, content = 503, "1", "application/json"
+                body = json.dumps(dict(code="service_unavailable", requestId=str(uuid4()),
+                                       message="El servicio no está disponible temporalmente.")).encode()
+            else:
+                status, retry, content, body, busy_epoch, reason = result
+                if status >= 500:
+                    route.server_failure(status, retry, content, body, busy_epoch, operation=operation, reason=reason)
         self.send_response(status)
         if retry:
             self.send_header("Retry-After", retry)

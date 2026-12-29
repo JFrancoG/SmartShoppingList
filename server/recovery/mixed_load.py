@@ -212,14 +212,17 @@ def restore_sender(edge, route, pair, lost, previous):
     require(route.epoch != previous, "stale epoch after sender replacement")
 
 
-def stall(edge, route, pair, registry):
+def stall(edge, route, pair, registry, *, submit=None):
     http, db = pair.http, pair.db
     second = http.second
     before = route.forwarded
     with ExitStack() as stack:
         with delayed(pair.sub, pair.store, registry, 4) as verify:
             start = monotonic_ns()
-            pending = stack.enter_context(edge.send("deletions", second.credentials["token"], second.payload))
+            if submit is None:
+                pending = stack.enter_context(edge.send("deletions", second.credentials["token"], second.payload))
+            else:
+                pending = submit(stack, edge, route, pair)
             verify(db)
             duration = route.detect()
             live_but_unready(http)
@@ -227,7 +230,9 @@ def stall(edge, route, pair, registry):
             only_commit(db)
             quiet(pending)
         refused_submission(pending, start)
-    require(route.forwarded == before + 1 and (http.control / "raw-4").is_file(), "missing single submission")
+    # The fair drill also forwards one blocking status read before the queued submission.
+    require(route.forwarded == before + 1 + int(submit is not None) and (http.control / "raw-4").is_file(),
+            "missing single submission")
     live(pair.root, db, pair.sub, pair.store, 1, count=3)
     live_but_unready(http)
     require(not route.poll() and route.epoch is None, "pending job reopened traffic")
@@ -252,13 +257,13 @@ def exercise(http, db, sub, store, registry, mode):
 
 
 @contextmanager
-def reconcile(edge, route, pair, registry, report, label):
+def reconcile(edge, route, pair, registry, report, label, *, submit=None):
     http = pair.http
     report["offline_ms"] = outage(edge, route, pair, registry)
     print(f"{label} sender loss fenced traffic and worker", flush=True)
     outage(edge, route, pair, registry, submit=True)
     print(f"{label} recent sample could not authorize a new deletion", flush=True)
-    report["busy_ms"] = stall(edge, route, pair, registry)
+    report["busy_ms"] = stall(edge, route, pair, registry, submit=submit)
     print(f"{label} stalled submission drained once without early reopening", flush=True)
     yield
     report["reopen_ms"] = reopen(edge, route, http)
