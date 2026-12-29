@@ -49,6 +49,14 @@ case ${1:-} in
   --wal-writes) export SL_LOSS=1 SL_PITR=1 SL_WAL_WRITES=1 SL_BASELINE=3 ;;
   --timeline-rotation) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_TIMELINE_ROTATION=1 SL_BASELINE=3 ;;
   --wal-promotion) export SL_LOSS=1 SL_PITR=1 SL_WAL_PROMOTION=1 SL_BASELINE=3 ;;
+  --mixed-load)
+    for registry in witness receipts; do
+      for mode in request periodic; do
+        SL_MIXED_LOAD="$mode" SL_TRAFFIC_READINESS=1 SL_BOUNDED_ADMISSION=1 \
+          bash "$0" --clean --load-"$registry"
+      done
+    done
+    exit 0 ;;
   --traffic-readiness|--bounded-admission|--registry-load)
     if [[ $1 == --traffic-readiness ]]; then
       export SL_TRAFFIC_READINESS=1

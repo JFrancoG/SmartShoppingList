@@ -181,6 +181,8 @@
 
 ### Tests
 
+- 2026-12-29 | ✅ test(recovery): measure mixed load and readiness cost
+
 - 2026-12-29 | ✅ test(recovery): verify traffic withdrawal
 
 - 2026-12-29 | ✅ test(recovery): bound deletion admission

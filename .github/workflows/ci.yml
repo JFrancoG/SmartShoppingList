@@ -56,6 +56,7 @@ on:
       - codex/issue-54az-hosting-budget
       - codex/issue-54ba-registry-load
       - codex/issue-54bb-bounded-admission
+      - codex/issue-54bc-traffic-readiness
   push:
     branches: [main]
   workflow_dispatch:
@@ -450,6 +451,13 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py bounded-admission
+      - name: Measure mixed deletion traffic and readiness probe cost
+        if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
+        timeout-minutes: 10
+        working-directory: /home/recovery/server
+        run: |
+          runuser -u recovery -- env -i HOME=/home/recovery \
+            PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py mixed-load
       - name: Check local monitoring, alert delivery and retention with the deletion worker
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         working-directory: /home/recovery/server

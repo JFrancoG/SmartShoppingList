@@ -36,17 +36,21 @@ def distribution(samples):
     return dict(n=n, min=ordered[0], p50=ordered[(n - 1) // 2], p95=ordered[(95 * n - 1) // 100], max=ordered[-1])
 
 
-def baseline(db, sub, store):
+def write_pair(db):
     # Write both published tables without creating any synthetic extra deletions.
+    with db.transaction():
+        require(db.execute("UPDATE local_history.cursor_state SET last_id = last_id").rowcount == 1,
+                "missing witness cursor")
+        require(db.execute("UPDATE local_history.receipts SET fingerprint = fingerprint "
+                           "WHERE position = 3").rowcount == 1, "missing receipt")
+
+
+def baseline(db, sub, store):
     previous = progress(sub), progress(store, handoff.RECEIPTS)
     samples = []
     for _ in range(20):
         start = monotonic_ns()
-        with db.transaction():
-            require(db.execute("UPDATE local_history.cursor_state SET last_id = last_id").rowcount == 1,
-                    "missing witness cursor")
-            require(db.execute("UPDATE local_history.receipts SET fingerprint = fingerprint "
-                               "WHERE position = 3").rowcount == 1, "missing receipt")
+        write_pair(db)
         samples.append(elapsed(start))
     require(progress(sub) > previous[0] and progress(store, handoff.RECEIPTS) > previous[1],
             "replication origins did not advance")

@@ -36,6 +36,7 @@ class Route:
         self.until = 0
         self.open = False
         self.forwarded = 0
+        self.lost_reply = False
 
     def observe(self, epoch, start, now):
         if not epoch or not 0 <= now - start < 0.5:
@@ -48,6 +49,12 @@ class Route:
             self.until = start + 1
         return self.open
 
+    def sample(self):
+        try:
+            return probe(self.path)
+        except (OSError, HTTPException, ValueError):
+            return None
+
     def poll(self, *, request=False):
         # Serialize probes only. Never keep the lock across a forwarded request.
         if not self.lock.acquire(blocking=False):
@@ -57,10 +64,7 @@ class Route:
             if request and (not self.open or start >= self.until):
                 self.open = False
                 return False
-            try:
-                epoch = probe(self.path)
-            except (OSError, HTTPException, ValueError):
-                epoch = None
+            epoch = self.sample()
             ready = self.observe(epoch, start, monotonic())
             if ready and request:
                 self.forwarded += 1
@@ -93,6 +97,7 @@ class DeletionProxy(BaseHTTPRequestHandler):
                 result = self.forward(route.path, data)
             except (HTTPException, OSError):
                 # The upstream may already have accepted the operation. Never resend it.
+                route.lost_reply = True
                 route.withdraw()
         if result is None:
             status, retry, content = 503, "1", "application/json"
@@ -122,10 +127,10 @@ class DeletionProxy(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def router(http):
+def router(http, route=None):
     path = http.control / "edge.sock"
     with ThreadingUnixStreamServer(str(path), DeletionProxy) as server:
-        server.route = Route(http.path)
+        server.route = route if route is not None else Route(http.path)
         worker = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         worker.start()
         try:

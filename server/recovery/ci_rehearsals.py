@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 
+from mixed_reports import CASES, mixed_reports
+
 TESTS = Path("Tests/SmartShoppingListServerTests")
 # Temporary sources for the stacked PR. Never bring in another branch's server or package.
 FIXTURES = {
@@ -94,7 +96,7 @@ COORDINATED_START = (
 
 
 def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False,
-                     load=None, bounded=False, readiness=False):
+                     load=None, bounded=False, readiness=False, mixed=None):
     http = http or restart or inflight or load is not None
 
     def coverage(*markers):
@@ -120,7 +122,17 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
                   "verified replacement still required independent job confirmation"),
     )
 
-    if readiness:
+    if mixed:
+        label = f"PASS mixed load, {load} {mixed}"
+        client = (
+            *responses("original operation reconciled and fresh challenge issued on promoted host"),
+            f"{label} mixed HTTP and synchronous writes reconciled",
+            f"{label} sender loss fenced traffic and worker",
+            f"{label} recent sample could not authorize a new deletion",
+            f"{label} stalled submission drained once without early reopening",
+            f"{label} confirmed receipts and sessions restored",
+        )
+    elif readiness:
         client = (
             *responses("original operation reconciled and fresh challenge issued on promoted host"),
             f"PASS readiness, {load} cold and expired routes required two fresh probes",
@@ -188,6 +200,8 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
 
 
 EVIDENCE = {
+    "mixed-load": tuple(marker for registry, mode in CASES
+                        for marker in promotion_phases(load=registry, mixed=mode)),
     "traffic-readiness": (promotion_phases(load="witness", readiness=True)
                           + promotion_phases(load="receipts", readiness=True)),
     "bounded-admission": (promotion_phases(load="witness", bounded=True)
@@ -717,6 +731,7 @@ def inflight_failure(output, drill="inflight-coverage"):
 
 def run(server, drill, image=None):
     command = {
+        "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
         "traffic-readiness": ["bash", "recovery/rehearse.sh", "--traffic-readiness"],
         "bounded-admission": ["bash", "recovery/rehearse.sh", "--bounded-admission"],
         "registry-load": ["bash", "recovery/rehearse.sh", "--registry-load"],
@@ -767,11 +782,14 @@ def run(server, drill, image=None):
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
-    if drill in ("inflight-coverage", "registry-load", "bounded-admission", "traffic-readiness") and result.returncode:
+    if result.returncode and drill in (
+            "inflight-coverage", "registry-load", "bounded-admission", "traffic-readiness", "mixed-load"):
         inflight_failure(result.stdout, drill)
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "mixed-load":
+        print(*mixed_reports(result.stdout), sep="\n")
     if drill == "traffic-readiness":
         print(*readiness_reports(result.stdout), sep="\n")
     if drill in ("registry-load", "bounded-admission"):
