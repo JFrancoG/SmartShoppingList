@@ -65,11 +65,19 @@ class Inflight:
         handoff.stores(self.root, self.sub, self.store, {handoff.WITNESS, handoff.RECEIPTS} - {lost})
         self.http.first.withheld()
         # Even the already confirmed job cannot be leased while the pair is broken.
-        with denied("P5401"), self.db.transaction(force_rollback=True):
-            self.db.execute("""
-                UPDATE account_deletion_jobs SET lease_id = gen_random_uuid()
+        with denied("P5401"):
+            self.probe_lease()
+
+    def probe_lease(self):
+        # Exercise the worker admission triggers without taking the job from the recovery drill.
+        with self.db.transaction(force_rollback=True):
+            claimed = self.db.execute("""
+                UPDATE account_deletion_jobs SET lease_id = gen_random_uuid(),
+                       lease_until = clock_timestamp() + interval '2 minutes'
                 WHERE id = (SELECT job FROM local_history.confirmed_jobs WHERE position = 3)
+                  AND state = 'accepted' AND lease_id IS NULL
             """)
+            require(claimed.rowcount == 1, "confirmed job unavailable")
 
     def reconnect(self, lost):
         handoff.enable(self.sub if lost == handoff.WITNESS else self.store, lost)

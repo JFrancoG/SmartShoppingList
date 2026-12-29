@@ -94,7 +94,7 @@ def cutover(repo, receipt, plan, end, *, destroy=destroy_source):
               AND EXISTS (SELECT FROM local_history.receipt_sender)
         """)
         if os.environ.get("SL_PROMOTION_DELETIONS") == "1":
-            record["pending"] = admissions.accept_before_loss(root, index, db, sub, store, http=http)
+            record["pending"] = admissions.accept_before_loss(root, index, db, sub, store, replica, http=http)
         with db.transaction():
             db.execute("INSERT INTO rotation_probe VALUES (3)")
             pitr.change_items(db, "Live 3")

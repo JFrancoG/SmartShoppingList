@@ -93,8 +93,8 @@ COORDINATED_START = (
 )
 
 
-def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False):
-    http = http or restart or inflight
+def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=False, inflight=False, load=None):
+    http = http or restart or inflight or load is not None
 
     def coverage(*markers):
         return tuple("PASS inflight, " + marker for marker in markers) if inflight else ()
@@ -119,6 +119,16 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
                   "verified replacement still required independent job confirmation"),
     )
 
+    if load:
+        client = (
+            *responses("original operation reconciled and fresh challenge issued on promoted host"),
+            f"PASS registry load, {load} baseline advanced both independent histories",
+            f"PASS registry load, {load} outage fenced requests and worker until verified readmission",
+            f"PASS registry load, {load} delayed while confirmed sessions remained available",
+            f"PASS registry load, {load} blocked both connections and queued the burst",
+            f"PASS registry load, {load} drained without releasing the unconfirmed job",
+        )
+
     deletions = deletions or http
     interrupted = interrupted or deletions
     lost = ("PASS interrupted backup, active sender lost and incomplete transfer rejected",)
@@ -130,6 +140,7 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
     return (
         *COORDINATED_START,
         "PASS live rotation, three isolated restores verified with publisher online",
+        *((f"PASS registry load, physical replay could not replace {load}",) if load else ()),
         *(("PASS client restart, submitted receipt survived exit before source reply",) if restart else
           responses("original connection closed after acceptance before response")),
         *admission("accepted job still unconfirmed on the original writer"),
@@ -140,7 +151,8 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
                    "original operation confirmed only with both histories"),
         *client,
         *responses("both private receipts and four sessions reconciled without duplicate exchange"),
-        *admission("delayed receipt held commit and retries exchanged once"),
+        *((f"PASS registry load, {load} reconciled with one exchange per account",) if load else
+          admission("delayed receipt held commit and retries exchanged once")),
         "PASS live promotion, both original subscriptions followed the promoted writer",
         *admission("missing and divergent receipts blocked vault retirement"),
         "PASS live promotion, stale cleaner and incomplete branch blocked retirement",
@@ -158,6 +170,7 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
 
 
 EVIDENCE = {
+    "registry-load": promotion_phases(load="witness") + promotion_phases(load="receipts"),
     "inflight-coverage": promotion_phases(inflight=True),
     "client-restart": promotion_phases(restart=True),
     "http-deletions": promotion_phases(http=True),
@@ -596,9 +609,40 @@ def hosting_report(output):
     return reports[0]
 
 
-def inflight_failure(output):
+def registry_reports(output):
+    prefix = "REGISTRY_LOAD "
+    reports = [json.loads(line[len(prefix):]) for line in output.splitlines() if line.startswith(prefix)]
+    if len(reports) != 2:
+        raise RuntimeError("expected two registry load reports")
+
+    def positive(value):
+        return type(value) in (float, int) and 0 < value < math.inf
+
+    groups = {"transaction", "healthy_200", "offline_503", "free_200", "queued_200"}
+    times = {"pause", "sync_wait", "drain", "readmission", "submit_503", "status_200"}
+    for report, registry in zip(reports, ("witness", "receipts")):
+        if (not isinstance(report, dict) or set(report) != groups | times | {"registry"}
+                or report["registry"] != registry or not all(positive(report[k]) for k in times)):
+            raise RuntimeError("invalid registry load report")
+        for group in groups:
+            samples = report[group]
+            if (not isinstance(samples, dict) or set(samples) != {"n", "min", "p50", "p95", "max"}
+                    or type(samples["n"]) is not int or samples["n"] != 20
+                    or not all(positive(samples[k]) for k in ("min", "p50", "p95", "max"))
+                    or not samples["min"] <= samples["p50"] <= samples["p95"] <= samples["max"]
+                    or (group != "transaction" and samples["max"] >= 5000)):
+                raise RuntimeError("invalid registry load distribution")
+        if not (250 <= report["pause"] <= report["sync_wait"] <= report["submit_503"] < 5000
+                and report["pause"] <= report["status_200"] < 5000
+                and report["pause"] <= report["queued_200"]["min"]
+                and report["drain"] <= report["queued_200"]["max"]):
+            raise RuntimeError("invalid saturation timings")
+    return [prefix + json.dumps(report, sort_keys=True) for report in reports]
+
+
+def inflight_failure(output, drill="inflight-coverage"):
     """Report known milestones and source locations without echoing request or database data."""
-    expected = EVIDENCE["inflight-coverage"]
+    expected = EVIDENCE[drill]
     count = 0
     locations = []
     for line in output.splitlines():
@@ -614,7 +658,7 @@ def inflight_failure(output):
         mismatch = re.fullmatch(r"archive\.Blocked: (expected HTTP \d{3}, received \d{3})", line)
         if mismatch:
             locations.append(mismatch[1])
-    print(f"inflight-coverage stopped after {count}/{len(expected)} ordered checks", file=sys.stderr)
+    print(f"{drill} stopped after {count}/{len(expected)} ordered checks", file=sys.stderr)
     if count:
         print("Last verified:", expected[count - 1], file=sys.stderr)
     if locations:
@@ -623,6 +667,7 @@ def inflight_failure(output):
 
 def run(server, drill, image=None):
     command = {
+        "registry-load": ["bash", "recovery/rehearse.sh", "--registry-load"],
         "inflight-coverage": ["bash", "recovery/rehearse.sh", "--inflight-coverage"],
         "client-restart": ["bash", "recovery/rehearse.sh", "--client-restart"],
         "http-deletions": ["bash", "recovery/rehearse.sh", "--http-deletions"],
@@ -670,11 +715,13 @@ def run(server, drill, image=None):
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
-    if drill == "inflight-coverage" and result.returncode:
-        inflight_failure(result.stdout)
+    if drill in ("inflight-coverage", "registry-load") and result.returncode:
+        inflight_failure(result.stdout, drill)
     result.check_returncode()
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
+    if drill == "registry-load":
+        print(*registry_reports(result.stdout), sep="\n")
     if drill == "timeline-rotation":
         print(timeline_report(result.stdout))
     if drill == "wal-promotion":
