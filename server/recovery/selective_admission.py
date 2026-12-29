@@ -40,7 +40,7 @@ class SelectiveRoute(MeteredRoute):
         require(self.open and monotonic() < self.until, "measurement must start with live coverage")
         self.diagnostics = Diagnostics()
 
-    def admit(self, operation):
+    def admit(self, operation, *, phase=None):
         with self.lock:
             now = monotonic()
             if self.open and now >= self.until:
@@ -48,7 +48,7 @@ class SelectiveRoute(MeteredRoute):
             if self.cached_request(now):
                 return True
             cause = self.diagnostics.cause or "unarmed"
-            self.diagnostics.proxy[operation + "." + cause] += 1
+            self.diagnostics.refuse_proxy(operation, cause, phase)
             return False
 
     def sample(self):
@@ -74,7 +74,8 @@ class SelectiveRoute(MeteredRoute):
                 self.diagnostics.close("slow", now)
         return ready
 
-    def server_failure(self, status, retry, content, body, busy_epoch, *, operation="submit", reason=None):
+    def server_failure(self, status, retry, content, body, busy_epoch,
+                       *, operation="submit", reason=None, phase=None):
         # Delay one real response before taking the routing lock. Probes must still proceed.
         pause = self.pause_session
         if pause and operation == "session":
@@ -99,8 +100,7 @@ class SelectiveRoute(MeteredRoute):
                 decision = "mismatch"
             else:
                 decision = "local"
-            stats.server[f"{operation}.{reason}.{decision}"] += 1
-            stats.decisions[decision] += 1
+            stats.refuse_server(operation, reason, decision, phase)
             if decision == "local":
                 self.local_refusals += 1
                 return

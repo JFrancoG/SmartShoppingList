@@ -32,7 +32,7 @@ class FairRoute(SelectiveRoute):
         self.changed = Condition(self.lock)
         self.active = None
         self.queue = []
-        self.cut = 0
+        self.withdrawn = {}
         self.reset_counts()
 
     def reset_counts(self):
@@ -50,7 +50,9 @@ class FairRoute(SelectiveRoute):
         was_open = self.open
         ready = super().observe(epoch, start, now)
         if was_open and not ready:
-            self.cut += 1
+            # A waiter keeps its first cause even across immediate reopening and another outage.
+            for operation in self.queue:
+                self.withdrawn.setdefault(operation, self.diagnostics.cause or "unarmed")
             self.changed.notify_all()
         return ready
 
@@ -60,13 +62,14 @@ class FairRoute(SelectiveRoute):
             self.observe(None, 0, 0)
         return self.open
 
-    def deny(self, operation, reason=None):
-        self.diagnostics.proxy[operation + "." + (reason or self.diagnostics.cause or "unarmed")] += 1
+    def deny(self, operation, phase, reason=None):
+        cause = reason or self.diagnostics.cause or "unarmed"
+        withdrawal = self.withdrawn.get(operation) if reason == "withdrawn" else None
+        self.diagnostics.refuse_proxy(operation, cause, phase, withdrawal=withdrawal)
         return False
 
-    def wait_turn(self, operation, start):
+    def wait_turn(self, operation, start, phase):
         # A waiter from a withdrawn route cannot resume even after two new good probes.
-        cut = self.cut
         self.queue.append(operation)
         self.peak = max(self.peak, len(self.queue))
         self.waited[operation] += 1
@@ -74,36 +77,37 @@ class FairRoute(SelectiveRoute):
         try:
             while True:
                 now = monotonic()
-                if not self.available(now) or cut != self.cut:
-                    return self.deny(operation, "withdrawn")
+                if not self.available(now) or operation in self.withdrawn:
+                    return self.deny(operation, phase, "withdrawn")
                 if now >= start + WAIT:
-                    return self.deny(operation, "timeout")
+                    return self.deny(operation, phase, "timeout")
                 if not self.active and self.queue[0] == operation:
                     self.resumed[operation] += 1
                     self.max_wait_ms = max(self.max_wait_ms, (now - start) * 1000)
                     return True
                 self.changed.wait(min(start + WAIT, self.until) - now)
         finally:
+            self.withdrawn.pop(operation, None)
             self.queue.remove(operation)
             self.changed.notify_all()
 
-    def acquire(self, operation):
+    def acquire(self, operation, phase=None):
         with self.changed:
             start = monotonic()
             if not self.available(start):
-                return self.deny(operation)
+                return self.deny(operation, phase)
             if operation != "session":
                 if operation in self.queue:
-                    return self.deny(operation, "full")
-                if (self.active or self.queue) and not self.wait_turn(operation, start):
+                    return self.deny(operation, phase, "full")
+                if (self.active or self.queue) and not self.wait_turn(operation, start, phase):
                     return False
                 self.active = operation
             self.forwarded += 1
             return True
 
     @contextmanager
-    def slot(self, operation):
-        admitted = self.acquire(operation)
+    def slot(self, operation, *, phase=None):
+        admitted = self.acquire(operation, phase)
         try:
             yield admitted
         finally:

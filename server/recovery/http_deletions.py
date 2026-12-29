@@ -106,8 +106,10 @@ class SocketHTTP:
         self.path = path
 
     @contextmanager
-    def send(self, path, token=None, body=None, *, hold=None):
+    def send(self, path, token=None, body=None, *, hold=None, phase=None):
         headers = {"Content-Type": "application/json", "X-SmartList-Contract": "0.6"}
+        if phase is not None:
+            headers["X-Lab-Phase"] = phase
         if hold:
             headers["X-Lab-Hold"] = hold
         if token:

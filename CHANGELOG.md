@@ -183,6 +183,7 @@
 
 ### Tests
 
+- 2026-12-29 | ✅ test(recovery): trace refusals by operation and load phase
 - 2026-12-29 | ✅ test(recovery): measure sustained shopping and deletion load
 
 - 2026-12-29 | ✅ test(recovery): protect queued deletions and cancellations

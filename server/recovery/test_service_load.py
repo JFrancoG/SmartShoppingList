@@ -67,9 +67,10 @@ def examples():
             phases[phase] = {}
             for op, count in dict(read=14, add=1, replay=1, session=1, status=2, cancel=1).items():
                 phases[phase][op] = dict(offered=count * rate, ok=count * rate, refused=0, missed=0,
-                                         first_ms=5, p50=5, p95=5, p99=5,
+                                         first_ms=5, p50=5, p95=5, p99=5, reasons={},
                                          target="observe" if phase == "stress" else "small")
-        records.append(dict(registry=registry, mode=mode, seconds=1, phases=phases))
+        stats = dict(proxy={}, server={}, withdrawals={}, probes={}, checks=20, ready=20, forwarded=44)
+        records.append(dict(registry=registry, mode=mode, seconds=1, phases=phases, diagnostics=stats))
     return records
 
 
@@ -98,17 +99,23 @@ class ReportTests(TestCase):
         self.assertEqual(destination.getvalue(), "")
         for row in rows:
             row["seconds"] = 15
+            row["diagnostics"]["forwarded"] *= 15
             for phase, ops in row["phases"].items():
                 for metrics in ops.values():
                     metrics["ok"] *= 15
                     metrics["offered"] *= 15
                     if phase != "stress" and metrics["ok"] >= 100:
                         metrics["target"] = "met"
+        metrics = rows[1]["phases"]["stress"]["status"]
+        metrics.update(ok=177, refused=3, reasons={"server.timeout.local": 2, "proxy.full": 1})
+        rows[1]["diagnostics"].update(forwarded=659, proxy={"status.full": 1}, server={"status.timeout.local": 2})
         export_csv(render(rows), destination)
         lines = destination.getvalue().splitlines()
         self.assertEqual(len(lines), 97)
-        self.assertIn("witness,selective,normal,read,15,210,210,0,0,5,5,5,5,met", lines)
-        self.assertIn("receipts,fair,stress,cancel,15,90,90,0,0,5,5,5,5,observe", lines)
+        self.assertIn("witness,selective,normal,read,15,210,210,0,0,5,5,5,5,met,0,0,", lines)
+        self.assertIn("witness,fair,stress,status,15,180,177,3,0,5,5,5,5,observe,1,2,"
+                      "proxy.full=1|server.timeout.local=2", lines)
+        self.assertIn("receipts,fair,stress,cancel,15,90,90,0,0,5,5,5,5,observe,0,0,", lines)
 
     def test_reject_ambiguous_measurements(self):
         bad = render(examples()).replace('"ok": 14', '"ok": 0, "ok": 14', 1)
@@ -135,9 +142,10 @@ class ReportTests(TestCase):
 
     def test_reject_an_operation_without_any_success(self):
         rows = examples()
+        rows[0]["diagnostics"]["forwarded"] = 22
         for phase, ops in rows[0]["phases"].items():
             record = ops["status"]
-            record.update(ok=0, refused=record["offered"], p50=None, p95=None, p99=None, first_ms=None,
+            record.update(ok=0, missed=record["offered"], p50=None, p95=None, p99=None, first_ms=None,
                           target="observe" if phase == "stress" else "miss")
         with self.assertRaises(RuntimeError):
             reports(render(rows))
