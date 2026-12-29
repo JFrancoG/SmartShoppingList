@@ -45,16 +45,19 @@ class MeteredRoute(Route):
             self.revision += 1
             self.observe(None, 0, 0)
 
+    def cached_request(self, now):
+        if not self.open or now >= self.until:
+            self.open = False
+            return False
+        self.forwarded += 1
+        return True
+
     def poll(self, *, request=False):
         if not self.periodic:
             return super().poll(request=request)
         with self.lock:
             if request:
-                if not self.open or monotonic() >= self.until:
-                    self.open = False
-                    return False
-                self.forwarded += 1
-                return True
+                return self.cached_request(monotonic())
             revision = self.revision
         # The single supervisor never holds the routing lock over HTTP.
         start = monotonic()
@@ -125,6 +128,8 @@ def pressure(edge, route, pair, *, breakdown=False):
     writes, ok, refused_times = [], [], []
     clients_ok = [0] * 4
     samples = []
+    if breakdown:
+        route.start_window()
     with ThreadPoolExecutor(max_workers=4) as pool, route.monitoring():
         start = monotonic_ns()
         for _ in range(ROUNDS):
@@ -152,13 +157,19 @@ def pressure(edge, route, pair, *, breakdown=False):
             # Same minimum spacing for both policies, even if a burst is refused immediately.
             sleep(max(0, 0.08 - elapsed(tick) / 1000))
         window = elapsed(start)
+    detail = {}
+    if breakdown:
+        # Include the last supervisor response, after both the clients and the poller have joined.
+        end = monotonic_ns()
+        window = (end - start) / 1_000_000
+        detail = dict(clients_ok=clients_ok, diagnostics=route.diagnostics.report(end / 1e9))
     require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
             "mixed writes failed to reach both registries")
     pair.prepared()
     live(pair.root, db, pair.sub, pair.store, 1, count=2)
     sent = route.forwarded - forwarded
     require(ok and route.successes and len(ok) <= sent <= ROUNDS * 4, "no verified mixed traffic")
-    return dict(**({"clients_ok": clients_ok} if breakdown else {}),
+    return dict(**detail,
                 ok=distribution(ok), refused=distribution(refused_times) if refused_times else None,
                 proxy_503=ROUNDS * 4 - sent, vapor_503=sent - len(ok), writes=distribution(writes),
                 probes=distribution(route.probes), ready=route.successes,

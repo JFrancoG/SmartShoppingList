@@ -8,6 +8,7 @@ from threading import Lock, Thread
 from time import monotonic
 from uuid import UUID, uuid4
 
+from admission_diagnostics import OPERATIONS, PROBES
 from archive import require
 from availability import LocalHTTP
 from http_deletions import SocketHTTP
@@ -19,11 +20,12 @@ def probe(path):
         client.request("GET", "/ready")
         with client.getresponse() as result:
             if result.status != 204 or result.read():
-                return None
+                reason = result.getheader("X-Lab-Reason") if result.status == 503 else None
+                return None, reason if reason in PROBES else "unknown"
             value = result.getheader("X-Lab-Epoch")
             if value and str(UUID(value)).upper() == value:
-                return value
-    return None
+                return value, None
+    return None, "unknown"
 
 
 class Route:
@@ -37,6 +39,7 @@ class Route:
         self.open = False
         self.forwarded = 0
         self.lost_reply = False
+        self.probe_reason = None
 
     def observe(self, epoch, start, now):
         if not epoch or not 0 <= now - start < 0.5:
@@ -51,9 +54,16 @@ class Route:
 
     def sample(self):
         try:
-            return probe(self.path)
-        except (OSError, HTTPException, ValueError):
-            return None
+            epoch, self.probe_reason = probe(self.path)
+            return epoch
+        except ValueError:
+            self.probe_reason = "unknown"
+        except (OSError, HTTPException):
+            self.probe_reason = "transport"
+        return None
+
+    def admit(self, operation):
+        return self.poll(request=True)
 
     def poll(self, *, request=False):
         # Serialize probes only. Never keep the lock across a forwarded request.
@@ -72,7 +82,7 @@ class Route:
         finally:
             self.lock.release()
 
-    def server_failure(self, status, retry, content, body, busy_epoch):
+    def server_failure(self, status, retry, content, body, busy_epoch, *, operation=None, reason=None):
         self.withdraw()
 
     def withdraw(self):
@@ -88,14 +98,13 @@ class DeletionProxy(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route = self.server.route
-        require(self.path in ("/v1/account/deletions", "/v1/account/deletions/status",
-                              "/v1/account/deletions/cancel", "/v1/account/deletion-session-status"),
-                "unexpected deletion path")
+        require(self.path in OPERATIONS, "unexpected deletion path")
+        operation = OPERATIONS[self.path]
         length = int(self.headers["Content-Length"])
         require(0 < length <= 131072, "unexpected deletion body")
         data = self.rfile.read(length)
         result = None
-        if route.poll(request=True):
+        if route.admit(operation):
             try:
                 result = self.forward(route.path, data)
             except (HTTPException, OSError):
@@ -107,9 +116,9 @@ class DeletionProxy(BaseHTTPRequestHandler):
             body = json.dumps(dict(code="service_unavailable", requestId=str(uuid4()),
                                    message="El servicio no está disponible temporalmente.")).encode()
         else:
-            status, retry, content, body, busy_epoch = result
+            status, retry, content, body, busy_epoch, reason = result
             if status >= 500:
-                route.server_failure(status, retry, content, body, busy_epoch)
+                route.server_failure(status, retry, content, body, busy_epoch, operation=operation, reason=reason)
         self.send_response(status)
         if retry:
             self.send_header("Retry-After", retry)
@@ -127,7 +136,7 @@ class DeletionProxy(BaseHTTPRequestHandler):
             with client.getresponse() as response:
                 return (response.status, response.getheader("Retry-After"),
                         response.getheader("Content-Type"), response.read(),
-                        response.getheader("X-Lab-Busy-Epoch"))
+                        response.getheader("X-Lab-Busy-Epoch"), response.getheader("X-Lab-Reason"))
 
 
 @contextmanager

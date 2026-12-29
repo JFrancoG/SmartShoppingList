@@ -37,7 +37,7 @@ python3 recovery/ci_rehearsals.py mixed-load
 python3 recovery/ci_rehearsals.py selective-admission
 ```
 
-La [CI](../setup/ci.md#selective-deletion-admission--54-be) conserva la comparación anterior y añade el modo selectivo al trabajo de continuidad. El [validador](../../server/recovery/mixed_reports.py) exige dos informes `SELECTIVE_ADMISSION` en orden y el coordinador exige 68 marcas. La suma de los cuatro clientes debe coincidir con los éxitos. Los rechazos selectivos son un subconjunto de los `503` de Vapor. Las [pruebas negativas](../../server/recovery/test_selective_admission.py) cubren señales incompletas, duplicadas, tardías o con una generación distinta, pérdida de respuesta e informes inconsistentes. Para diagnóstico se puede ejecutar `bash recovery/rehearse.sh --selective-admission`.
+La [CI](../setup/ci.md#selective-deletion-admission--54-be) conserva la comparación anterior y añade el modo selectivo al trabajo de continuidad. El [validador](../../server/recovery/mixed_reports.py) exige dos informes `SELECTIVE_ADMISSION` en orden y el coordinador exigía 68 marcas en la #54-BE. La [#54-BF](issue-54-admission-diagnostics.md) amplía ese mismo paso a 72 marcas y añade el diagnóstico de los cierres. La suma de los cuatro clientes debe coincidir con los éxitos. Los rechazos selectivos son un subconjunto de los `503` de Vapor. Las [pruebas negativas](../../server/recovery/test_selective_admission.py) cubren señales incompletas, duplicadas, tardías o con una generación distinta, pérdida de respuesta e informes inconsistentes. Para diagnóstico se puede ejecutar `bash recovery/rehearse.sh --selective-admission`.
 
 ## Mediciones locales
 

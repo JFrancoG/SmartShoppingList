@@ -127,7 +127,8 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
         if mixed == "selective":
             label = f"PASS selective admission, {load}"
             extra = (f"{label} overflow isolated and expired queue reused",
-                     f"{label} reserved slot isolated until real sender loss")
+                     f"{label} reserved slot isolated until real sender loss",
+                     f"{label} late refusal preserved the original withdrawal")
         else:
             label = f"PASS mixed load, {load} {mixed}"
         client = (
@@ -139,6 +140,8 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
             f"{label} stalled submission drained once without early reopening",
             f"{label} confirmed receipts and sessions restored",
         )
+        if mixed == "selective":
+            client += (f"{label} refusal and withdrawal causes verified",)
     elif readiness:
         client = (
             *responses("original operation reconciled and fresh challenge issued on promoted host"),
