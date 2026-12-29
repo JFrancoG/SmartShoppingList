@@ -1,0 +1,298 @@
+"""One private FIFO with a waiting place for each operation and a separate session path."""
+from collections import Counter
+from contextlib import contextmanager, ExitStack
+import json
+from threading import Condition
+from time import monotonic, monotonic_ns, sleep
+from uuid import UUID
+
+from archive import require
+from bounded_admission import STATUS, refused as timed_refusal
+from http_deletions import Account, check_signal, check_status, receive
+from inflight_coverage import Inflight, quiet
+import joint_handoff as handoff
+from mixed_load import pressure, reconcile, restore_sender
+from readiness_proxy import router
+from registry_load import SESSION, elapsed, token
+from selective_admission import SelectiveRoute, reference
+from traffic_readiness import reopen
+
+
+WAIT = 1.0
+CANCEL = "deletions/cancel"
+SUBMIT = "deletions"
+
+
+class FairRoute(SelectiveRoute):
+    """Protect one upstream operation. Never hold a database connection while waiting here."""
+
+    def __init__(self, path):
+        super().__init__(path)
+        self.changed = Condition(self.lock)
+        self.active = None
+        self.queue = []
+        self.cut = 0
+        self.reset_counts()
+
+    def reset_counts(self):
+        self.peak = 0
+        self.waited = Counter()
+        self.resumed = Counter()
+        self.max_wait_ms = 0
+
+    def start_window(self):
+        require(not self.queue and not self.active, "previous requests still present")
+        super().start_window()
+        self.reset_counts()
+
+    def observe(self, epoch, start, now):
+        was_open = self.open
+        ready = super().observe(epoch, start, now)
+        if was_open and not ready:
+            self.cut += 1
+            self.changed.notify_all()
+        return ready
+
+    def available(self, now):
+        if self.open and now >= self.until:
+            self.diagnostics.close("expired", self.until)
+            self.observe(None, 0, 0)
+        return self.open
+
+    def deny(self, operation, reason=None):
+        self.diagnostics.proxy[operation + "." + (reason or self.diagnostics.cause or "unarmed")] += 1
+        return False
+
+    def wait_turn(self, operation, start):
+        # A waiter from a withdrawn route cannot resume even after two new good probes.
+        cut = self.cut
+        self.queue.append(operation)
+        self.peak = max(self.peak, len(self.queue))
+        self.waited[operation] += 1
+        self.changed.notify_all()
+        try:
+            while True:
+                now = monotonic()
+                if not self.available(now) or cut != self.cut:
+                    return self.deny(operation, "withdrawn")
+                if now >= start + WAIT:
+                    return self.deny(operation, "timeout")
+                if not self.active and self.queue[0] == operation:
+                    self.resumed[operation] += 1
+                    self.max_wait_ms = max(self.max_wait_ms, (now - start) * 1000)
+                    return True
+                self.changed.wait(min(start + WAIT, self.until) - now)
+        finally:
+            self.queue.remove(operation)
+            self.changed.notify_all()
+
+    def acquire(self, operation):
+        with self.changed:
+            start = monotonic()
+            if not self.available(start):
+                return self.deny(operation)
+            if operation != "session":
+                if operation in self.queue:
+                    return self.deny(operation, "full")
+                if (self.active or self.queue) and not self.wait_turn(operation, start):
+                    return False
+                self.active = operation
+            self.forwarded += 1
+            return True
+
+    @contextmanager
+    def slot(self, operation):
+        admitted = self.acquire(operation)
+        try:
+            yield admitted
+        finally:
+            if admitted and operation != "session":
+                with self.changed:
+                    self.active = None
+                    self.changed.notify_all()
+
+
+def wait_queue(route, *expected):
+    with route.changed:
+        require(route.changed.wait_for(lambda: route.queue == list(expected), timeout=0.7),
+                "waiting places not assigned in arrival order")
+
+
+def cancel(edge, account):
+    return edge.send(CANCEL, body=account.receipt)
+
+
+def submit(edge, account):
+    return edge.send(SUBMIT, account.credentials["token"], account.payload)
+
+
+@contextmanager
+def blocked_status(edge, pair):
+    # Hold the real private FOR UPDATE query on a coordinator connection.
+    db, receipt = pair.db, pair.http.first.receipt
+    with ExitStack() as stack:
+        with db.transaction(force_rollback=True):
+            require(db.execute("SELECT state FROM account_deletion_jobs WHERE id = %s FOR UPDATE",
+                               (receipt["operationId"],)).fetchone() == ("accepted",), "missing blocker")
+            active = stack.enter_context(edge.send(STATUS, body=receipt))
+            until = monotonic() + 2
+            while not db.execute("""
+                SELECT EXISTS (SELECT FROM pg_stat_activity WHERE application_name = 'deletion_lab'
+                    AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+            """).fetchone()[0]:
+                require(monotonic() < until, "private status not waiting on coordinator")
+                sleep(0.005)
+            quiet(active)
+            yield
+        check_status(receive(active, 200), receipt, "accepted")
+
+
+def assert_cancelled(db, account):
+    rows = db.execute("""
+        SELECT state, user_id, accepted_at, lease_id, completed_at IS NOT NULL,
+               EXISTS (SELECT FROM account_deletion_challenges c WHERE c.job_id = j.id)
+        FROM account_deletion_jobs j WHERE j.id = %s
+    """, (UUID(account.receipt["operationId"]),)).fetchall()
+    require(rows == [("cancelled", None, None, None, True, False)], "cancelled operation still actionable")
+
+
+def expire(edge, route, pair):
+    second = pair.http.second
+    with route.monitoring(), blocked_status(edge, pair), ExitStack() as stack:
+        start = monotonic_ns()
+        pending = stack.enter_context(submit(edge, second))
+        wait_queue(route, "submit")
+        cancel_start = monotonic_ns()
+        cancelling = stack.enter_context(cancel(edge, second))
+        wait_queue(route, "submit", "cancel")
+        times = [timed_refusal(pending, start, queued=True), timed_refusal(cancelling, cancel_start, queued=True)]
+        require(route.open and route.diagnostics.proxy["submit.timeout"] == 1
+                and route.diagnostics.proxy["cancel.timeout"] == 1, "wrong expiry cause")
+    pair.prepared()
+    require(not route.queue and not route.active, "expired operations still queued")
+    return max(times)
+
+
+def cancel_prepared(edge, route, pair):
+    http, old = pair.http, pair.http.second
+    with ExitStack() as stack:
+        with blocked_status(edge, pair):
+            start = monotonic_ns()
+            read = stack.enter_context(edge.send(STATUS, body=old.receipt))
+            wait_queue(route, "status")
+            cancelling = stack.enter_context(cancel(edge, old))
+            wait_queue(route, "status", "cancel")
+            pending = stack.enter_context(submit(edge, old))
+            wait_queue(route, "status", "cancel", "submit")
+            for send in (lambda: edge.send(STATUS, body=old.receipt), lambda: cancel(edge, old),
+                         lambda: submit(edge, old)):
+                tick = monotonic_ns()
+                with send() as extra:
+                    timed_refusal(extra, tick)
+            check_signal(edge.request(SESSION, token(http, 0), {}), True)
+            pair.prepared()
+            for client in (read, cancelling, pending):
+                quiet(client)
+        # Each response depends on the state left by its predecessor.
+        check_status(receive(read, 200), old.receipt, "prepared")
+        check_status(receive(cancelling, 200), old.receipt, "cancelled")
+        require(receive(pending, 409).get("code") == "deletion_in_progress", "late submission escaped cancellation")
+        duration = elapsed(start)
+    require(route.peak == 3 and route.resumed == {"status": 1, "cancel": 1, "submit": 1},
+            "waiting operation bypassed or lost")
+    require(route.diagnostics.proxy == {"status.full": 1, "cancel.full": 1, "submit.full": 1},
+            "overflow reached the server")
+    check_status(edge.request(CANCEL, body=old.receipt), old.receipt, "cancelled")
+    assert_cancelled(pair.db, old)
+    check_status(edge.request(STATUS, body=old.receipt), old.receipt, "cancelled")
+    old.sessions(False)
+    http.second = Account(http, old.credentials)
+    http.second.preview()
+    http.second.prepare()
+    pair.prepared()
+    assert_cancelled(pair.db, old)
+    return old, duration
+
+
+def lose_coverage(edge, route, pair, registry):
+    http, previous = pair.http, route.epoch
+    lost = {"witness": handoff.WITNESS, "receipts": handoff.RECEIPTS}[registry]
+    # Reserve the slot in the coordinator while the real registries and HTTP clients run.
+    with route.slot("status") as occupied, submit(edge, http.second) as pending:
+        require(occupied, "missing reservation")
+        wait_queue(route, "submit")
+        with cancel(edge, http.second) as cancelling:
+            wait_queue(route, "submit", "cancel")
+            before = route.forwarded
+            pair.disconnect(lost)
+            require(not route.poll() and route.probe_reason == "coverage", "sender loss did not close the gate")
+            receive(pending, 503)
+            receive(cancelling, 503)
+            require(route.forwarded == before and not route.queue and route.diagnostics.proxy == {
+                "submit.withdrawn": 1, "cancel.withdrawn": 1}, "withdrawn requests escaped")
+    pair.prepared()
+    restore_sender(edge, route, pair, lost, previous)
+
+
+def queued_submission(stack, edge, route, pair):
+    def check_waiter():
+        receive(cancelling, 503)
+        require(route.diagnostics.proxy["cancel.withdrawn"] == 1 and not route.resumed["cancel"],
+                "queued cancellation ran during blocked acceptance")
+
+    with blocked_status(edge, pair):
+        pending = stack.enter_context(submit(edge, pair.http.second))
+        wait_queue(route, "submit")
+        cancelling = stack.enter_context(cancel(edge, pair.http.second))
+        wait_queue(route, "submit", "cancel")
+        quiet(pending)
+        quiet(cancelling)
+        pair.prepared()
+    stack.callback(check_waiter)
+    return pending
+
+
+def fair_pressure(edge, route, pair, registry):
+    label = f"PASS fair admission, {registry}"
+    reopen(edge, route, pair.http)
+    report = pressure(edge, route, pair, breakdown=True)
+    require(not route.lost_reply and not route.local_refusals, "fair gate leaked pressure to Vapor")
+    report.update(registry=registry, mode="fair", local_503=route.local_refusals, peak=route.peak,
+                  waited=dict(route.waited), resumed=dict(route.resumed), max_wait_ms=route.max_wait_ms)
+    print(f"{label} mixed traffic reconciled with reserved waiting places", flush=True)
+    route.withdraw()
+    reopen(edge, route, pair.http)
+    route.start_window()
+    report["expiry_ms"] = expire(edge, route, pair)
+    print(f"{label} expired submission and cancellation left the challenge intact", flush=True)
+    route.start_window()
+    old, report["cycle_ms"] = cancel_prepared(edge, route, pair)
+    print(f"{label} FIFO cancellation fenced submission and preserved both sessions", flush=True)
+    route.start_window()
+    lose_coverage(edge, route, pair, registry)
+    print(f"{label} sender loss discarded both waiting mutations", flush=True)
+    return old, report
+
+
+@contextmanager
+def exercise(http, db, sub, store, registry):
+    pair = Inflight(http, db, sub, store)
+    label = f"PASS selective admission, {registry}"
+    report = reference(pair, registry, label)
+    with router(http, FairRoute(http.path)) as (edge, route):
+        old, fair = fair_pressure(edge, route, pair, registry)
+        route.start_window()
+        with reconcile(edge, route, pair, registry, report, label, submit=queued_submission):
+            yield
+        stats = route.diagnostics
+        require(stats.withdrawals["probe_coverage"] == 1 and stats.withdrawals["server_coverage"] == 1,
+                "wrong withdrawal for lost sender or stale submission")
+        require(stats.withdrawals["probe_mutation"] == 1 and stats.probes["pending"] >= 1,
+                "synchronous stall or independent confirmation not distinguished")
+        print(f"{label} refusal and withdrawal causes verified", flush=True)
+        assert_cancelled(db, old)
+        require(route.resumed["submit"] == 1, "submission did not resume exactly once")
+        print(f"PASS fair admission, {registry} fresh queued submission confirmed exactly once", flush=True)
+        fair["submission_wait_ms"] = route.max_wait_ms
+        print("FAIR_ADMISSION " + json.dumps(fair, sort_keys=True), flush=True)
+        print("SELECTIVE_ADMISSION " + json.dumps(report, sort_keys=True), flush=True)

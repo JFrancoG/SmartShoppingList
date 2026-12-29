@@ -1,5 +1,4 @@
 """Private, epoch-bound capacity refusals on the promoted deletion host."""
-from contextlib import contextmanager
 import json
 from threading import Event
 from time import monotonic, monotonic_ns
@@ -8,10 +7,10 @@ from admission_diagnostics import Diagnostics, SERVER
 from archive import Blocked, publish, require
 from bounded_admission import STATUS, refused as timed_refusal
 from http_deletions import check_response, check_signal, check_status, receive
-from inflight_coverage import Inflight, quiet, release
+from inflight_coverage import quiet, release
 from interrupted_deletion import wait_signal
 import joint_handoff as handoff
-from mixed_load import MeteredRoute, pressure, reconcile, restore_sender
+from mixed_load import MeteredRoute, pressure, restore_sender
 from readiness_proxy import router
 from registry_load import SESSION, token
 from traffic_readiness import live_but_unready, refused, reopen
@@ -197,10 +196,8 @@ def occupied_session(edge, route, pair, registry):
     restore_sender(edge, route, pair, lost, previous)
 
 
-@contextmanager
-def exercise(http, db, sub, store, registry):
-    pair = Inflight(http, db, sub, store)
-    label = f"PASS selective admission, {registry}"
+def reference(pair, registry, label):
+    http = pair.http
     with router(http, SelectiveRoute(http.path)) as (edge, route):
         reopen(edge, route, http)
         expired = full_queue(edge, route, pair)
@@ -220,15 +217,6 @@ def exercise(http, db, sub, store, registry):
         report.update(registry=registry, mode="selective", queue_ms=expired,
                       local_503=route.local_refusals - before)
         print(f"{label} mixed HTTP and synchronous writes reconciled", flush=True)
+        require(not route.lost_reply, "lost response during selective admission")
         route.withdraw()
-        reopen(edge, route, http)
-        route.start_window()
-        with reconcile(edge, route, pair, registry, report, label):
-            yield
-        stats = route.diagnostics
-        require(stats.withdrawals["probe_coverage"] == 1 and stats.withdrawals["server_coverage"] == 1,
-                "wrong withdrawal for lost sender or stale submission")
-        require(stats.withdrawals["probe_mutation"] == 1 and stats.probes["pending"] >= 1,
-                "synchronous stall or independent confirmation not distinguished")
-        print(f"{label} refusal and withdrawal causes verified", flush=True)
-        print("SELECTIVE_ADMISSION " + json.dumps(report, sort_keys=True), flush=True)
+    return report

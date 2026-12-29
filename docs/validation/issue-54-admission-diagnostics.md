@@ -46,7 +46,7 @@ python3 recovery/check_archive_tests.py
 python3 recovery/ci_rehearsals.py selective-admission
 ```
 
-La [CI](../setup/ci.md#refusal-and-withdrawal-diagnostics--54-bf) mantiene un único paso de siete minutos para #54-BE y #54-BF. Exige 72 marcas ordenadas y dos informes. No añade un tercer trabajo de recuperación.
+La [CI](../setup/ci.md#refusal-and-withdrawal-diagnostics--54-bf) mantiene un único paso de siete minutos para #54-BE y #54-BF. En la #54-BF se exigían 72 marcas ordenadas y dos informes. La [#54-BG](issue-54-fair-admission.md) amplía ese paso a 82 marcas y cuatro informes.
 
 ## Mediciones locales
 
