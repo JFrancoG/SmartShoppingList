@@ -1,4 +1,4 @@
-"""Offline #54-AZ envelope in EUR. See docs/validation/issue-54-hosting-budget.md."""
+"""Offline #54-BK hosting comparison in EUR. See docs/validation/issue-54-hosting-budget.md."""
 import argparse
 import csv
 from dataclasses import dataclass
@@ -15,10 +15,14 @@ from wal_capacity import DAYS, GB, PROFILES, report
 SAMPLE = Path(__file__).with_name("hosting_sample.json")
 
 
+# OVHcloud Spain, VPS-1 in France, written reply 2026-12-29. Net EUR per month.
+NODE_RATES = {1: D("4.49"), 6: D("4.26"), 12: OVH_FROM}
+
+
 @dataclass(frozen=True)
 class Prices:
     # Net monthly amounts unless noted. Independent suppliers can quote different rates.
-    node: D = OVH_FROM
+    node: D | None = None
     renewal: D | None = None
     witness: D = WITNESS
     receipts: D = WITNESS
@@ -29,14 +33,20 @@ class Prices:
     hourly: D = LABOUR_HOUR
     egress: D = D("0.01")
     free_gb: D = D(75)
+    temporary_node: D = NODE_RATES[1]
+    term_months: int = 1
 
     def __post_init__(self):
+        if type(self.term_months) is not int or self.term_months not in NODE_RATES:
+            raise ValueError("invalid commitment in months")
+        if self.node is None:
+            object.__setattr__(self, "node", NODE_RATES[self.term_months])
         for name, value in vars(self).items():
-            if name == "renewal" and value is None:
+            if name == "term_months" or (name == "renewal" and value is None):
                 continue
             if not isinstance(value, D) or not value.is_finite() or value < 0:
                 raise ValueError(f"invalid {name}")
-            if name in ("node", "renewal", "witness", "receipts", "vault_a", "vault_b") and not value:
+            if name in ("node", "renewal", "temporary_node", "witness", "receipts", "vault_a", "vault_b") and not value:
                 raise ValueError(f"missing price for {name}")
 
 
@@ -73,13 +83,16 @@ def budget(measured, *, prices=Prices(), profile="mixed", base_bytes=GB, extra_g
         download = max(D(0), D(peak) / GB - prices.free_gb) * prices.egress
         # The full archive cannot fit on a 40 GB replacement. Stage it in isolation for one day.
         staging = 24 * (DEV1_M / HOURS + quota * BLOCK_GB_HOUR)
-        recovery = prices.node + download + staging
+        recovery = prices.temporary_node + download + staging
         first = (monthly * 12 + prices.setup + drills * recovery) * (1 + VAT)
-        second = (renewed * 12 + drills * (renewal + download + staging)) * (1 + VAT)
+        second = (renewed * 12 + drills * recovery) * (1 + VAT)
         annual_hours = 12 * monthly_hours + drills * 4
         rows.append(dict(
-            plan=plan, nodes=nodes, registries=0 if plan == "A" else 2,
+            plan=plan, term_months=prices.term_months, nodes=nodes, registries=0 if plan == "A" else 2,
             peak_bytes=peak, minimum_gb=minimum, gb_per_vault=quota,
+            node_net=money(prices.node),
+            nodes_due_gross=money(nodes * prices.node * prices.term_months * (1 + VAT)),
+            temporary_node_net=money(prices.temporary_node),
             nodes_net=money(nodes * prices.node), registries_net=money(registries),
             vaults_net=money(stores), operations_net=money(operations),
             monthly_net=money(monthly), monthly_gross=money(monthly * (1 + VAT)),
@@ -99,8 +112,13 @@ def main():
     parser.add_argument("--extra-gb", type=int, default=5, help="other bytes in decimal GB per vault before reserve")
     parser.add_argument("--quota-gb", type=int, help="fixed GB per vault, otherwise round each plan up to 10 GB")
     parser.add_argument("--drills", type=int, default=3, help="full recoveries per year in distinct months")
+    terms = parser.add_mutually_exclusive_group()
+    terms.add_argument("--term-months", type=int, choices=NODE_RATES, default=1,
+                       help="commitment for permanent nodes only (default 1)")
+    terms.add_argument("--compare-terms", action="store_true", help="compare all quoted commitments")
     units = {
-        "node": "per main node/month with IP and disk",
+        "node": "per main node/month with IP and disk (default by term)",
+        "temporary_node": "one month of a replacement node per drill",
         "renewal": "per main node/month from year two",
         "witness": "per witness host/month",
         "receipts": "per receipt host/month",
@@ -112,14 +130,21 @@ def main():
         "egress": "per GB downloaded above the allowance",
         "free_gb": "remaining free GB per drill",
     }
-    for field, default in vars(Prices()).items():
+    for field, unit in units.items():
+        default = getattr(Prices, field)
         parser.add_argument("--" + field.replace("_", "-"), type=price, default=default,
-                            help=f"{units[field]} (default {default if default is not None else 'same as node'})")
+                            help=unit if default is None else f"{unit} (default {default})")
     args = vars(parser.parse_args())
     try:
         measured = json.loads(args.pop("sample").read_text(encoding="utf-8"))
-        prices = Prices(**{name: args.pop(name) for name in vars(Prices())})
-        rows = budget(measured, prices=prices, **args)
+        rates = {name: args.pop(name) for name in units}
+        months = args.pop("term_months")
+        compare = args.pop("compare_terms")
+        if compare and (rates["node"] is not None or rates["renewal"] is not None):
+            raise ValueError("use --term-months with custom --node or --renewal")
+        rows = []
+        for term in NODE_RATES if compare else (months,):
+            rows.extend(budget(measured, prices=Prices(term_months=term, **rates), **args))
     except (OSError, Blocked, ValueError, TypeError, KeyError, ArithmeticError) as error:
         parser.error(str(error))
     writer = csv.DictWriter(sys.stdout, fieldnames=rows[0], lineterminator="\n")

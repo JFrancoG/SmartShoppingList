@@ -64,6 +64,7 @@ on:
       - codex/issue-54bh-service-objectives
       - codex/issue-54ci-rebalance
       - codex/issue-54bi-refusal-diagnostics
+      - codex/issue-54bj-fast-rearm
   push:
     branches: [main]
   workflow_dispatch:

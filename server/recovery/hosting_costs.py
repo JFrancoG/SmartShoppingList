@@ -1,4 +1,4 @@
-"""Historical #54-X comparisons. Use hosting_budget.py for the two-registry pilot (#54-AZ)."""
+"""Historical #54-X comparisons. Use hosting_budget.py for the two-registry pilot (#54-BK)."""
 import argparse
 from decimal import Decimal as D, InvalidOperation, ROUND_HALF_UP
 
