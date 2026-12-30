@@ -10,7 +10,7 @@ from http_deletions import check_response, check_signal, check_status, receive
 from inflight_coverage import quiet, release
 from interrupted_deletion import wait_signal
 import joint_handoff as handoff
-from mixed_load import MeteredRoute, pressure, restore_sender
+from mixed_load import INTERVAL, MeteredRoute, pressure, restore_sender
 from readiness_proxy import router
 from registry_load import SESSION, token
 from traffic_readiness import live_but_unready, refused, reopen
@@ -58,8 +58,14 @@ class SelectiveRoute(MeteredRoute):
                 self.diagnostics.probes[self.probe_reason] += 1
         return epoch
 
+    def supervise(self, stop):
+        if self.rearm is None:
+            return super().supervise(stop)
+        self.rearm.supervise(self, stop, INTERVAL)
+
     def observe(self, epoch, start, now):
         previous, deadline, was_open = self.epoch, self.until, self.open
+        since = self.diagnostics.since
         ready = super().observe(epoch, start, now)
         if ready:
             self.diagnostics.reopen(now)
@@ -72,6 +78,9 @@ class SelectiveRoute(MeteredRoute):
                 self.diagnostics.close("changed", now)
             else:
                 self.diagnostics.close("slow", now)
+        if self.rearm is not None:
+            reason = self.probe_reason if not epoch and now else None
+            self.rearm.observed(was_open, ready, since, self.diagnostics.cause, start, now, reason)
         return ready
 
     def server_failure(self, status, retry, content, body, busy_epoch,

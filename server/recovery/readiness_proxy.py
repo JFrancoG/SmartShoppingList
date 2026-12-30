@@ -40,6 +40,7 @@ class Route:
         self.open = False
         self.forwarded = 0
         self.lost_reply = False
+        self.rearm = None
         self.probe_reason = None
 
     def observe(self, epoch, start, now):
@@ -126,6 +127,9 @@ class DeletionProxy(BaseHTTPRequestHandler):
                                        message="El servicio no está disponible temporalmente.")).encode()
             else:
                 status, retry, content, body, busy_epoch, reason = result
+                if route.rearm is not None and operation in ("cancel", "submit") and 200 <= status < 300:
+                    with route.lock:
+                        route.rearm.completed(monotonic())
                 if status >= 500:
                     route.server_failure(status, retry, content, body, busy_epoch,
                                          operation=operation, reason=reason, phase=phase)

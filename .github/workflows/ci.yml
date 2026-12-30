@@ -63,6 +63,7 @@ on:
       - codex/issue-54bg-fair-admission
       - codex/issue-54bh-service-objectives
       - codex/issue-54ci-rebalance
+      - codex/issue-54bi-refusal-diagnostics
   push:
     branches: [main]
   workflow_dispatch:
@@ -464,7 +465,7 @@ jobs:
         run: |
           runuser -u recovery -- env -i HOME=/home/recovery \
             PATH="/home/recovery/venv/bin:/home/recovery/pgsql/bin:$PATH" python3 recovery/ci_rehearsals.py mixed-load
-      - name: Compare admission policies and trace refusals by operation and load phase
+      - name: Compare admission, refusals and rearm after concurrent mutations
         if: ${{ !cancelled() && steps.build_lab.outcome == 'success' }}
         timeout-minutes: 7
         working-directory: /home/recovery/server

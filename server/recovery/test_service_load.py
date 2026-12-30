@@ -70,8 +70,23 @@ def examples():
                                          first_ms=5, p50=5, p95=5, p99=5, reasons={},
                                          target="observe" if phase == "stress" else "small")
         stats = dict(proxy={}, server={}, withdrawals={}, probes={}, checks=20, ready=20, forwarded=44)
-        records.append(dict(registry=registry, mode=mode, seconds=1, phases=phases, diagnostics=stats))
+        timing = dict(fast=False, accelerated=0, probe_ms=85, closed_end=False, closure=None, after=None)
+        records.append(dict(registry=registry, mode=mode, seconds=1, phases=phases, diagnostics=stats, rearm=timing))
     return records
+
+
+def sustained_examples():
+    rows = examples()
+    for row in rows:
+        row["seconds"] = 15
+        row["diagnostics"]["forwarded"] *= 15
+        for phase, ops in row["phases"].items():
+            for metrics in ops.values():
+                metrics["ok"] *= 15
+                metrics["offered"] *= 15
+                if phase != "stress" and metrics["ok"] >= 100:
+                    metrics["target"] = "met"
+    return rows
 
 
 def render(records):
@@ -97,15 +112,7 @@ class ReportTests(TestCase):
         with self.assertRaises(RuntimeError):
             export_csv(render(rows), destination)
         self.assertEqual(destination.getvalue(), "")
-        for row in rows:
-            row["seconds"] = 15
-            row["diagnostics"]["forwarded"] *= 15
-            for phase, ops in row["phases"].items():
-                for metrics in ops.values():
-                    metrics["ok"] *= 15
-                    metrics["offered"] *= 15
-                    if phase != "stress" and metrics["ok"] >= 100:
-                        metrics["target"] = "met"
+        rows = sustained_examples()
         metrics = rows[1]["phases"]["stress"]["status"]
         metrics.update(ok=177, refused=3, reasons={"server.timeout.local": 2, "proxy.full": 1})
         rows[1]["diagnostics"].update(forwarded=659, proxy={"status.full": 1}, server={"status.timeout.local": 2})

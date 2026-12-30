@@ -27,6 +27,8 @@ En total, 12.924 de las 13.200 peticiones obtuvieron el resultado esperado. Se c
 
 Los datos proceden de cuentas sintéticas, sockets Unix y un único equipo compartido con otras pruebas. Los resultados dependen del orden y del tiempo de ejecución. No permiten elegir proveedor, dimensionar producción ni atribuir retrospectivamente los 25 rechazos de la #54-BH. La política de admisión se mantiene sin cambios.
 
+La [#54-BJ](issue-54-fast-rearm.md) ensaya esa comprobación anticipada y mide su coste con la misma mezcla de carga.
+
 ## Cómo se atribuye un rechazo
 
 El [generador](../../server/recovery/service_load.py) conserva la fase de la llegada programada, incluso cuando el cliente empieza tarde o la respuesta llega en otra fase. El [proxy privado](../../server/recovery/readiness_proxy.py) acepta una única cabecera `X-Lab-Phase` con uno de los cuatro valores previstos. Identifica la operación por la ruta. La cabecera termina en el proxy y carece de efecto sobre la admisión. Los informes solo contienen agregados. Se excluyen identificadores, comprobantes, cuerpos y generaciones.
