@@ -65,6 +65,7 @@ on:
       - codex/issue-54ci-rebalance
       - codex/issue-54bi-refusal-diagnostics
       - codex/issue-54bj-fast-rearm
+      - codex/issue-54bk-hosting-options
   push:
     branches: [main]
   workflow_dispatch:

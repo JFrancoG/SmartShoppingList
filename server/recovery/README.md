@@ -1,4 +1,4 @@
-# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-AZ, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF, #54-BG, #54-BH, #54-BI y #54-BJ
+# Recuperación local de Smart List · #54-A, #54-G, #54-H, #54-I, #54-J, #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-W, #54-X, #54-Y, #54-Z, #54-AA, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AP, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-AZ, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF, #54-BG, #54-BH, #54-BI, #54-BJ, #54-BK y #54-BL
 
 Este laboratorio usa datos ficticios y clústeres desechables de PostgreSQL 18. Solo el origen acepta TCP en loopback. El destino y el testigo de #54-G solo escuchan en sockets Unix privados. El cliente de recuperación exige un socket local incluso para el origen. No se llama al proveedor de identidad ni se habilita tráfico. En #54-K, #54-L, #54-M, #54-N, #54-O, #54-P, #54-Q, #54-R, #54-S, #54-T, #54-U, #54-V, #54-AB, #54-AC, #54-AD, #54-AE, #54-AF, #54-AG, #54-AH, #54-AI, #54-AJ, #54-AK, #54-AL, #54-AM, #54-AN, #54-AO, #54-AQ, #54-AR, #54-AS, #54-AT, #54-AU, #54-AV, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF, #54-BG, #54-BH, #54-BI y #54-BJ todos los clústeres usan exclusivamente sockets privados y la aplicación se ejecuta en modo de pruebas. #54-R, #54-S, #54-T, #54-U, #54-V, #54-AW, #54-AX, #54-AY, #54-BA, #54-BB, #54-BC, #54-BD, #54-BE, #54-BF, #54-BG, #54-BH, #54-BI y #54-BJ también utilizan HTTP sobre sockets Unix privados.
 
@@ -335,6 +335,10 @@ python3 recovery/ci_rehearsals.py provision
 ```
 
 El ejecutor crea y elimina sus propios proyectos, incluidas sus copias y volúmenes. Solo usa cuentas simuladas y no admite nombres de proyectos ni copias aportados por el operador. No ejecutar el Compose de laboratorio como despliegue. El procedimiento documenta los siete resultados necesarios y sus límites.
+
+## Cobertura de copias de producción y Sandbox · #54-BL
+
+Desde `server/`, ejecutar `python3 -B -m unittest discover -s recovery -p test_backup_coverage.py` para probar ambos entornos con datos sintéticos. El [procedimiento](../../docs/validation/issue-54-backup-coverage.md) distingue inventario de volumen, vigencia de la copia diaria y evidencia independiente de recuperación. Solo la opción explícita `--railway` del verificador consulta metadatos del proveedor. No se instala ningún supervisor.
 
 ## Monitorización, alertas y retención · #54-H
 

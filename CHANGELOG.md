@@ -4,6 +4,8 @@
 
 ### Maintenance
 
+- 2026-12-30 | 🔧 chore(recovery): check backup coverage in both environments
+
 - 2026-12-30 | 🔧 chore(recovery): compare hosting terms and recovery costs
 
 - 2026-12-29 | 👷 ci(recovery): rebalance parallel recovery jobs
