@@ -1,0 +1,9 @@
+registry,mode,schedule,seconds_per_phase,checks,accelerated,ready,sql_min,probe_ms,mutation,overlap,withdrawals,closed_end,closure_n,closure_p50_ms,closure_p95_ms,closure_max_ms,after_n,after_p50_ms,after_p95_ms,after_max_ms,normal_503,normal_missed,peak_503,peak_missed,stress_503,stress_missed,recovery_503,recovery_missed,peak_status_ok,peak_status_target,stress_status_ok,stress_cancel_ok,normal_misses,peak_misses,recovery_misses,stress_misses,recovery_all_ms
+witness,selective,periodic,15,1023,0,999,3018,4949.06,17,7,24,0,24,116.755,119.887,136.007,24,113.487,117.208,134.473,0,0,10,0,90,0,0,0,80,miss,147,33,0,1,0,0,661.023
+witness,selective,fast,15,1007,34,989,2985,4731.041,12,6,18,0,18,9.085,123.477,123.477,17,6.384,8.763,8.763,0,0,0,0,90,0,0,0,90,small,157,23,0,0,0,0,669.645
+witness,fair,periodic,15,1024,0,979,2991,4804.743,27,18,45,0,45,116.975,123.958,131.095,45,113.497,121.358,128.535,0,0,6,0,40,0,0,0,84,miss,140,90,0,1,0,0,664.572
+witness,fair,fast,15,1028,68,994,3033,5201.62,17,17,34,0,34,10.561,14.101,14.154,34,6.394,9.219,9.493,0,0,0,0,52,0,0,0,90,small,128,90,0,0,0,0,662.251
+receipts,fair,periodic,15,1019,0,988,3006,4928.448,17,14,31,0,31,117.127,126.974,147.747,31,113.676,123.419,146.09,0,0,7,0,48,0,0,0,83,miss,132,90,0,1,0,0,662.822
+receipts,fair,fast,15,1021,64,989,2997,5187.56,22,10,32,0,32,10.34,13.922,13.993,32,6.397,9.044,9.422,0,0,0,0,38,0,0,0,90,small,142,90,0,0,0,0,660.68
+receipts,selective,periodic,15,1028,0,1002,3021,4752.093,21,5,26,0,26,114.542,120.569,120.884,26,111.772,115.445,120.201,0,0,10,0,90,0,0,0,80,miss,154,26,0,1,0,0,664.413
+receipts,selective,fast,15,999,34,982,2979,5063.906,6,11,17,0,17,9.646,15.676,15.676,17,6.276,8.809,8.809,0,0,0,0,90,0,0,0,90,small,155,25,0,0,0,0,668.049

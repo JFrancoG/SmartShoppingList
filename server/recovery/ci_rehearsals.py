@@ -131,7 +131,8 @@ def promotion_phases(*, interrupted=False, deletions=False, http=False, restart=
                      f"{label} reserved slot isolated until real sender loss",
                      f"{label} late refusal preserved the original withdrawal")
             gate = f"PASS fair admission, {load}"
-            fair = (f"PASS service load, {load} shared items, replays and deletion evidence reconciled",
+            fair = (f"PASS fast rearm, {load} loss between probes kept traffic closed",
+                    f"PASS service load, {load} shared items, replays and deletion evidence reconciled",
                     f"{gate} mixed traffic reconciled with reserved waiting places",
                     f"{gate} expired submission and cancellation left the challenge intact",
                     f"{gate} FIFO cancellation fenced submission and preserved both sessions",
@@ -750,7 +751,7 @@ def inflight_failure(output, drill="inflight-coverage"):
         print("Failure trace:", " -> ".join(locations[-32:]), file=sys.stderr)
 
 
-def run(server, drill, image=None, *, sustained=False):
+def run(server, drill, image=None, *, sustained=False, fast=False):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -801,10 +802,12 @@ def run(server, drill, image=None, *, sustained=False):
         "migration": ["bash", "rehearse-migration.sh"],
         "deletion": [sys.executable, "rehearse-deletion.py"],
     }[drill]
+    if fast and not sustained:
+        raise ValueError("the short comparison always runs both schedules")
     if sustained:
         if drill != "selective-admission":
             raise ValueError("sustained load requires the admission comparison")
-        command[-1] = "--sustained-admission"
+        command[-1] = "--sustained-fast-admission" if fast else "--sustained-admission"
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
@@ -819,7 +822,8 @@ def run(server, drill, image=None, *, sustained=False):
         reports = mixed_reports(result.stdout, selective=drill == "selective-admission")
         if drill == "selective-admission":
             reports.extend(mixed_reports(result.stdout, fair=True))
-            reports.extend(service_reports(result.stdout, sustained))
+            for schedule in ([fast] if sustained else [False, True]):
+                reports.extend(service_reports(result.stdout, sustained, fast=schedule))
         print(*reports, sep="\n")
     if drill == "traffic-readiness":
         print(*readiness_reports(result.stdout), sep="\n")
@@ -863,6 +867,7 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
+            command.add_argument("--fast-rearm", action="store_true", help="use completion hints with --sustained")
             command.add_argument("--sustained", action="store_true", help="run 60 seconds per policy and lab")
         if name in ("provision", "hosting"):
             command.add_argument("--image", help="local Release tag (default: smartshoppinglistserver:ci)")
@@ -871,4 +876,5 @@ if __name__ == "__main__":
     if args.command == "stage":
         stage(root.parent, args.destination)
     else:
-        run(root, args.command, getattr(args, "image", None), sustained=getattr(args, "sustained", False))
+        run(root, args.command, getattr(args, "image", None), sustained=getattr(args, "sustained", False),
+            fast=getattr(args, "fast_rearm", False))

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from archive import require
 from bounded_admission import STATUS, refused as timed_refusal
+from fast_rearm import Rearm
 from http_deletions import Account, check_signal, check_status, receive
 from inflight_coverage import Inflight, quiet
 import joint_handoff as handoff
@@ -16,7 +17,7 @@ from readiness_proxy import router
 from registry_load import SESSION, elapsed, token
 from selective_admission import SelectiveRoute, reference
 from service_load import compare
-from traffic_readiness import reopen
+from traffic_readiness import refused, reopen
 
 
 WAIT = 1.0
@@ -132,24 +133,50 @@ def submit(edge, account):
 
 
 @contextmanager
-def blocked_status(edge, pair):
+def blocked_private(edge, pair, path=STATUS):
     # Hold the real private FOR UPDATE query on a coordinator connection.
     db, receipt = pair.db, pair.http.first.receipt
     with ExitStack() as stack:
         with db.transaction(force_rollback=True):
             require(db.execute("SELECT state FROM account_deletion_jobs WHERE id = %s FOR UPDATE",
                                (receipt["operationId"],)).fetchone() == ("accepted",), "missing blocker")
-            active = stack.enter_context(edge.send(STATUS, body=receipt))
+            active = stack.enter_context(edge.send(path, body=receipt))
             until = monotonic() + 2
             while not db.execute("""
                 SELECT EXISTS (SELECT FROM pg_stat_activity WHERE application_name = 'deletion_lab'
                     AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
             """).fetchone()[0]:
-                require(monotonic() < until, "private status not waiting on coordinator")
+                require(monotonic() < until, "private request not waiting on coordinator")
                 sleep(0.005)
             quiet(active)
             yield
         check_status(receive(active, 200), receipt, "accepted")
+
+
+def rearm_loss(pair, registry):
+    # Drive the same supervisor one step at a time to cut coverage between its two probes.
+    lost = {"witness": handoff.WITNESS, "receipts": handoff.RECEIPTS}[registry]
+    with router(pair.http, FairRoute(pair.http.path)) as (edge, route):
+        reopen(edge, route, pair.http)
+        previous = route.epoch
+        route.start_window()
+        route.rearm = timer = Rearm(True)
+        with blocked_private(edge, pair, CANCEL):
+            require(not route.poll() and route.probe_reason == "mutation", "mutation did not close the gate")
+            require(not route.poll() and route.probe_reason == "mutation", "long mutation lost its guard")
+            require(not timer.wake.is_set(), "early probe before the operation finished")
+        require(timer.wake.is_set() and not route.open, "completion must only wake the supervisor")
+        timer.step(route)
+        require(not route.open and route.epoch == previous and timer.wake.is_set(), "first sample admitted traffic")
+        refused(edge, route, pair.http)
+        pair.disconnect(lost)
+        timer.step(route)
+        require(not route.open and route.epoch is None and route.probe_reason == "coverage"
+                and not timer.wake.is_set() and timer.accelerated == 2, "lost sender escaped rearm")
+        refused(edge, route, pair.http)
+        restore_sender(edge, route, pair, lost, previous)
+        require(len(timer.after_ms) == 1 and not route.lost_reply, "missing verified recovery")
+    print(f"PASS fast rearm, {registry} loss between probes kept traffic closed", flush=True)
 
 
 def assert_cancelled(db, account):
@@ -163,7 +190,7 @@ def assert_cancelled(db, account):
 
 def expire(edge, route, pair):
     second = pair.http.second
-    with route.monitoring(), blocked_status(edge, pair), ExitStack() as stack:
+    with route.monitoring(), blocked_private(edge, pair), ExitStack() as stack:
         start = monotonic_ns()
         pending = stack.enter_context(submit(edge, second))
         wait_queue(route, "submit")
@@ -181,7 +208,7 @@ def expire(edge, route, pair):
 def cancel_prepared(edge, route, pair):
     http, old = pair.http, pair.http.second
     with ExitStack() as stack:
-        with blocked_status(edge, pair):
+        with blocked_private(edge, pair):
             start = monotonic_ns()
             read = stack.enter_context(edge.send(STATUS, body=old.receipt))
             wait_queue(route, "status")
@@ -245,7 +272,7 @@ def queued_submission(stack, edge, route, pair):
         require(route.diagnostics.proxy["cancel.withdrawn"] == 1 and not route.resumed["cancel"],
                 "queued cancellation ran during blocked acceptance")
 
-    with blocked_status(edge, pair):
+    with blocked_private(edge, pair):
         pending = stack.enter_context(submit(edge, pair.http.second))
         wait_queue(route, "submit")
         cancelling = stack.enter_context(cancel(edge, pair.http.second))
@@ -284,6 +311,7 @@ def exercise(http, db, sub, store, registry):
     pair = Inflight(http, db, sub, store)
     label = f"PASS selective admission, {registry}"
     report = reference(pair, registry, label)
+    rearm_loss(pair, registry)
     compare(pair, registry, FairRoute)
     with router(http, FairRoute(http.path)) as (edge, route):
         old, fair = fair_pressure(edge, route, pair, registry)

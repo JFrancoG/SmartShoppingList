@@ -93,6 +93,7 @@ def sample():
     row = data["phases"]["stress"]["status"]
     row.update(ok=8, missed=1, refused=3, reasons={
         "proxy.full": 1, "proxy.withdrawn.probe_mutation": 1, "server.queue.local": 1})
+    data["rearm"]["closure"] = dict(n=1, min=91, p50=91, p95=91, max=91)
     data["diagnostics"].update(forwarded=41, ready=19, probes={"mutation": 1}, withdrawals={"probe_mutation": 1},
                                proxy={"status.full": 1, "status.withdrawn": 1}, server={"status.queue.local": 1})
     return windows

@@ -4,7 +4,7 @@ import json
 import math
 
 from admission_diagnostics import CLOSURES, PROBES
-from mixed_reports import check_withdrawals, count, counters, server_labels
+from mixed_reports import check_withdrawals, count, counters, positive, samples, server_labels
 
 # One cycle per second at baseline. The last four requests coincide only under stress.
 MIX = ("read", "add", "read", "session", "read", "read", "status", "read", "read", "read",
@@ -120,6 +120,25 @@ def check_diagnostics(report):
     check_withdrawals(data)
 
 
+def check_rearm(report, fast):
+    timing, stats = report["rearm"], report["diagnostics"]
+    fields = {"fast", "accelerated", "probe_ms", "closed_end", "closure", "after"}
+    if (not isinstance(timing, dict) or set(timing) != fields or timing["fast"] is not fast
+            or type(timing["closed_end"]) is not bool or not positive(timing["probe_ms"])):
+        raise RuntimeError("invalid rearm measurements")
+    withdrawals = stats["withdrawals"]
+    episodes = sum(withdrawals.values())
+    eligible = sum(withdrawals.get(k, 0) for k in ("probe_mutation", "probe_overlap"))
+    closed = samples(timing["closure"]) if timing["closure"] is not None else 0
+    after = samples(timing["after"]) if timing["after"] is not None else 0
+    if closed + int(timing["closed_end"]) != episodes or after > min(closed, eligible):
+        raise RuntimeError("inconsistent rearm samples")
+    early = timing["accelerated"]
+    if (not count(early) or early > stats["checks"] or (not fast and early)
+            or early > 2 * min(eligible, after + int(timing["closed_end"]))):
+        raise RuntimeError("unexpected accelerated probes")
+
+
 def unique_fields(pairs):
     fields = dict(pairs)
     if len(fields) != len(pairs):
@@ -127,15 +146,16 @@ def unique_fields(pairs):
     return fields
 
 
-def reports(output, sustained=False):
+def reports(output, sustained=False, *, fast=False):
     seconds = 15 if sustained else 1
-    lines = [line for line in output.splitlines() if line.startswith("SERVICE_LOAD ")]
+    prefix = "FAST_LOAD " if fast else "SERVICE_LOAD "
+    lines = [line for line in output.splitlines() if line.startswith(prefix)]
     expected = [(registry, mode) for registry, modes in ORDER.items() for mode in modes]
     if len(lines) != len(expected):
         raise RuntimeError("missing or duplicate service report")
     for line, (registry, mode) in zip(lines, expected):
         data = json.loads(line.split(" ", 1)[1], object_pairs_hook=unique_fields)
-        if (not isinstance(data, dict) or set(data) != {"registry", "mode", "seconds", "phases", "diagnostics"}
+        if (not isinstance(data, dict) or set(data) != {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
                 or (data["registry"], data["mode"]) != (registry, mode)
                 or type(data["seconds"]) is not int or data["seconds"] != seconds
                 or not isinstance(data["phases"], dict) or set(data["phases"]) != set(PHASES)):
@@ -146,16 +166,17 @@ def reports(output, sustained=False):
                     or not all(valid_row(phase, op, rows[op], seconds * rate * MIX.count(op)) for op in TARGETS)):
                 raise RuntimeError(f"invalid service measurements for {registry} {mode} {phase}")
         check_diagnostics(data)
+        check_rearm(data, fast)
         if any(not sum(rows[op]["ok"] for rows in data["phases"].values()) for op in TARGETS):
             raise RuntimeError("operation never completed during service comparison")
     return lines
 
 
-def export_csv(output, destination):
+def export_csv(output, destination, *, fast=False):
     """Export a complete sustained run, never the shorter CI sample."""
     import csv
 
-    lines = reports(output, sustained=True)
+    lines = reports(output, sustained=True, fast=fast)
     writer = csv.writer(destination, lineterminator="\n")
     writer.writerow(("registry", "mode", "phase", "operation", "seconds", "offered", "ok", "refused",
                      "missed", "p50_ms", "p95_ms", "p99_ms", "first_ms", "target",
@@ -176,6 +197,9 @@ def export_csv(output, destination):
 
 
 if __name__ == "__main__":
+    import argparse
     import sys
 
-    export_csv(sys.stdin.read(), sys.stdout)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fast-rearm", action="store_true", help="export the completion-triggered series")
+    export_csv(sys.stdin.read(), sys.stdout, fast=parser.parse_args().fast_rearm)

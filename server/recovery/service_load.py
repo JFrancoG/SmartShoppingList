@@ -12,6 +12,7 @@ from uuid import uuid4
 from archive import require
 from availability import LocalHTTP
 from coordinated_retention import live
+from fast_rearm import Rearm
 from http_deletions import check_response, check_signal, check_status, read_response
 import joint_handoff as handoff
 from readiness_proxy import router
@@ -141,11 +142,12 @@ def request(due, op, cycle, home, edge, http, phase=None):
     return outcome, (monotonic() - due) * 1000
 
 
-def window(pair, edge, route, seconds):
+def window(pair, edge, route, seconds, fast):
     homes = [Household(pair.http, pair.db) for _ in range(4)]
     before = progress(pair.sub), progress(pair.store, handoff.RECEIPTS)
     reopen(edge, route, pair.http)
     route.start_window()
+    route.rearm = Rearm(fast)
     forwarded = route.forwarded
     probes, ready = len(route.probes), route.successes
     requests, writes = [], []
@@ -170,6 +172,8 @@ def window(pair, edge, route, seconds):
                 added[cycle % len(homes)].append(f"Producto {cycle}")
     # All clients and the supervisor have drained. Exclude both the warm-up and the final rearm.
     stats = route.diagnostics
+    timing = route.rearm.report(stats, route.probes[probes:])
+    route.rearm = None
     diagnostics = dict(proxy=dict(stats.proxy), server=dict(stats.server), withdrawals=dict(stats.withdrawals),
                        probes=dict(stats.probes), checks=len(route.probes) - probes, ready=route.successes - ready,
                        forwarded=route.forwarded - forwarded)
@@ -190,15 +194,21 @@ def window(pair, edge, route, seconds):
         home.retire(pair.db, 1 + len(added[i]))
     route.withdraw()
     reopen(edge, route, pair.http)
-    return rows, diagnostics
+    return rows, diagnostics, timing
 
 
 def compare(pair, registry, fair):
     seconds = 15 if os.environ.get("SL_SUSTAINED") == "1" else 1
-    for mode in ORDER[registry]:
-        policy = fair if mode == "fair" else SelectiveRoute
-        with router(pair.http, policy(pair.http.path)) as (edge, route):
-            phases, diagnostics = window(pair, edge, route, seconds)
-            report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases, diagnostics=diagnostics)
-            print("SERVICE_LOAD " + json.dumps(report, sort_keys=True), flush=True)
+    # The long runs use separate labs to stay within the promoted server deadline.
+    variants = [os.environ.get("SL_FAST_REARM") == "1"] if seconds == 15 else [False, True]
+    if registry == "receipts":
+        variants.reverse()
+    for fast in variants:
+        for mode in ORDER[registry]:
+            policy = fair if mode == "fair" else SelectiveRoute
+            with router(pair.http, policy(pair.http.path)) as (edge, route):
+                phases, diagnostics, timing = window(pair, edge, route, seconds, fast)
+                report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases,
+                              diagnostics=diagnostics, rearm=timing)
+                print(("FAST_LOAD " if fast else "SERVICE_LOAD ") + json.dumps(report, sort_keys=True), flush=True)
     print(f"PASS service load, {registry} shared items, replays and deletion evidence reconciled", flush=True)
