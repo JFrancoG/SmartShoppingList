@@ -425,9 +425,9 @@ El perfil de CI `--capacity-small` añade 10 hogares y 1.500 artículos antes de
 
 La [guía de medición](../../docs/validation/issue-54-capacity-recovery.md) recoge los resultados locales y los límites para estimar la capacidad del alojamiento.
 
-## Arquitectura y presupuesto del piloto · #54-AZ
+## Arquitectura y presupuesto del piloto · #54-AZ y #54-BK
 
-Con el entorno Python de recuperación activo, ejecutar `python3 recovery/hosting_budget.py` desde `server/`. El [presupuesto actualizado](../../docs/validation/issue-54-hosting-budget.md) incluye ambos registros de bajas, dos depósitos, las restauraciones y el tiempo del operador. Usa la muestra sintética de la #112. Para comprobar un límite, `python3 recovery/hosting_budget.py --profile high --quota-gb 150` debe rechazar la cuota antes de escribir ninguna fila. Los importes de #54-X se conservan como referencia histórica.
+Con el entorno Python de recuperación activo, ejecutar `python3 recovery/hosting_budget.py --compare-terms` desde `server/` para comparar los tres plazos. Por defecto se calcula solo la tarifa mensual. `--term-months 12` aplica el prepago anual a los nodos permanentes. El sustituto de un mes tiene precio propio en `--temporary-node`. Revisar las [condiciones de los proveedores](../../docs/legal/hosting-providers.md) antes de usar las cifras. El [presupuesto actualizado](../../docs/validation/issue-54-hosting-budget.md) incluye ambos registros de bajas, dos depósitos, las restauraciones y el tiempo del operador. Usa la muestra sintética de la #112. Para comprobar un límite, `python3 recovery/hosting_budget.py --profile high --quota-gb 150` debe rechazar la cuota antes de escribir ninguna fila. Los importes de #54-X se conservan como referencia histórica.
 
 ## Dimensionamiento y costes del alojamiento · #54-X
 

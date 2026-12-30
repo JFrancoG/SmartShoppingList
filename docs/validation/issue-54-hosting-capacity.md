@@ -2,7 +2,7 @@
 
 27 de diciembre de 2026 · [#54](https://github.com/JFrancoG/SmartShoppingList/issues/54) · Base [#83](https://github.com/JFrancoG/SmartShoppingList/pull/83) en `5b0d560`. Trabajo aislado de [#58](https://github.com/JFrancoG/SmartShoppingList/issues/58).
 
-> Para dimensionar el piloto, usar la [revisión de #54-AZ](issue-54-hosting-budget.md). Incorpora el segundo registro de bajas y la ventana WAL medida. Las cifras originales se conservan para comparar.
+> Para dimensionar el piloto, usar la [revisión de #54-BK](issue-54-hosting-budget.md). Incorpora el segundo registro de bajas y la ventana WAL medida. Las cifras originales se conservan para comparar.
 
 ## Propuesta para decidir
 

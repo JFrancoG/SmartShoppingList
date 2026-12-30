@@ -1,4 +1,4 @@
-"""Independent invoice, capacity and CLI checks for the #54-AZ estimates."""
+"""Independent invoice, capacity and CLI checks for the #54-BK estimates."""
 import csv
 from decimal import Decimal as D
 import json
@@ -24,7 +24,7 @@ class HostingBudgetTests(unittest.TestCase):
     def test_reproduces_the_small_base_and_one_gb_estimates_before_extra_allowance(self):
         for size, quota, monthly in ((4_763_388, 124, "50.59"), (10**9, 143, "51.33")):
             with self.subTest(size=size):
-                _, b, _ = budget(self.measured, base_bytes=size, extra_gb=0, quota_gb=quota)
+                _, b, _ = budget(self.measured, prices=Prices(term_months=12), base_bytes=size, extra_gb=0, quota_gb=quota)
                 self.assertEqual(b["minimum_gb"], quota)
                 self.assertEqual(b["monthly_gross"], D(monthly))
 
@@ -62,26 +62,64 @@ class HostingBudgetTests(unittest.TestCase):
         self.assertEqual((b["monthly_net"], c["monthly_net"]), (D("39.50"), D("53.50")))
         self.assertEqual((c["nodes"], c["registries_net"], c["vaults_net"]), (3, 19, D("4.50")))
 
-    def test_renewal_includes_recovery_machine_but_not_setup_and_initial_hours(self):
-        prices = Prices(node=D(4), renewal=D(6), witness=D(9), receipts=D(10), vault_a=D(".01"),
+    def test_renewal_only_reprices_permanent_nodes_and_excludes_setup_and_initial_hours(self):
+        prices = Prices(node=D(4), renewal=D(6), temporary_node=D(4), witness=D(9), receipts=D(10), vault_a=D(".01"),
                         vault_b=D(".02"), monthly_extra=D(2), setup=D(20), hourly=D(30), egress=D(0))
         _, b, c = budget(self.measured, prices=prices, drills=1)
         # Each drill needs 24 h at .0499/h plus one month of the replacement node.
-        # B year one = (12*39.50 + 20 + 4 + 1.1976)*1.21. Next = (12*43.50 + 6 + 1.1976)*1.21.
-        self.assertEqual((b["year1_gross"], b["year2_gross"]), (D("604.03"), D("640.33")))
-        self.assertEqual((b["year1_with_time"], b["year2_with_time"]), (D("1684.03"), D("1480.33")))
-        self.assertEqual(c["year2_gross"], D("872.65"))
+        # B year one = (12*39.50 + 20 + 4 + 1.1976)*1.21. Next = (12*43.50 + 4 + 1.1976)*1.21.
+        self.assertEqual((b["year1_gross"], b["year2_gross"]), (D("604.03"), D("637.91")))
+        self.assertEqual((b["year1_with_time"], b["year2_with_time"]), (D("1684.03"), D("1477.91")))
+        self.assertEqual(c["year2_gross"], D("870.23"))
 
     def test_one_vault_download_and_unused_or_exhausted_allowance(self):
-        for free, total in ((0, "7.50"), (75, "6.59"), (120, "6.06")):
+        for free, total in ((0, "8.32"), (75, "7.41"), (120, "6.88")):
             with self.subTest(free=free):
                 _, b, _ = budget(self.measured, prices=Prices(free_gb=D(free)))
                 self.assertEqual(b["recovery_gross"], D(total))
 
     def test_drill_frequency_and_no_rounding_before_annual_total(self):
-        # 42.6448 net/month and 5.4466185887 net/restore. Round after summing all charges.
-        self.assertEqual(budget(self.measured, drills=0)[1]["year1_gross"], D("619.20"))
-        self.assertEqual(budget(self.measured, drills=3)[1]["year1_gross"], D("638.97"))
+        # 44.0048 net/month and 6.1266185887 net/restore. Round after summing all charges.
+        self.assertEqual(budget(self.measured, drills=0)[1]["year1_gross"], D("638.95"))
+        self.assertEqual(budget(self.measured, drills=3)[1]["year1_gross"], D("661.19"))
+
+    def test_quoted_terms_apply_only_to_permanent_nodes(self):
+        for months, rate, advance, monthly, annual in (
+                (1, "4.49", "10.87", "53.25", "661.19"),
+                (6, "4.26", "61.86", "52.69", "654.51"),
+                (12, "3.81", "110.64", "51.60", "641.44")):
+            with self.subTest(months=months):
+                _, b, _ = budget(self.measured, prices=Prices(term_months=months))
+                self.assertEqual((b["node_net"], b["nodes_due_gross"]), (D(rate), D(advance)))
+                self.assertEqual((b["monthly_gross"], b["year1_gross"]), (D(monthly), D(annual)))
+                self.assertEqual((b["temporary_node_net"], b["recovery_gross"]), (D("4.49"), D("7.41")))
+                self.assertEqual(b["year2_gross"], D(annual))
+
+    def test_temporary_rate_does_not_change_the_advance_or_monthly_bill(self):
+        # A custom replacement costs exactly 1 EUR more before VAT, three times a year.
+        _, b, c = budget(self.measured, prices=Prices(term_months=12, temporary_node=D("5.49")))
+        self.assertEqual((b["monthly_gross"], b["year1_gross"]), (D("51.60"), D("645.07")))
+        self.assertEqual((c["nodes_due_gross"], c["year2_gross"]), (D("165.96"), D("845.59")))
+
+    def test_invalid_commitments_are_rejected_even_with_a_custom_rate(self):
+        for term in (True, 1.0, "6", 0, 3, 24):
+            with self.subTest(term=term), self.assertRaises(ValueError):
+                Prices(term_months=term, node=D(4))
+
+    def test_cli_compares_all_terms_without_mixing_quotes_or_emitting_partial_results(self):
+        command = [sys.executable, "-B", str(Path(__file__).with_name("hosting_budget.py"))]
+        result = subprocess.run([*command, "--compare-terms"], capture_output=True, text=True, check=True)
+        rows = list(csv.DictReader(result.stdout.splitlines()))
+        self.assertEqual([(r["term_months"], r["plan"]) for r in rows],
+                         [(term, plan) for term in ("1", "6", "12") for plan in "ABC"])
+        single = subprocess.run([*command, "--term-months", "6"], capture_output=True, text=True, check=True)
+        self.assertEqual(list(csv.DictReader(single.stdout.splitlines())), rows[3:6])
+        for option in (("--node", "4"), ("--renewal", "5"), ("--term-months", "12"),
+                       ("--profile", "high", "--quota-gb", "150")):
+            with self.subTest(option=option):
+                invalid = subprocess.run([*command, "--compare-terms", *option], capture_output=True, text=True)
+                self.assertNotEqual(invalid.returncode, 0)
+                self.assertEqual(invalid.stdout, "")
 
     def test_quarantine_disk_grows_with_the_full_archive(self):
         # One day of a 40 GB DEV1-M with IPv4 plus 240 GB staging space in the busy case.
@@ -91,7 +129,7 @@ class HostingBudgetTests(unittest.TestCase):
                          (D("0.89"), D("1.20"), D("1.48")))
 
     def test_invalid_prices_and_workload_are_rejected(self):
-        for key, value in (("node", "NaN"), ("receipts", "0"), ("renewal", "-1"),
+        for key, value in (("node", "NaN"), ("temporary_node", "0"), ("receipts", "0"), ("renewal", "-1"),
                            ("vault_b", "Infinity"), ("witness", "0"), ("setup", "-1")):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 Prices(**{key: D(value)})
@@ -105,7 +143,7 @@ class HostingBudgetTests(unittest.TestCase):
         result = subprocess.run(command, capture_output=True, text=True, check=True)
         rows = list(csv.DictReader(result.stdout.splitlines()))
         self.assertEqual([(r["plan"], r["monthly_gross"]) for r in rows],
-                         [("A", "18.42"), ("B", "51.60"), ("C", "68.31")])
+                         [("A", "20.07"), ("B", "53.25"), ("C", "70.78")])
         invalid = subprocess.run([*command, "--quota-gb", "100"], capture_output=True, text=True)
         self.assertNotEqual(invalid.returncode, 0)
         self.assertEqual(invalid.stdout, "")

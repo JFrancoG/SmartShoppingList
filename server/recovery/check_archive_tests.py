@@ -33,7 +33,7 @@ if __name__ == "__main__":
         ("test_domains", 5),
         ("test_provision", 7),
         ("test_hosting", 9),
-        ("test_hosting_budget", 13),
+        ("test_hosting_budget", 17),
         ("test_pitr", 10),
         ("test_wal_capacity", 12),
         ("test_wal_coverage", 12),

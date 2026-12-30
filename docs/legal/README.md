@@ -15,6 +15,7 @@ La [vista previa local ES/EN](../../web/README.md) permite revisar la navegació
 - [Ayuda y contacto, borrador español](support.es.md).
 - [Procedimiento interno y ensayo de derechos](atencion-derechos.md).
 - [Correo de soporte, respuesta de OVHcloud y consulta enviada](ovh-zimbra-starter.md).
+- [Condiciones de alojamiento y recuperación, revisión interna del 30/12/2026](hosting-providers.md).
 - [Railway y Cloudflare, revisión de configuración, contratos y transferencias](railway-cloudflare.md).
 - [Diseño de eliminación de cuenta](../architecture/account-deletion.md), con estados, datos afectados, recuperación y casos de aceptación.
 
