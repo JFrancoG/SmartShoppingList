@@ -12,6 +12,8 @@ private struct DeletionAdmission: AsyncMiddleware {
 
     private var bounded: Bool { !source && Environment.get("SL_BOUNDED_ADMISSION") == "1" }
 
+    let measureReads = Environment.get("SL_READ_WAIT") == "1"
+
     // A diagnostic is never a capacity grant. Only the admission gate can issue the busy epoch.
     enum Refusal: String, Error {
         case coverage, pending, changed, evidence, mutation, overlap, checking
@@ -73,6 +75,8 @@ private struct DeletionAdmission: AsyncMiddleware {
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        let timed = measureReads && bounded && request.method == .GET && request.url.path.hasSuffix("/stores")
+        let start = timed ? ReadWait.now : 0
         // Reject before authentication, challenge allocation or a FOR UPDATE status query.
         guard let initial = try await coverage() else { return try retryLater(.coverage) }
         let barrier = Environment.get("SL_INFLIGHT_COVERAGE") == "1"
@@ -100,6 +104,7 @@ private struct DeletionAdmission: AsyncMiddleware {
         guard let before = try await coverage() else { return try retryLater(.coverage) }
         guard before == initial else { return try retryLater(.changed) }
         let response = try await next.respond(to: request)
+        let pageEnd = timed ? ReadWait.now : 0
         guard (200..<300).contains(response.status.code) else { return response }
         guard try await hasEvidence(request, response) else { return try retryLater(.evidence) }
         if barrier != .claim {
@@ -107,6 +112,14 @@ private struct DeletionAdmission: AsyncMiddleware {
         }
         guard let after = try await coverage() else { return try retryLater(.coverage) }
         guard after == initial else { return try retryLater(.changed) }
+        if timed {
+            try ReadWait.finish(
+                response,
+                request: request,
+                start: start,
+                pageEnd: pageEnd
+            )
+        }
         return response
     }
 
@@ -290,6 +303,8 @@ private actor BoundedDeletionAdmission: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         if checks && request.method == .GET {
             switch request.url.path {
+            case "/lab-checkout" where selective && admission.measureReads:
+                return try await ReadWait.probe(admission.service.databases)
             case "/hello":
                 return Response(status: .ok, body: .init(string: "Hello, world!"))
             case "/ready":
@@ -363,9 +378,10 @@ private extension DeletionAdmission {
             let routes = try AccountDeletionRoutes(service: service, authentication: client.authentication())
             try server.register(collection: routes)
             if bounded && Environment.get("SL_SELECTIVE_ADMISSION") == "1" {
-                let shopping = try ShoppingRoutes(
+                let auth = try client.authentication()
+                let shopping = ShoppingRoutes(
                     databases: service.databases,
-                    authentication: client.authentication(),
+                    authentication: measureReads ? ReadWait(authentication: auth) : auth,
                     invitationOrigin: nil
                 )
                 try server.register(collection: shopping)

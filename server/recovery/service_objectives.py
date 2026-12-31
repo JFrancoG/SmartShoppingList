@@ -6,6 +6,7 @@ import math
 from admission_diagnostics import CLOSURES, PROBES
 from host_latency import check_samples
 from load_generator import GENERATORS, check_timings
+from read_wait import validate as validate_reads
 from mixed_reports import check_withdrawals, count, counters, positive, samples, server_labels
 
 # One cycle per second at baseline. The last four requests coincide only under stress.
@@ -60,11 +61,13 @@ def summarize(phase, op, results):
     return row
 
 
-def valid_row(phase, op, row, expected, *, timed=False):
+def valid_row(phase, op, row, expected, *, timed=False, read_wait=False):
     counts = {"offered", "ok", "refused", "missed"}
     fields = counts | {"p50", "p95", "p99", "first_ms", "target", "reasons"}
     if timed:
         fields.add("client")
+    if read_wait:
+        fields.add("read_wait")
     if not isinstance(row, dict) or set(row) != fields:
         return False
     if not all(type(row[k]) is int and row[k] >= 0 for k in counts):
@@ -81,6 +84,8 @@ def valid_row(phase, op, row, expected, *, timed=False):
         return False
     if timed:
         check_timings(row)
+    if read_wait:
+        validate_reads(row, CROSS_SECONDS)
     return row["target"] == assessment(phase, op, row)
 
 
@@ -218,9 +223,11 @@ def check_latency(latency, link_ms, seconds):
         raise RuntimeError("missing round trip on the delayed path")
 
 
-def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, generator=None):
+def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, generator=None, read_wait=False):
     seconds = 15 if sustained else 1
     fields = {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
+    if read_wait and generator != "reserved":
+        raise RuntimeError("read timing requires reserved workers")
     if generator is not None:
         if generator not in GENERATORS or leg is None or link_ms is None:
             raise RuntimeError("generator comparison requires a numbered link run")
@@ -254,7 +261,8 @@ def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, gene
             rows = data["phases"][phase]
             if (not isinstance(rows, dict) or set(rows) != set(TARGETS)
                     or not all(valid_row(phase, op, rows[op], seconds * rate * MIX.count(op),
-                                         timed=generator is not None) for op in TARGETS)):
+                                         timed=generator is not None, read_wait=read_wait and op == "read")
+                               for op in TARGETS)):
                 raise RuntimeError(f"invalid service measurements for {registry} {mode} {phase}")
         if link_ms is not None:
             check_latency(data["latency"], link_ms, seconds)

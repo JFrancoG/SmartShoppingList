@@ -48,7 +48,7 @@ class Attempt:
             raise Expired
         self.sent = now
 
-    def finish(self):
+    def finish(self, response=None):
         self.received = monotonic()
 
     def sample(self, outcome):
