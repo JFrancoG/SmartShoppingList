@@ -751,7 +751,7 @@ def inflight_failure(output, drill="inflight-coverage"):
         print("Failure trace:", " -> ".join(locations[-32:]), file=sys.stderr)
 
 
-def run(server, drill, image=None, *, sustained=False, fast=False, leg=None):
+def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -813,9 +813,15 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None):
             raise ValueError("sustained load requires the admission comparison")
         command[-1] = "--sustained-fast-admission" if fast else "--sustained-admission"
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
-    if leg is not None:
+    if link_ms is not None:
+        if (drill != "selective-admission" or type(link_ms) is not int or link_ms not in (0, 10)
+                or (sustained and leg is None)):
+            raise ValueError("use a short comparison or a numbered leg with 0 or 10 ms")
+        env["SL_LINK_MS"] = str(link_ms)
+    if leg is not None or link_ms is not None:
         # The environment above is already restricted, as in rehearse.sh --clean.
         command.insert(2, "--clean")
+    if leg is not None:
         env["SL_CROSS_LEG"] = str(leg)
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
@@ -831,7 +837,7 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None):
         if drill == "selective-admission":
             reports.extend(mixed_reports(result.stdout, fair=True))
             for schedule in ([fast] if sustained else [False, True]):
-                reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg))
+                reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg, link_ms=link_ms))
         print(*reports, sep="\n")
     if drill == "traffic-readiness":
         print(*readiness_reports(result.stdout), sep="\n")
@@ -875,6 +881,8 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
+            command.add_argument("--link-ms", type=int, choices=(0, 10),
+                                 help="local round-trip delay on one registry, short comparison or --leg")
             command.add_argument("--leg", type=int, choices=range(1, len(CROSS_ORDER) + 1),
                                  help="80 s per policy, run legs 1–4 in order (periodic, fast, fast, periodic)")
             command.add_argument("--fast-rearm", action="store_true", help="use completion hints with --sustained")
@@ -887,4 +895,4 @@ if __name__ == "__main__":
         stage(root.parent, args.destination)
     else:
         run(root, args.command, getattr(args, "image", None), sustained=getattr(args, "sustained", False),
-            fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None))
+            fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None), link_ms=getattr(args, "link_ms", None))
