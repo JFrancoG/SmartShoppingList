@@ -18,7 +18,7 @@ from http_deletions import check_response, check_signal, check_status, read_resp
 import joint_handoff as handoff
 from link_delay import delayed_link
 from load_generator import Attempt, Expired, executors, timings
-from read_control import control as read_control
+from read_control import control as read_control, measure_pool
 import read_wait
 from readiness_proxy import router
 from registry_load import SESSION, token, write_pair
@@ -155,7 +155,7 @@ def request(due, op, cycle, home, edge, http, phase=None, timing=None):
     return outcome, (monotonic() - due) * 1000
 
 
-def window(pair, edge, route, seconds, fast, link=None, generator=None):
+def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_size=None):
     # A store has 50 slots, one occupied by the replay seed. Keep the four
     # historical households for short and 15 s runs. A 20 s run needs five.
     homes = [Household(pair.http, pair.db) for _ in range(5 if seconds == CROSS_SECONDS else 4)]
@@ -169,7 +169,7 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None):
     trace = generator == "reserved" and os.environ.get("SL_READ_WAIT") == "1"
     reads = defaultdict(list)
     with (executors(generator) as clients, ThreadPoolExecutor(1) as writer,
-          read_wait.observers(pair, tuple(PHASES), seconds, trace) as launch, route.monitoring()):
+          read_wait.observers(pair, tuple(PHASES), seconds, trace, pool_size or 2) as launch, route.monitoring()):
         start = monotonic()
         if launch:
             activity, checkout = launch(start)
@@ -217,7 +217,8 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None):
             if generator:
                 row["client"] = timings(samples[phase, op])
             if trace and op == "read":
-                row["read_wait"] = read_wait.aggregate(reads[phase], activity.result()[phase], checkout.result()[phase])
+                row["read_wait"] = read_wait.aggregate(
+                    reads[phase], activity.result()[phase], checkout.result()[phase], pool_size)
             rows[phase][op] = row
     require(not route.lost_reply and diagnostics["ready"], "lost HTTP response or missing periodic probe")
     require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
@@ -242,15 +243,22 @@ def compare(pair, registry, fair, *, focused=None):
     if registry == "receipts":
         variants.reverse()
     generator = os.environ.get("SL_GENERATOR")
+    pool_size = None
+    if "SL_READ_POOL_SIZE" in os.environ:
+        pool_size = int(os.environ["SL_READ_POOL_SIZE"])
+        require(pool_size in (2, 4), "invalid connection limit")
+        control = measure_pool(pair, registry, [Household(pair.http, pair.db) for _ in range(pool_size)])
     delay = os.environ.get("SL_LINK_MS")
     with (delayed_link(pair, registry, int(delay)) if delay is not None else nullcontext()) as link:
         for fast in variants:
             for mode in ORDER[registry]:
                 policy = fair if mode == "fair" else SelectiveRoute
                 with router(pair.http, policy(pair.http.path)) as (edge, route):
-                    phases, diagnostics, timing = window(pair, edge, route, seconds, fast, link, generator)
+                    phases, diagnostics, timing = window(pair, edge, route, seconds, fast, link, generator, pool_size)
                     report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases,
                                   diagnostics=diagnostics, rearm=timing)
+                    if pool_size is not None:
+                        report["pool"] = control
                     if generator:
                         report["generator"] = generator
                     if link is not None:

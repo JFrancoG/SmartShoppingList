@@ -754,7 +754,7 @@ def inflight_failure(output, drill="inflight-coverage"):
 
 
 def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None, prepared_cancel=False,
-        generator=None, read_wait=False, read_control=False):
+        generator=None, read_wait=False, read_control=False, pool_size=None):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -833,6 +833,10 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
         if generator != "reserved":
             raise ValueError("use --read-wait with --generator reserved")
         env["SL_READ_WAIT"] = "1"
+    if pool_size is not None:
+        if not read_wait or type(pool_size) is not int or pool_size not in (2, 4):
+            raise ValueError("use --pool-size 2 or 4 only with --read-wait")
+        env["SL_READ_POOL_SIZE"] = str(pool_size)
     if prepared_cancel:
         if link_ms is None or sustained:
             raise ValueError("use --prepared-cancel only with a short --link-ms comparison")
@@ -852,12 +856,12 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
     if markers != EVIDENCE[drill]:
         raise RuntimeError(f"{drill}: missing, duplicate or out-of-order rehearsal evidence")
     if drill in ("mixed-load", "selective-admission"):
-        reports = mixed_reports(result.stdout, selective=drill == "selective-admission")
+        reports = mixed_reports(result.stdout, selective=drill == "selective-admission", pool_size=pool_size)
         if drill == "selective-admission":
-            reports.extend(mixed_reports(result.stdout, fair=True))
+            reports.extend(mixed_reports(result.stdout, fair=True, pool_size=pool_size))
             for schedule in ([fast] if sustained else [False, True]):
                 reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg, link_ms=link_ms,
-                                               generator=generator, read_wait=read_wait))
+                                               generator=generator, read_wait=read_wait, pool_size=pool_size))
         if read_control:
             reports.extend(read_controls(result.stdout))
         if prepared_cancel:
@@ -906,6 +910,8 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
+            command.add_argument("--pool-size", type=int, choices=(2, 4),
+                                 help="verify and measure the promoted pool limit in a numbered --read-wait run")
             command.add_argument("--read-control", action="store_true",
                                  help="hold one then both application connections with synthetic group locks")
             command.add_argument("--read-wait", action="store_true",
@@ -930,4 +936,5 @@ if __name__ == "__main__":
         run(root, args.command, getattr(args, "image", None), sustained=getattr(args, "sustained", False),
             fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None), link_ms=getattr(args, "link_ms", None),
             prepared_cancel=getattr(args, "prepared_cancel", False), generator=getattr(args, "generator", None),
-            read_wait=getattr(args, "read_wait", False), read_control=getattr(args, "read_control", False))
+            read_wait=getattr(args, "read_wait", False), read_control=getattr(args, "read_control", False),
+            pool_size=getattr(args, "pool_size", None))

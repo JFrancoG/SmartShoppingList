@@ -71,6 +71,7 @@ on:
       - codex/issue-54bn-host-latency
       - codex/issue-54bo-sustained-latency
       - codex/issue-54bp-load-generator
+      - codex/issue-54bq-read-wait
   push:
     branches: [main]
   workflow_dispatch:

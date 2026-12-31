@@ -38,7 +38,7 @@ def sustained(output, link_ms, leg):
     return result
 
 
-def read_run(stream, *, prepared):
+def read_run(stream, *, prepared, pool_size=None):
     # The last marker occurs once per registry. Verify both sequences in full.
     headers = ["SELECTIVE_ADMISSION"] * 2 + ["FAIR_ADMISSION"] * 2
     if prepared:
@@ -55,8 +55,8 @@ def read_run(stream, *, prepared):
         if next(stream, "").rstrip("\r\n") != marker:
             raise RuntimeError("missing or reordered admission checks")
     output = "".join(block)
-    mixed_reports(output, selective=True)
-    mixed_reports(output, fair=True)
+    mixed_reports(output, selective=True, pool_size=pool_size)
+    mixed_reports(output, fair=True, pool_size=pool_size)
     return output
 
 
