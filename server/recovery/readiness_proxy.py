@@ -115,6 +115,7 @@ class DeletionProxy(BaseHTTPRequestHandler):
         phase = labels[0] if len(labels) == 1 and labels[0] in PHASES else None
         with route.slot(operation, phase=phase) as admitted:
             if admitted:
+                started = monotonic()
                 try:
                     result = self.forward(route.path, data)
                 except (HTTPException, OSError):
@@ -127,9 +128,9 @@ class DeletionProxy(BaseHTTPRequestHandler):
                                        message="El servicio no está disponible temporalmente.")).encode()
             else:
                 status, retry, content, body, busy_epoch, reason = result
-                if route.rearm is not None and operation in ("cancel", "submit") and 200 <= status < 300:
+                if route.rearm is not None and operation in ("cancel", "submit"):
                     with route.lock:
-                        route.rearm.completed(monotonic())
+                        route.rearm.response(started, monotonic(), status)
                 if status >= 500:
                     route.server_failure(status, retry, content, body, busy_epoch,
                                          operation=operation, reason=reason, phase=phase)

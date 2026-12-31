@@ -71,6 +71,7 @@ if __name__ == "__main__":
         ("test_service_load", 14),
         ("test_service_diagnostics", 10),
         ("test_fast_rearm", 17),
+        ("test_crossed_rearm", 14),
     ):
         if counts[module] < minimum:
             raise SystemExit(f"Expected at least {minimum} tests in {module}")

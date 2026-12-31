@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 from mixed_reports import CASES, mixed_reports
-from service_objectives import reports as service_reports
+from service_objectives import CROSS_ORDER, reports as service_reports
 
 TESTS = Path("Tests/SmartShoppingListServerTests")
 # Temporary sources for the stacked PR. Never bring in another branch's server or package.
@@ -751,7 +751,7 @@ def inflight_failure(output, drill="inflight-coverage"):
         print("Failure trace:", " -> ".join(locations[-32:]), file=sys.stderr)
 
 
-def run(server, drill, image=None, *, sustained=False, fast=False):
+def run(server, drill, image=None, *, sustained=False, fast=False, leg=None):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -802,6 +802,10 @@ def run(server, drill, image=None, *, sustained=False, fast=False):
         "migration": ["bash", "rehearse-migration.sh"],
         "deletion": [sys.executable, "rehearse-deletion.py"],
     }[drill]
+    if leg is not None:
+        if sustained or fast or type(leg) is not int or not 1 <= leg <= len(CROSS_ORDER):
+            raise ValueError("use one crossover leg without other load options")
+        sustained, fast = True, CROSS_ORDER[leg - 1]
     if fast and not sustained:
         raise ValueError("the short comparison always runs both schedules")
     if sustained:
@@ -809,6 +813,10 @@ def run(server, drill, image=None, *, sustained=False, fast=False):
             raise ValueError("sustained load requires the admission comparison")
         command[-1] = "--sustained-fast-admission" if fast else "--sustained-admission"
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
+    if leg is not None:
+        # The environment above is already restricted, as in rehearse.sh --clean.
+        command.insert(2, "--clean")
+        env["SL_CROSS_LEG"] = str(leg)
     result = subprocess.run(command, cwd=server, env=env, stdout=subprocess.PIPE, text=True)
     markers = tuple(line for line in result.stdout.splitlines() if line.startswith("PASS "))
     if result.returncode and drill in (
@@ -823,7 +831,7 @@ def run(server, drill, image=None, *, sustained=False, fast=False):
         if drill == "selective-admission":
             reports.extend(mixed_reports(result.stdout, fair=True))
             for schedule in ([fast] if sustained else [False, True]):
-                reports.extend(service_reports(result.stdout, sustained, fast=schedule))
+                reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg))
         print(*reports, sep="\n")
     if drill == "traffic-readiness":
         print(*readiness_reports(result.stdout), sep="\n")
@@ -867,6 +875,8 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
+            command.add_argument("--leg", type=int, choices=range(1, len(CROSS_ORDER) + 1),
+                                 help="80 s per policy, run legs 1–4 in order (periodic, fast, fast, periodic)")
             command.add_argument("--fast-rearm", action="store_true", help="use completion hints with --sustained")
             command.add_argument("--sustained", action="store_true", help="run 60 seconds per policy and lab")
         if name in ("provision", "hosting"):
@@ -877,4 +887,4 @@ if __name__ == "__main__":
         stage(root.parent, args.destination)
     else:
         run(root, args.command, getattr(args, "image", None), sustained=getattr(args, "sustained", False),
-            fast=getattr(args, "fast_rearm", False))
+            fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None))

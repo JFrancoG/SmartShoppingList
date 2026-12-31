@@ -9,6 +9,9 @@ from mixed_reports import check_withdrawals, count, counters, positive, samples,
 # One cycle per second at baseline. The last four requests coincide only under stress.
 MIX = ("read", "add", "read", "session", "read", "read", "status", "read", "read", "read",
        "replay", "read", "read", "cancel", "read", "read", "read", "read", "status", "read")
+CROSS_SECONDS = 20
+CROSS_ORDER = (False, True, True, False)
+HINTS = ("used", "late", "rejected", "absent", "ambiguous")
 PHASES = {"normal": 1, "peak": 3, "stress": 6, "recovery": 1}
 ORDER = {"witness": ("selective", "fair"), "receipts": ("fair", "selective")}
 # Provisional success percentage, p95 and p99 (ms). Stress characterizes overload only.
@@ -120,9 +123,11 @@ def check_diagnostics(report):
     check_withdrawals(data)
 
 
-def check_rearm(report, fast):
+def check_rearm(report, fast, leg=None):
     timing, stats = report["rearm"], report["diagnostics"]
     fields = {"fast", "accelerated", "probe_ms", "closed_end", "closure", "after"}
+    if leg is not None:
+        fields.add("hints")
     if (not isinstance(timing, dict) or set(timing) != fields or timing["fast"] is not fast
             or type(timing["closed_end"]) is not bool or not positive(timing["probe_ms"])):
         raise RuntimeError("invalid rearm measurements")
@@ -133,6 +138,20 @@ def check_rearm(report, fast):
     after = samples(timing["after"]) if timing["after"] is not None else 0
     if closed + int(timing["closed_end"]) != episodes or after > min(closed, eligible):
         raise RuntimeError("inconsistent rearm samples")
+    if leg is not None:
+        hints = timing["hints"]
+        if counters(hints, set(HINTS)) != eligible:
+            raise RuntimeError("unaccounted mutation withdrawal")
+        used = hints.get("used", 0)
+        if not after <= used <= after + int(timing["closed_end"]):
+            raise RuntimeError("wrong number of associated responses")
+        cancels = [phase["cancel"] for phase in report["phases"].values()]
+        rejected = sum(n for row in cancels for label, n in row["reasons"].items() if label.startswith("server."))
+        if (used + hints.get("late", 0) > sum(row["ok"] for row in cancels)
+                or hints.get("rejected", 0) > rejected):
+            raise RuntimeError("unexplained mutation response")
+        if not count(timing["accelerated"]) or timing["accelerated"] > 2 * used:
+            raise RuntimeError("accelerated without a completion")
     early = timing["accelerated"]
     if (not count(early) or early > stats["checks"] or (not fast and early)
             or early > 2 * min(eligible, after + int(timing["closed_end"]))):
@@ -146,16 +165,27 @@ def unique_fields(pairs):
     return fields
 
 
-def reports(output, sustained=False, *, fast=False):
+def reports(output, sustained=False, *, fast=False, leg=None):
     seconds = 15 if sustained else 1
+    fields = {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
+    if leg is not None:
+        if (not sustained or type(leg) is not int or not 1 <= leg <= len(CROSS_ORDER)
+                or CROSS_ORDER[leg - 1] is not fast):
+            raise RuntimeError("unexpected crossover schedule")
+        seconds = CROSS_SECONDS
+        fields.add("leg")
     prefix = "FAST_LOAD " if fast else "SERVICE_LOAD "
+    if leg is not None and any(line.startswith("SERVICE_LOAD " if fast else "FAST_LOAD ")
+                               for line in output.splitlines()):
+        raise RuntimeError("mixed schedules within one leg")
     lines = [line for line in output.splitlines() if line.startswith(prefix)]
     expected = [(registry, mode) for registry, modes in ORDER.items() for mode in modes]
     if len(lines) != len(expected):
         raise RuntimeError("missing or duplicate service report")
     for line, (registry, mode) in zip(lines, expected):
         data = json.loads(line.split(" ", 1)[1], object_pairs_hook=unique_fields)
-        if (not isinstance(data, dict) or set(data) != {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
+        if (not isinstance(data, dict) or set(data) != fields
+                or (leg is not None and (type(data["leg"]) is not int or data["leg"] != leg))
                 or (data["registry"], data["mode"]) != (registry, mode)
                 or type(data["seconds"]) is not int or data["seconds"] != seconds
                 or not isinstance(data["phases"], dict) or set(data["phases"]) != set(PHASES)):
@@ -166,17 +196,17 @@ def reports(output, sustained=False, *, fast=False):
                     or not all(valid_row(phase, op, rows[op], seconds * rate * MIX.count(op)) for op in TARGETS)):
                 raise RuntimeError(f"invalid service measurements for {registry} {mode} {phase}")
         check_diagnostics(data)
-        check_rearm(data, fast)
+        check_rearm(data, fast, leg)
         if any(not sum(rows[op]["ok"] for rows in data["phases"].values()) for op in TARGETS):
             raise RuntimeError("operation never completed during service comparison")
     return lines
 
 
-def export_csv(output, destination, *, fast=False):
+def export_csv(output, destination, *, fast=False, leg=None):
     """Export a complete sustained run, never the shorter CI sample."""
     import csv
 
-    lines = reports(output, sustained=True, fast=fast)
+    lines = reports(output, sustained=True, fast=fast, leg=leg)
     writer = csv.writer(destination, lineterminator="\n")
     writer.writerow(("registry", "mode", "phase", "operation", "seconds", "offered", "ok", "refused",
                      "missed", "p50_ms", "p95_ms", "p99_ms", "first_ms", "target",
@@ -201,5 +231,9 @@ if __name__ == "__main__":
     import sys
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fast-rearm", action="store_true", help="export the completion-triggered series")
-    export_csv(sys.stdin.read(), sys.stdout, fast=parser.parse_args().fast_rearm)
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--fast-rearm", action="store_true", help="export the completion-triggered series")
+    options.add_argument("--leg", type=int, choices=range(1, len(CROSS_ORDER) + 1))
+    args = parser.parse_args()
+    export_csv(sys.stdin.read(), sys.stdout, leg=args.leg,
+               fast=CROSS_ORDER[args.leg - 1] if args.leg else args.fast_rearm)

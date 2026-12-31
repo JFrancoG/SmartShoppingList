@@ -18,7 +18,7 @@ import joint_handoff as handoff
 from readiness_proxy import router
 from registry_load import SESSION, token, write_pair
 from selective_admission import SelectiveRoute
-from service_objectives import ORDER, PHASES, TARGETS, schedule, summarize
+from service_objectives import CROSS_SECONDS, ORDER, PHASES, TARGETS, schedule, summarize
 from traffic_readiness import reopen
 from witness_recovery import progress
 
@@ -143,11 +143,13 @@ def request(due, op, cycle, home, edge, http, phase=None):
 
 
 def window(pair, edge, route, seconds, fast):
-    homes = [Household(pair.http, pair.db) for _ in range(4)]
+    # A store has 50 slots, one occupied by the replay seed. Keep the four
+    # historical households for short and 15 s runs. A 20 s run needs five.
+    homes = [Household(pair.http, pair.db) for _ in range(5 if seconds == CROSS_SECONDS else 4)]
     before = progress(pair.sub), progress(pair.store, handoff.RECEIPTS)
     reopen(edge, route, pair.http)
     route.start_window()
-    route.rearm = Rearm(fast)
+    route.rearm = Rearm(fast, trace=seconds == CROSS_SECONDS)
     forwarded = route.forwarded
     probes, ready = len(route.probes), route.successes
     requests, writes = [], []
@@ -173,6 +175,8 @@ def window(pair, edge, route, seconds, fast):
     # All clients and the supervisor have drained. Exclude both the warm-up and the final rearm.
     stats = route.diagnostics
     timing = route.rearm.report(stats, route.probes[probes:])
+    if route.rearm.trace:
+        timing["hints"] = route.rearm.hints()
     route.rearm = None
     diagnostics = dict(proxy=dict(stats.proxy), server=dict(stats.server), withdrawals=dict(stats.withdrawals),
                        probes=dict(stats.probes), checks=len(route.probes) - probes, ready=route.successes - ready,
@@ -199,8 +203,11 @@ def window(pair, edge, route, seconds, fast):
 
 def compare(pair, registry, fair):
     seconds = 15 if os.environ.get("SL_SUSTAINED") == "1" else 1
+    leg = os.environ.get("SL_CROSS_LEG")
+    if leg:
+        seconds = CROSS_SECONDS
     # The long runs use separate labs to stay within the promoted server deadline.
-    variants = [os.environ.get("SL_FAST_REARM") == "1"] if seconds == 15 else [False, True]
+    variants = [os.environ.get("SL_FAST_REARM") == "1"] if seconds > 1 else [False, True]
     if registry == "receipts":
         variants.reverse()
     for fast in variants:
@@ -210,5 +217,7 @@ def compare(pair, registry, fair):
                 phases, diagnostics, timing = window(pair, edge, route, seconds, fast)
                 report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases,
                               diagnostics=diagnostics, rearm=timing)
+                if leg:
+                    report["leg"] = int(leg)
                 print(("FAST_LOAD " if fast else "SERVICE_LOAD ") + json.dumps(report, sort_keys=True), flush=True)
     print(f"PASS service load, {registry} shared items, replays and deletion evidence reconciled", flush=True)

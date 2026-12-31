@@ -187,6 +187,8 @@
 
 ### Tests
 
+- 2026-12-31 | ✅ test(recovery): compare sustained rearm in both orders
+
 - 2026-12-30 | ✅ test(recovery): compare rearm after concurrent mutations
 - 2026-12-29 | ✅ test(recovery): trace refusals by operation and load phase
 - 2026-12-29 | ✅ test(recovery): measure sustained shopping and deletion load
