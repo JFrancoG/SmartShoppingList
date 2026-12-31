@@ -1,0 +1,17 @@
+registry,mode,pressure,rtt_ms,first_http,first_ms,retry_after_ms,cancelled_ms,replay,stale_http,sessions
+witness,selective,occupied,0,503,1.012625,1049.2795,1059.215084,cancelled,409,2
+witness,selective,queued,0,503,0.832208,1063.622292,1073.089,cancelled,409,2
+witness,fair,occupied,0,200,13.078458,,13.080375,cancelled,409,2
+witness,fair,queued,0,200,18.026166,,18.028541,cancelled,409,2
+receipts,fair,occupied,0,200,13.547209,,13.549709,cancelled,409,2
+receipts,fair,queued,0,200,16.373459,,16.375334,cancelled,409,2
+receipts,selective,occupied,0,503,0.696375,1048.838292,1058.110917,cancelled,409,2
+receipts,selective,queued,0,503,0.741958,1060.531625,1069.992,cancelled,409,2
+witness,selective,occupied,10,503,0.8875,1077.140208,1099.978333,cancelled,409,2
+witness,selective,queued,10,503,0.731,1104.380791,1127.113416,cancelled,409,2
+witness,fair,occupied,10,200,39.937875,,39.941125,cancelled,409,2
+witness,fair,queued,10,200,59.403834,,59.407084,cancelled,409,2
+receipts,fair,occupied,10,200,41.916542,,41.918375,cancelled,409,2
+receipts,fair,queued,10,200,59.771584,,59.774292,cancelled,409,2
+receipts,selective,occupied,10,503,0.873208,1078.788584,1101.614291,cancelled,409,2
+receipts,selective,queued,10,503,0.945542,1106.455084,1129.203209,cancelled,409,2

@@ -68,6 +68,7 @@ on:
       - codex/issue-54bk-hosting-options
       - codex/issue-54bl-backup-coverage
       - codex/issue-54bm-sustained-rearm
+      - codex/issue-54bn-host-latency
   push:
     branches: [main]
   workflow_dispatch:

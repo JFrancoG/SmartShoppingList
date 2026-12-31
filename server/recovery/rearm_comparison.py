@@ -78,6 +78,16 @@ def crossover(output, link_ms=None):
     return rows
 
 
+def check_calibrations(rows):
+    # Each lab calibrates once before running all its windows.
+    calibrations = {}
+    for row in rows:
+        key = row.get("leg"), row["registry"]
+        values = {k: v for k, v in row.items() if k.startswith(("direct_", "link_", "baseline_", "paired_"))}
+        if calibrations.setdefault(key, values) != values:
+            raise RuntimeError("conflicting link calibrations")
+
+
 def compare_csv(output, destination, *, crossed=False, link_ms=None):
     # Both series must be complete before publishing even the header.
     if crossed:
@@ -87,13 +97,7 @@ def compare_csv(output, destination, *, crossed=False, link_ms=None):
         fast = reports(output, sustained=link_ms is None, fast=True, link_ms=link_ms)
         rows = [summary(json.loads(line.split(" ", 1)[1])) for pair in zip(periodic, fast) for line in pair]
     if link_ms is not None:
-        # Each lab calibrates once before running all its windows.
-        calibrations = {}
-        for row in rows:
-            key = row.get("leg"), row["registry"]
-            values = {k: v for k, v in row.items() if k.startswith(("direct_", "link_", "baseline_", "paired_"))}
-            if calibrations.setdefault(key, values) != values:
-                raise RuntimeError("conflicting link calibrations")
+        check_calibrations(rows)
     writer = csv.DictWriter(destination, fieldnames=rows[0], lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
