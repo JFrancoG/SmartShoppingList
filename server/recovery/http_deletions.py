@@ -32,7 +32,7 @@ def read_response(client, *, timing=None):
         require(response.getheader("Content-Type", "").startswith("application/json"), "unexpected content type")
         data = response.read()
         if timing is not None:
-            timing.finish()
+            timing.finish(response)
         return response.status, response.getheader("Retry-After"), json.loads(data)
 
 

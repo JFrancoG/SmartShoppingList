@@ -70,6 +70,7 @@ on:
       - codex/issue-54bm-sustained-rearm
       - codex/issue-54bn-host-latency
       - codex/issue-54bo-sustained-latency
+      - codex/issue-54bp-load-generator
   push:
     branches: [main]
   workflow_dispatch:

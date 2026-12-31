@@ -18,6 +18,8 @@ from http_deletions import check_response, check_signal, check_status, read_resp
 import joint_handoff as handoff
 from link_delay import delayed_link
 from load_generator import Attempt, Expired, executors, timings
+from read_control import control as read_control
+import read_wait
 from readiness_proxy import router
 from registry_load import SESSION, token, write_pair
 from selective_admission import SelectiveRoute
@@ -164,8 +166,13 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None):
     forwarded = route.forwarded
     probes, ready = len(route.probes), route.successes
     requests, writes = [], []
-    with executors(generator) as clients, ThreadPoolExecutor(1) as writer, route.monitoring():
+    trace = generator == "reserved" and os.environ.get("SL_READ_WAIT") == "1"
+    reads = defaultdict(list)
+    with (executors(generator) as clients, ThreadPoolExecutor(1) as writer,
+          read_wait.observers(pair, tuple(PHASES), seconds, trace) as launch, route.monitoring()):
         start = monotonic()
+        if launch:
+            activity, checkout = launch(start)
         for offset, phase, cycle, op in schedule(seconds):
             due = start + offset
             sleep(max(0, due - monotonic()))
@@ -173,7 +180,8 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None):
                 writes.append(writer.submit(measure, write_pair, pair.db) if link is not None
                               else writer.submit(write_pair, pair.db))
             home = homes[cycle % len(homes)]
-            timing = Attempt(due) if generator else None
+            attempt = read_wait.ReadAttempt if trace and op == "read" else Attempt
+            timing = attempt(due) if generator else None
             future = clients[op].submit(request, due, op, cycle, home, edge, pair.http, phase, timing)
             requests.append((phase, cycle, op, offset, future, timing))
         sleep(max(0, start + seconds * len(PHASES) - monotonic()))
@@ -186,6 +194,8 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None):
             result = future.result()
             if timing is not None:
                 samples[phase, op].append((result[0], timing.sample(result[0])))
+            if trace and op == "read" and result[0] == "ok":
+                reads[phase].append(timing.read)
             results[phase, op].append((*result, (offset % seconds) * 1000))
             if op == "add" and result[0] == "ok":
                 added[cycle % len(homes)].append(f"Producto {cycle}")
@@ -206,6 +216,8 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None):
             row["reasons"] = dict(stats.by_phase.get((phase, op), {}))
             if generator:
                 row["client"] = timings(samples[phase, op])
+            if trace and op == "read":
+                row["read_wait"] = read_wait.aggregate(reads[phase], activity.result()[phase], checkout.result()[phase])
             rows[phase][op] = row
     require(not route.lost_reply and diagnostics["ready"], "lost HTTP response or missing periodic probe")
     require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
@@ -254,4 +266,6 @@ def compare(pair, registry, fair, *, focused=None):
                     with router(pair.http, policy(pair.http.path)) as (edge, route):
                         evidence = focused(edge, route, pair, registry, mode, pressure, link["rtt_ms"])
                     print(CONTROL_PREFIX + json.dumps(evidence, sort_keys=True), flush=True)
+    if os.environ.get("SL_READ_CONTROL") == "1":
+        read_control(pair, registry, [Household(pair.http, pair.db) for _ in range(2)])
     print(f"PASS service load, {registry} shared items, replays and deletion evidence reconciled", flush=True)

@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from load_generator import GENERATORS
+from read_control import controls as read_controls
 from mixed_reports import CASES, mixed_reports
 from service_objectives import CONTROL_PREFIX, CROSS_ORDER, PROFILES, prepared_controls, reports as service_reports
 
@@ -753,7 +754,7 @@ def inflight_failure(output, drill="inflight-coverage"):
 
 
 def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None, prepared_cancel=False,
-        generator=None):
+        generator=None, read_wait=False, read_control=False):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -824,11 +825,19 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
         if generator not in GENERATORS or leg is None or link_ms is None:
             raise ValueError("use --generator with both --leg and --link-ms")
         env["SL_GENERATOR"] = generator
+    if read_control:
+        if drill != "selective-admission" or sustained or link_ms is not None or generator is not None:
+            raise ValueError("use --read-control alone with short selective admission")
+        env["SL_READ_CONTROL"] = env["SL_READ_WAIT"] = "1"
+    if read_wait:
+        if generator != "reserved":
+            raise ValueError("use --read-wait with --generator reserved")
+        env["SL_READ_WAIT"] = "1"
     if prepared_cancel:
         if link_ms is None or sustained:
             raise ValueError("use --prepared-cancel only with a short --link-ms comparison")
         env["SL_PREPARED_CANCEL"] = "1"
-    if leg is not None or link_ms is not None:
+    if leg is not None or link_ms is not None or read_control:
         # The environment above is already restricted, as in rehearse.sh --clean.
         command.insert(2, "--clean")
     if leg is not None:
@@ -848,7 +857,9 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
             reports.extend(mixed_reports(result.stdout, fair=True))
             for schedule in ([fast] if sustained else [False, True]):
                 reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg, link_ms=link_ms,
-                                               generator=generator))
+                                               generator=generator, read_wait=read_wait))
+        if read_control:
+            reports.extend(read_controls(result.stdout))
         if prepared_cancel:
             reports.extend(CONTROL_PREFIX + json.dumps(row, sort_keys=True)
                            for row in prepared_controls(result.stdout, link_ms))
@@ -895,6 +906,10 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
+            command.add_argument("--read-control", action="store_true",
+                                 help="hold one then both application connections with synthetic group locks")
+            command.add_argument("--read-wait", action="store_true",
+                                 help="observe reads and the connection pool during a reserved generator run")
             command.add_argument("--generator", choices=GENERATORS,
                                  help="measure queue and HTTP times on one numbered link run")
             command.add_argument("--prepared-cancel", action="store_true",
@@ -914,4 +929,5 @@ if __name__ == "__main__":
     else:
         run(root, args.command, getattr(args, "image", None), sustained=getattr(args, "sustained", False),
             fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None), link_ms=getattr(args, "link_ms", None),
-            prepared_cancel=getattr(args, "prepared_cancel", False), generator=getattr(args, "generator", None))
+            prepared_cancel=getattr(args, "prepared_cancel", False), generator=getattr(args, "generator", None),
+            read_wait=getattr(args, "read_wait", False), read_control=getattr(args, "read_control", False))
