@@ -4,6 +4,7 @@ import json
 import math
 
 from admission_diagnostics import CLOSURES, PROBES
+from host_latency import check_samples
 from mixed_reports import check_withdrawals, count, counters, positive, samples, server_labels
 
 # One cycle per second at baseline. The last four requests coincide only under stress.
@@ -165,9 +166,23 @@ def unique_fields(pairs):
     return fields
 
 
-def reports(output, sustained=False, *, fast=False, leg=None):
+def check_latency(latency, link_ms, seconds):
+    if (not isinstance(latency, dict) or set(latency) != {"rtt_ms", "direct", "link", "baseline", "paired", "writes"}
+            or type(link_ms) is not int or link_ms not in (0, 10)
+            or type(latency["rtt_ms"]) is not int or latency["rtt_ms"] != link_ms):
+        raise RuntimeError("unexpected latency profile")
+    for key in ("direct", "link", "baseline", "paired", "writes"):
+        n = seconds * sum(PHASES.values()) if key == "writes" else 100
+        check_samples(latency[key], n)
+    if min(latency[k]["min"] for k in ("link", "paired", "writes")) < link_ms:
+        raise RuntimeError("missing round trip on the delayed path")
+
+
+def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None):
     seconds = 15 if sustained else 1
     fields = {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
+    if link_ms is not None:
+        fields.add("latency")
     if leg is not None:
         if (not sustained or type(leg) is not int or not 1 <= leg <= len(CROSS_ORDER)
                 or CROSS_ORDER[leg - 1] is not fast):
@@ -195,6 +210,8 @@ def reports(output, sustained=False, *, fast=False, leg=None):
             if (not isinstance(rows, dict) or set(rows) != set(TARGETS)
                     or not all(valid_row(phase, op, rows[op], seconds * rate * MIX.count(op)) for op in TARGETS)):
                 raise RuntimeError(f"invalid service measurements for {registry} {mode} {phase}")
+        if link_ms is not None:
+            check_latency(data["latency"], link_ms, seconds)
         check_diagnostics(data)
         check_rearm(data, fast, leg)
         if any(not sum(rows[op]["ok"] for rows in data["phases"].values()) for op in TARGETS):

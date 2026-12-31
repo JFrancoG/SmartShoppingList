@@ -67,6 +67,7 @@ on:
       - codex/issue-54bj-fast-rearm
       - codex/issue-54bk-hosting-options
       - codex/issue-54bl-backup-coverage
+      - codex/issue-54bm-sustained-rearm
   push:
     branches: [main]
   workflow_dispatch:

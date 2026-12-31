@@ -1,7 +1,7 @@
 """Fixed-rate shopping and deletion traffic on one disposable promoted Vapor host."""
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, nullcontext
 from hashlib import sha256
 import json
 import os
@@ -13,8 +13,10 @@ from archive import require
 from availability import LocalHTTP
 from coordinated_retention import live
 from fast_rearm import Rearm
+from host_latency import measure, percentiles
 from http_deletions import check_response, check_signal, check_status, read_response
 import joint_handoff as handoff
+from link_delay import delayed_link
 from readiness_proxy import router
 from registry_load import SESSION, token, write_pair
 from selective_admission import SelectiveRoute
@@ -142,7 +144,7 @@ def request(due, op, cycle, home, edge, http, phase=None):
     return outcome, (monotonic() - due) * 1000
 
 
-def window(pair, edge, route, seconds, fast):
+def window(pair, edge, route, seconds, fast, link=None):
     # A store has 50 slots, one occupied by the replay seed. Keep the four
     # historical households for short and 15 s runs. A 20 s run needs five.
     homes = [Household(pair.http, pair.db) for _ in range(5 if seconds == CROSS_SECONDS else 4)]
@@ -159,13 +161,15 @@ def window(pair, edge, route, seconds, fast):
             due = start + offset
             sleep(max(0, due - monotonic()))
             if op == "add":
-                writes.append(writer.submit(write_pair, pair.db))
+                writes.append(writer.submit(measure, write_pair, pair.db) if link is not None
+                              else writer.submit(write_pair, pair.db))
             home = homes[cycle % len(homes)]
             future = clients.submit(request, due, op, cycle, home, edge, pair.http, phase)
             requests.append((phase, cycle, op, offset, future))
         sleep(max(0, start + seconds * len(PHASES) - monotonic()))
-        for write in writes:
-            write.result()
+        durations = [write.result() for write in writes]
+        if link is not None:
+            link["writes"] = percentiles([ms for _, ms in durations])
         results, added = defaultdict(list), defaultdict(list)
         for phase, cycle, op, offset, future in requests:
             result = future.result()
@@ -210,14 +214,18 @@ def compare(pair, registry, fair):
     variants = [os.environ.get("SL_FAST_REARM") == "1"] if seconds > 1 else [False, True]
     if registry == "receipts":
         variants.reverse()
-    for fast in variants:
-        for mode in ORDER[registry]:
-            policy = fair if mode == "fair" else SelectiveRoute
-            with router(pair.http, policy(pair.http.path)) as (edge, route):
-                phases, diagnostics, timing = window(pair, edge, route, seconds, fast)
-                report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases,
-                              diagnostics=diagnostics, rearm=timing)
-                if leg:
-                    report["leg"] = int(leg)
-                print(("FAST_LOAD " if fast else "SERVICE_LOAD ") + json.dumps(report, sort_keys=True), flush=True)
+    delay = os.environ.get("SL_LINK_MS")
+    with (delayed_link(pair, registry, int(delay)) if delay is not None else nullcontext()) as link:
+        for fast in variants:
+            for mode in ORDER[registry]:
+                policy = fair if mode == "fair" else SelectiveRoute
+                with router(pair.http, policy(pair.http.path)) as (edge, route):
+                    phases, diagnostics, timing = window(pair, edge, route, seconds, fast, link)
+                    report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases,
+                                  diagnostics=diagnostics, rearm=timing)
+                    if link is not None:
+                        report["latency"] = link
+                    if leg:
+                        report["leg"] = int(leg)
+                    print(("FAST_LOAD " if fast else "SERVICE_LOAD ") + json.dumps(report, sort_keys=True), flush=True)
     print(f"PASS service load, {registry} shared items, replays and deletion evidence reconciled", flush=True)

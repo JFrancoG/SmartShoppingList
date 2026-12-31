@@ -45,16 +45,16 @@ def write_pair(db):
                            "WHERE position = 3").rowcount == 1, "missing receipt")
 
 
-def baseline(db, sub, store):
+def baseline(db, sub, store, *, count=20, summarize=distribution):
     previous = progress(sub), progress(store, handoff.RECEIPTS)
     samples = []
-    for _ in range(20):
+    for _ in range(count):
         start = monotonic_ns()
         write_pair(db)
         samples.append(elapsed(start))
     require(progress(sub) > previous[0] and progress(store, handoff.RECEIPTS) > previous[1],
             "replication origins did not advance")
-    return distribution(samples)
+    return summarize(samples)
 
 
 def token(http, i):
