@@ -58,10 +58,10 @@ def checkout(path, sent=None):
             return duration(response.getheader("X-Lab-Checkout-Ns"))
 
 
-def activity(db):
+def activity(db, size=2):
     pair = [state for state, in db.execute(ACTIVITY)]
-    if len(pair) != 2 or not all(state in STATES for state in pair):
-        raise RuntimeError("expected two identifiable promoted application sessions")
+    if len(pair) != size or not all(state in STATES for state in pair):
+        raise RuntimeError("unexpected number or state of promoted application sessions")
     return pair
 
 
@@ -84,7 +84,7 @@ def observe(start, phases, seconds, period, probe):
 
 
 @contextmanager
-def observers(pair, phases, seconds, enabled):
+def observers(pair, phases, seconds, enabled, size=2):
     if not enabled:
         yield None
         return
@@ -94,27 +94,29 @@ def observers(pair, phases, seconds, enabled):
     with promoted(pair.root) as db, ThreadPoolExecutor(2) as workers:
         db.execute("SET default_transaction_read_only = on")
         db.execute("SET statement_timeout = '2s'")
-        activity(db)
+        activity(db, size)
         checkout(pair.http.path)
 
         def launch(start):
-            return (workers.submit(observe, start, phases, seconds, PG_PERIOD, lambda: activity(db)),
+            return (workers.submit(observe, start, phases, seconds, PG_PERIOD, lambda: activity(db, size)),
                     workers.submit(observe, start, phases, seconds, POOL_PERIOD, lambda: checkout(pair.http.path)))
 
         yield launch
 
 
-def aggregate(samples, states, probes):
+def aggregate(samples, states, probes, pool_size=None):
     if not samples or not states or not probes:
         raise RuntimeError("incomplete read window")
     counts = {name: sum(pair.count(name) for pair in states) for name in STATES}
-    counts.update(n=len(states), both_busy=sum("idle" not in pair for pair in states),
-                  both_sync=states.count(["sync", "sync"]))
+    prefix = "all" if pool_size is not None else "both"
+    counts["n"] = len(states)
+    counts[prefix + "_busy"] = sum("idle" not in group for group in states)
+    counts[prefix + "_sync"] = states.count(["sync"] * (pool_size or 2))
     return dict(times={name: distribution([row[name] for row in samples]) for name in METRICS},
                 activity=counts, checkout=distribution(probes))
 
 
-def validate(row, seconds):
+def validate(row, seconds, pool_size=None):
     info = row["read_wait"]
     if not isinstance(info, dict) or set(info) != {"times", "activity", "checkout"}:
         raise RuntimeError("invalid read diagnostics")
@@ -131,7 +133,9 @@ def validate(row, seconds):
         if (max(data[p][k] for p in PARTS) > data["server"][k]
                 or max(data["server"][k], data["outside"][k]) > http[k] + 1e-6):
             raise RuntimeError("inconsistent read time bounds")
-    if (not isinstance(pg, dict) or set(pg) != {*STATES, "n", "both_busy", "both_sync"}
+    size = pool_size or 2
+    prefix = "all" if pool_size is not None else "both"
+    if (not isinstance(pg, dict) or set(pg) != {*STATES, "n", prefix + "_busy", prefix + "_sync"}
             or not all(type(v) is int and v >= 0 for v in pg.values())):
         raise RuntimeError("invalid connection sample")
     for sample, period in ((pool, POOL_PERIOD), (pg, PG_PERIOD)):
@@ -139,8 +143,20 @@ def validate(row, seconds):
                 or not 0.7 * seconds / period <= sample["n"] <= seconds / period + 1):
             raise RuntimeError("unexpected sampling coverage")
     check_distribution(pool, pool["n"])
-    n, busy, sync = pg["n"], pg["both_busy"], pg["both_sync"]
-    if (sum(pg[k] for k in STATES) != 2 * n or not 0 <= sync <= busy <= n
-            or not n - busy <= pg["idle"] <= 2 * (n - busy)
-            or not 2 * sync <= pg["sync"] <= n + sync):
+    n, busy, sync = pg["n"], pg[prefix + "_busy"], pg[prefix + "_sync"]
+    # Every non-full snapshot has at least one idle session. Each snapshot
+    # outside all-sync has at most size - 1 synchronous waiters.
+    if (sum(pg[k] for k in STATES) != size * n or not 0 <= sync <= busy <= n
+            or not n - busy <= pg["idle"] <= size * (n - busy)
+            or not size * sync <= pg["sync"] <= (size - 1) * n + sync):
         raise RuntimeError("inconsistent pool occupancy")
+
+
+def validate_pool(data, registry, size):
+    times = ("spare_ms", "full_ms", "page_min_ms", "released_ms")
+    if (not isinstance(data, dict) or set(data) != {"registry", "size", *times}
+            or type(data["size"]) is not int or data["size"] != size or data["registry"] != registry
+            or not all(type(data[k]) in (int, float) and 0 < data[k] < 5000 for k in times)
+            or min(data["page_min_ms"], data["full_ms"]) < 200
+            or max(data["spare_ms"], data["released_ms"]) >= 200):
+        raise RuntimeError("invalid connection limit control")

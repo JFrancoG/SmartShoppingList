@@ -127,7 +127,7 @@ def fair_counts(row):
             raise RuntimeError("unaccounted waiting operation")
 
 
-def mixed_reports(output, *, selective=False, fair=False):
+def mixed_reports(output, *, selective=False, fair=False, pool_size=None):
     if selective and fair:
         raise ValueError("choose a single admission policy")
     prefix, cases = "MIXED_LOAD ", CASES
@@ -145,8 +145,13 @@ def mixed_reports(output, *, selective=False, fair=False):
         fields |= {"clients_ok", "local_503", "diagnostics"}
         fields |= {"peak", "waited", "resumed", "max_wait_ms", "expiry_ms", "cycle_ms",
                    "submission_wait_ms"} if fair else {"queue_ms"}
+    if pool_size is not None:
+        if not (selective or fair) or type(pool_size) is not int or pool_size not in (2, 4):
+            raise ValueError("invalid admission pool size")
+        fields.add("pool_size")
     for row, case in zip(reports, cases):
         if (not isinstance(row, dict) or set(row) != fields or (row["registry"], row["mode"]) != case
+                or (pool_size is not None and (type(row["pool_size"]) is not int or row["pool_size"] != pool_size))
                 or not all(count(row[k]) for k in totals)
                 or not all(positive(row[k]) for k in rates | times)):
             raise RuntimeError("invalid mixed load report")
@@ -154,7 +159,7 @@ def mixed_reports(output, *, selective=False, fair=False):
         rejected = samples(row["refused"]) if row["refused"] is not None else 0
         if (ok + rejected != 80 or row["proxy_503"] + row["vapor_503"] != rejected
                 or samples(row["writes"]) != 20 or not 1 <= row["ready"] <= samples(row["probes"])
-                or row["observations"] < 20 or row["active_peak"] > 2
+                or row["observations"] < 20 or row["active_peak"] > (pool_size or 2)
                 or (row["mode"] == "request" and row["ready"] < 80 - row["proxy_503"])):
             raise RuntimeError("inconsistent mixed load counts")
         if selective or fair:

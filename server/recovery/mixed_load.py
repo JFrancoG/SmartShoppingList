@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, ExitStack
 import json
+import os
 from threading import Barrier, Event
 from time import monotonic, monotonic_ns, sleep
 
@@ -128,6 +129,8 @@ def pressure(edge, route, pair, *, breakdown=False):
     writes, ok, refused_times = [], [], []
     clients_ok = [0] * 4
     samples = []
+    limit = int(os.environ.get("SL_READ_POOL_SIZE", "2")) if breakdown else 2
+    require(limit in (2, 4), "unsupported Vapor pool size")
     if breakdown:
         route.start_window()
     with ThreadPoolExecutor(max_workers=4) as pool, route.monitoring():
@@ -139,13 +142,13 @@ def pressure(edge, route, pair, *, breakdown=False):
             tick = monotonic_ns()
             write_pair(db)
             writes.append(elapsed(tick))
-            # Use the coordinator connection, outside the two-slot Vapor pool.
+            # Use the coordinator connection, outside the measured Vapor pool.
             while True:
                 active, total = db.execute("""
                     SELECT count(*) FILTER (WHERE state = 'active'), count(*) FROM pg_stat_activity
                     WHERE datname = current_database() AND application_name = 'deletion_lab'
                 """).fetchone()
-                require(0 <= active <= total <= 2 and total > 0, "unexpected Vapor pool size")
+                require(0 <= active <= total <= limit and total > 0, "unexpected Vapor pool size")
                 samples.append(active)
                 if all(f.done() for f in clients):
                     break
@@ -163,6 +166,8 @@ def pressure(edge, route, pair, *, breakdown=False):
         end = monotonic_ns()
         window = (end - start) / 1_000_000
         detail = dict(clients_ok=clients_ok, diagnostics=route.diagnostics.report(end / 1e9))
+        if "SL_READ_POOL_SIZE" in os.environ:
+            detail["pool_size"] = limit
     require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
             "mixed writes failed to reach both registries")
     pair.prepared()

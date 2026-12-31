@@ -293,9 +293,18 @@ struct IntegratedLab {
         }
         // A held synchronous commit must leave a connection for the concurrent admission check.
         let inflight = role == .replica && Environment.get("SL_INFLIGHT_COVERAGE") == "1"
+        var limit = availability || trafficNode != nil || worker != nil || inflight ? 2 : 1
+        if inflight, let size = Environment.get("SL_READ_POOL_SIZE") {
+            try #require(Environment.get("SL_SELECTIVE_ADMISSION") == "1")
+            try #require(Environment.get("SL_READ_WAIT") == "1" && Environment.get("SL_GENERATOR") == "reserved")
+            try #require(Environment.get("SL_SUSTAINED") == "1")
+            try #require(Environment.get("NIO_SINGLETON_GROUP_LOOP_COUNT") == "1")
+            try #require(size == "2" || size == "4")
+            limit = size == "4" ? 4 : 2
+        }
         let configuration = DatabaseConfigurationFactory.postgres(
             configuration: postgres,
-            maxConnectionsPerEventLoop: availability || trafficNode != nil || worker != nil || inflight ? 2 : 1
+            maxConnectionsPerEventLoop: limit
         )
         let application = try await Application.make(.testing)
         let pools = Databases(threadPool: .singleton, on: .singletonMultiThreadedEventLoopGroup)

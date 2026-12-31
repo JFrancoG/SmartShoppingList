@@ -6,7 +6,7 @@ import math
 from admission_diagnostics import CLOSURES, PROBES
 from host_latency import check_samples
 from load_generator import GENERATORS, check_timings
-from read_wait import validate as validate_reads
+from read_wait import validate as validate_reads, validate_pool
 from mixed_reports import check_withdrawals, count, counters, positive, samples, server_labels
 
 # One cycle per second at baseline. The last four requests coincide only under stress.
@@ -61,7 +61,7 @@ def summarize(phase, op, results):
     return row
 
 
-def valid_row(phase, op, row, expected, *, timed=False, read_wait=False):
+def valid_row(phase, op, row, expected, *, timed=False, read_wait=False, pool_size=None):
     counts = {"offered", "ok", "refused", "missed"}
     fields = counts | {"p50", "p95", "p99", "first_ms", "target", "reasons"}
     if timed:
@@ -85,7 +85,7 @@ def valid_row(phase, op, row, expected, *, timed=False, read_wait=False):
     if timed:
         check_timings(row)
     if read_wait:
-        validate_reads(row, CROSS_SECONDS)
+        validate_reads(row, CROSS_SECONDS, pool_size)
     return row["target"] == assessment(phase, op, row)
 
 
@@ -223,9 +223,15 @@ def check_latency(latency, link_ms, seconds):
         raise RuntimeError("missing round trip on the delayed path")
 
 
-def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, generator=None, read_wait=False):
+def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, generator=None,
+            read_wait=False, pool_size=None):
     seconds = 15 if sustained else 1
     fields = {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
+    controls = {}
+    if pool_size is not None:
+        if not read_wait or type(pool_size) is not int or pool_size not in (2, 4):
+            raise RuntimeError("pool comparison requires instrumented reads and two or four connections")
+        fields.add("pool")
     if read_wait and generator != "reserved":
         raise RuntimeError("read timing requires reserved workers")
     if generator is not None:
@@ -257,11 +263,16 @@ def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, gene
                 or type(data["seconds"]) is not int or data["seconds"] != seconds
                 or not isinstance(data["phases"], dict) or set(data["phases"]) != set(PHASES)):
             raise RuntimeError("unexpected service window")
+        if pool_size is not None:
+            validate_pool(data["pool"], registry, pool_size)
+            if controls.setdefault(registry, data["pool"]) != data["pool"]:
+                raise RuntimeError("conflicting connection limit controls")
         for phase, rate in PHASES.items():
             rows = data["phases"][phase]
             if (not isinstance(rows, dict) or set(rows) != set(TARGETS)
                     or not all(valid_row(phase, op, rows[op], seconds * rate * MIX.count(op),
-                                         timed=generator is not None, read_wait=read_wait and op == "read")
+                                         timed=generator is not None, read_wait=read_wait and op == "read",
+                                         pool_size=pool_size)
                                for op in TARGETS)):
                 raise RuntimeError(f"invalid service measurements for {registry} {mode} {phase}")
         if link_ms is not None:
