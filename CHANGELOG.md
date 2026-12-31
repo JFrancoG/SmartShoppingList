@@ -187,6 +187,8 @@
 
 ### Tests
 
+- 2026-12-31 | ✅ test(recovery): separate client wait from HTTP latency
+
 - 2026-12-31 | ✅ test(recovery): verify cancellation under sustained latency
 
 - 2026-12-31 | ✅ test(recovery): measure latency across registry links

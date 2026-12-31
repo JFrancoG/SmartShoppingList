@@ -27,10 +27,13 @@ def check_response(status, expected, retry, body):
         require(body.get("code") == "invalid_session", "unexpected retry rejection")
 
 
-def read_response(client):
+def read_response(client, *, timing=None):
     with client.getresponse() as response:
         require(response.getheader("Content-Type", "").startswith("application/json"), "unexpected content type")
-        return response.status, response.getheader("Retry-After"), json.loads(response.read())
+        data = response.read()
+        if timing is not None:
+            timing.finish()
+        return response.status, response.getheader("Retry-After"), json.loads(data)
 
 
 def receive(client, expected):
@@ -106,7 +109,7 @@ class SocketHTTP:
         self.path = path
 
     @contextmanager
-    def send(self, path, token=None, body=None, *, hold=None, phase=None):
+    def send(self, path, token=None, body=None, *, hold=None, phase=None, timing=None):
         headers = {"Content-Type": "application/json", "X-SmartList-Contract": "0.6"}
         if phase is not None:
             headers["X-Lab-Phase"] = phase
@@ -116,6 +119,8 @@ class SocketHTTP:
             headers["Authorization"] = "Bearer " + token
         with closing(LocalHTTP(self.path)) as conn:
             data = None if body is None else json.dumps(body)
+            if timing is not None:
+                timing.dispatch()
             conn.request("GET" if body is None else "POST", "/v1/account/" + path, data, headers)
             yield conn
 
