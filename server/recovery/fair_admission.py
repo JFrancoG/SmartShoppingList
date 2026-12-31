@@ -2,6 +2,7 @@
 from collections import Counter
 from contextlib import contextmanager, ExitStack
 import json
+import os
 from threading import Condition
 from time import monotonic, monotonic_ns, sleep
 from uuid import UUID
@@ -188,6 +189,77 @@ def assert_cancelled(db, account):
     require(rows == [("cancelled", None, None, None, True, False)], "cancelled operation still actionable")
 
 
+def prepared_pressure(edge, route, pair, registry, mode, pressure, link_ms):
+    """Cancel an actionable preparation separately from the fixed-rate accepted-job calls."""
+    http, old = pair.http, pair.http.second
+    fifo = mode == "fair"
+    queued = pressure == "queued"
+    reopen(edge, route, http)
+    route.start_window()
+    with ExitStack() as stack:
+        with blocked_private(edge, pair):
+            if queued:
+                # The server creates a fresh signal for each waiting read. Earlier
+                # load windows may already have used any number of these places.
+                signals = set(http.control.glob("queued-*"))
+                read = stack.enter_context(edge.send(STATUS, body=http.first.receipt))
+                if fifo:
+                    wait_queue(route, "status")
+                else:
+                    until = monotonic() + 0.7
+                    while not set(http.control.glob("queued-*")) - signals:
+                        require(monotonic() < until, "private status did not enter the server queue")
+                        sleep(0.005)
+                quiet(read)
+            start = monotonic_ns()
+            pending = stack.enter_context(cancel(edge, old))
+            if fifo:
+                expected = ("status", "cancel") if queued else ("cancel",)
+                wait_queue(route, *expected)
+                quiet(pending)
+            else:
+                first_ms = timed_refusal(pending, start)
+                retry_start = monotonic_ns()
+                cause = "queue" if queued else "occupied"
+                require(route.diagnostics.server == {f"cancel.{cause}.local": 1},
+                        "cancellation refused by unexpected layer")
+            pair.prepared()
+            check_signal(edge.request(SESSION, token(http, 0), {}), True)
+        if queued:
+            check_status(receive(read, 200), http.first.receipt, "accepted")
+        retry_ms = None
+        if fifo:
+            check_status(receive(pending, 200), old.receipt, "cancelled")
+            first_ms = elapsed(start)
+            require(route.resumed["cancel"] == 1 and not route.queue and not route.diagnostics.server,
+                    "FIFO cancellation did not resume exactly once")
+        else:
+            # Honor Retry-After and require a fresh grant after the one-second wait.
+            pair.prepared()
+            sleep(1)
+            route.withdraw()
+            reopen(edge, route, http)
+            pair.prepared()
+            retry_ms = elapsed(retry_start)
+            check_status(edge.request(CANCEL, body=old.receipt), old.receipt, "cancelled")
+        total_ms = elapsed(start)
+    assert_cancelled(pair.db, old)
+    check_status(edge.request(CANCEL, body=old.receipt), old.receipt, "cancelled")
+    with submit(edge, old) as stale:
+        require(receive(stale, 409).get("code") == "deletion_in_progress", "late acceptance escaped cancellation")
+    check_status(edge.request(STATUS, body=old.receipt), old.receipt, "cancelled")
+    require(not route.lost_reply, "lost cancellation reply")
+    old.sessions(False)
+    http.second = Account(http, old.credentials)
+    http.second.preview()
+    http.second.prepare()
+    pair.prepared()
+    assert_cancelled(pair.db, old)
+    return dict(registry=registry, mode=mode, pressure=pressure, rtt_ms=link_ms,
+                first_http=200 if fifo else 503, first_ms=first_ms, retry_after_ms=retry_ms,
+                cancelled_ms=total_ms, replay="cancelled", stale_http=409, sessions=2)
+
+
 def expire(edge, route, pair):
     second = pair.http.second
     with route.monitoring(), blocked_private(edge, pair), ExitStack() as stack:
@@ -312,7 +384,8 @@ def exercise(http, db, sub, store, registry):
     label = f"PASS selective admission, {registry}"
     report = reference(pair, registry, label)
     rearm_loss(pair, registry)
-    compare(pair, registry, FairRoute)
+    focused = prepared_pressure if os.environ.get("SL_PREPARED_CANCEL") == "1" else None
+    compare(pair, registry, FairRoute, focused=focused)
     with router(http, FairRoute(http.path)) as (edge, route):
         old, fair = fair_pressure(edge, route, pair, registry)
         route.start_window()

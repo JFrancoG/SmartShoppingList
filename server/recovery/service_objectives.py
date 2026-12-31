@@ -166,9 +166,43 @@ def unique_fields(pairs):
     return fields
 
 
+CONTROL_PREFIX = "PREPARED_CANCEL "
+PROFILES = (0, 10)
+CONTROL_FIELDS = ("registry", "mode", "pressure", "rtt_ms", "first_http", "first_ms", "retry_after_ms",
+                  "cancelled_ms", "replay", "stale_http", "sessions")
+
+
+def prepared_controls(output, link_ms):
+    lines = [line for line in output.splitlines() if line.startswith(CONTROL_PREFIX)]
+    expected = [(registry, mode, pressure) for registry, modes in ORDER.items()
+                for mode in modes for pressure in ("occupied", "queued")]
+    if len(lines) != len(expected) or type(link_ms) is not int or link_ms not in PROFILES:
+        raise RuntimeError("expected both pressure levels for each policy and registry")
+    rows = []
+    for line, case in zip(lines, expected):
+        row = json.loads(line[len(CONTROL_PREFIX):], object_pairs_hook=unique_fields)
+        if (not isinstance(row, dict) or set(row) != set(CONTROL_FIELDS)
+                or (row["registry"], row["mode"], row["pressure"]) != case
+                or any(type(row[k]) is not int for k in ("rtt_ms", "first_http", "stale_http", "sessions"))
+                or row["rtt_ms"] != link_ms or row["replay"] != "cancelled"
+                or row["stale_http"] != 409 or row["sessions"] != 2):
+            raise RuntimeError("invalid prepared cancellation evidence")
+        first, total, retry = row["first_ms"], row["cancelled_ms"], row["retry_after_ms"]
+        if not positive(first) or not positive(total) or total < first:
+            raise RuntimeError("invalid cancellation timings")
+        if row["mode"] == "fair":
+            if row["first_http"] != 200 or retry is not None or first >= 5000:
+                raise RuntimeError("unexpected FIFO cancellation outcome")
+        elif (row["first_http"] != 503 or first >= 750 or not positive(retry)
+              or retry < 1000 or total < first + retry):
+            raise RuntimeError("unexpected selective cancellation retry")
+        rows.append({k: row[k] for k in CONTROL_FIELDS})
+    return rows
+
+
 def check_latency(latency, link_ms, seconds):
     if (not isinstance(latency, dict) or set(latency) != {"rtt_ms", "direct", "link", "baseline", "paired", "writes"}
-            or type(link_ms) is not int or link_ms not in (0, 10)
+            or type(link_ms) is not int or link_ms not in PROFILES
             or type(latency["rtt_ms"]) is not int or latency["rtt_ms"] != link_ms):
         raise RuntimeError("unexpected latency profile")
     for key in ("direct", "link", "baseline", "paired", "writes"):

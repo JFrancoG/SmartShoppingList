@@ -20,7 +20,7 @@ from link_delay import delayed_link
 from readiness_proxy import router
 from registry_load import SESSION, token, write_pair
 from selective_admission import SelectiveRoute
-from service_objectives import CROSS_SECONDS, ORDER, PHASES, TARGETS, schedule, summarize
+from service_objectives import CONTROL_PREFIX, CROSS_SECONDS, ORDER, PHASES, TARGETS, schedule, summarize
 from traffic_readiness import reopen
 from witness_recovery import progress
 
@@ -205,7 +205,7 @@ def window(pair, edge, route, seconds, fast, link=None):
     return rows, diagnostics, timing
 
 
-def compare(pair, registry, fair):
+def compare(pair, registry, fair, *, focused=None):
     seconds = 15 if os.environ.get("SL_SUSTAINED") == "1" else 1
     leg = os.environ.get("SL_CROSS_LEG")
     if leg:
@@ -228,4 +228,12 @@ def compare(pair, registry, fair):
                     if leg:
                         report["leg"] = int(leg)
                     print(("FAST_LOAD " if fast else "SERVICE_LOAD ") + json.dumps(report, sort_keys=True), flush=True)
+        if focused is not None:
+            require(link is not None and seconds == 1, "invalid prepared cancellation profile")
+            for mode in ORDER[registry]:
+                policy = fair if mode == "fair" else SelectiveRoute
+                for pressure in ("occupied", "queued"):
+                    with router(pair.http, policy(pair.http.path)) as (edge, route):
+                        evidence = focused(edge, route, pair, registry, mode, pressure, link["rtt_ms"])
+                    print(CONTROL_PREFIX + json.dumps(evidence, sort_keys=True), flush=True)
     print(f"PASS service load, {registry} shared items, replays and deletion evidence reconciled", flush=True)

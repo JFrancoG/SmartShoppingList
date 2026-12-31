@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 from mixed_reports import CASES, mixed_reports
-from service_objectives import CROSS_ORDER, reports as service_reports
+from service_objectives import CONTROL_PREFIX, CROSS_ORDER, PROFILES, prepared_controls, reports as service_reports
 
 TESTS = Path("Tests/SmartShoppingListServerTests")
 # Temporary sources for the stacked PR. Never bring in another branch's server or package.
@@ -751,7 +751,7 @@ def inflight_failure(output, drill="inflight-coverage"):
         print("Failure trace:", " -> ".join(locations[-32:]), file=sys.stderr)
 
 
-def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None):
+def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None, prepared_cancel=False):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -814,10 +814,14 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
         command[-1] = "--sustained-fast-admission" if fast else "--sustained-admission"
     env = {key: os.environ[key] for key in ("HOME", "PATH")}
     if link_ms is not None:
-        if (drill != "selective-admission" or type(link_ms) is not int or link_ms not in (0, 10)
+        if (drill != "selective-admission" or type(link_ms) is not int or link_ms not in PROFILES
                 or (sustained and leg is None)):
             raise ValueError("use a short comparison or a numbered leg with 0 or 10 ms")
         env["SL_LINK_MS"] = str(link_ms)
+    if prepared_cancel:
+        if link_ms is None or sustained:
+            raise ValueError("use --prepared-cancel only with a short --link-ms comparison")
+        env["SL_PREPARED_CANCEL"] = "1"
     if leg is not None or link_ms is not None:
         # The environment above is already restricted, as in rehearse.sh --clean.
         command.insert(2, "--clean")
@@ -838,6 +842,9 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
             reports.extend(mixed_reports(result.stdout, fair=True))
             for schedule in ([fast] if sustained else [False, True]):
                 reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg, link_ms=link_ms))
+        if prepared_cancel:
+            reports.extend(CONTROL_PREFIX + json.dumps(row, sort_keys=True)
+                           for row in prepared_controls(result.stdout, link_ms))
         print(*reports, sep="\n")
     if drill == "traffic-readiness":
         print(*readiness_reports(result.stdout), sep="\n")
@@ -881,7 +888,9 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
-            command.add_argument("--link-ms", type=int, choices=(0, 10),
+            command.add_argument("--prepared-cancel", action="store_true",
+                                 help="also cancel prepared jobs under controlled contention with --link-ms")
+            command.add_argument("--link-ms", type=int, choices=PROFILES,
                                  help="local round-trip delay on one registry, short comparison or --leg")
             command.add_argument("--leg", type=int, choices=range(1, len(CROSS_ORDER) + 1),
                                  help="80 s per policy, run legs 1–4 in order (periodic, fast, fast, periodic)")
@@ -895,4 +904,5 @@ if __name__ == "__main__":
         stage(root.parent, args.destination)
     else:
         run(root, args.command, getattr(args, "image", None), sustained=getattr(args, "sustained", False),
-            fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None), link_ms=getattr(args, "link_ms", None))
+            fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None), link_ms=getattr(args, "link_ms", None),
+            prepared_cancel=getattr(args, "prepared_cancel", False))
