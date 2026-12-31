@@ -17,6 +17,7 @@ from host_latency import measure, percentiles
 from http_deletions import check_response, check_signal, check_status, read_response
 import joint_handoff as handoff
 from link_delay import delayed_link
+from load_generator import Attempt, Expired, executors, timings
 from readiness_proxy import router
 from registry_load import SESSION, token, write_pair
 from selective_admission import SelectiveRoute
@@ -63,16 +64,19 @@ class Household:
         self.store = self.original["items"][0]["storeId"]
         self.verify(db, [])
 
-    def call(self, payload=None):
+    def call(self, payload=None, *, timing=None):
         headers = {"Authorization": "Bearer " + (self.writer if payload else self.reader),
                    "X-SmartList-Contract": "0.6", "Content-Type": "application/json"}
         base = f"/v1/groups/{self.group}/"
         with closing(LocalHTTP(self.path)) as client:
+            data = json.dumps(payload) if payload else None
+            if timing is not None:
+                timing.dispatch()
             if payload:
-                client.request("POST", base + "item-batches", json.dumps(payload), headers)
+                client.request("POST", base + "item-batches", data, headers)
             else:
                 client.request("GET", base + "stores?state=active", headers=headers)
-            status, _, body = read_response(client)
+            status, _, body = read_response(client, timing=timing)
         require(status == (201 if payload else 200), f"unexpected shopping HTTP {status}")
         if payload:
             require(len(body["items"]) == 1 and body["items"][0]["name"] == payload["items"][0]["name"],
@@ -108,15 +112,15 @@ class Household:
                     "incomplete shopping fixture cleanup")
 
 
-def deletion(edge, http, op, cycle, phase):
+def deletion(edge, http, op, cycle, phase, timing):
     if op == "session":
         path, key, payload = SESSION, token(http, cycle), {}
     else:
         prepared = op == "status" and cycle % 2
         path, key = "deletions/" + op, None
         payload = (http.second if prepared else http.first).receipt
-    with edge.send(path, key, payload, phase=phase) as client:
-        status, retry, body = read_response(client)
+    with edge.send(path, key, payload, phase=phase, timing=timing) as client:
+        status, retry, body = read_response(client, timing=timing)
     if status == 503:
         check_response(status, 503, retry, body)
         return "refused"
@@ -128,23 +132,28 @@ def deletion(edge, http, op, cycle, phase):
     return "ok"
 
 
-def request(due, op, cycle, home, edge, http, phase=None):
-    # Include executor delay in the latency. Never send an unbounded catch-up burst.
-    if monotonic() - due >= 1:
+def request(due, op, cycle, home, edge, http, phase=None, timing=None):
+    if timing is None and monotonic() - due >= 1:
         return "missed", None
-    outcome = "ok"
-    if op == "read":
-        require(1 <= home.call() <= 50, "invalid pending count")
-    elif op == "add":
-        home.call(batch(f"Producto {cycle}"))
-    elif op == "replay":
-        require(home.call(home.seed) == home.original, "non-idempotent batch retry")
-    else:
-        outcome = deletion(edge, http, op, cycle, phase)
+    try:
+        if timing is not None:
+            timing.begin()
+        outcome = "ok"
+        if op == "read":
+            require(1 <= home.call(timing=timing) <= 50, "invalid pending count")
+        elif op == "add":
+            home.call(batch(f"Producto {cycle}"), timing=timing)
+        elif op == "replay":
+            require(home.call(home.seed, timing=timing) == home.original, "non-idempotent batch retry")
+        else:
+            outcome = deletion(edge, http, op, cycle, phase, timing)
+    except Expired:
+        return "missed", None
+    # Keep the existing objective inclusive of client wait and response validation.
     return outcome, (monotonic() - due) * 1000
 
 
-def window(pair, edge, route, seconds, fast, link=None):
+def window(pair, edge, route, seconds, fast, link=None, generator=None):
     # A store has 50 slots, one occupied by the replay seed. Keep the four
     # historical households for short and 15 s runs. A 20 s run needs five.
     homes = [Household(pair.http, pair.db) for _ in range(5 if seconds == CROSS_SECONDS else 4)]
@@ -155,7 +164,7 @@ def window(pair, edge, route, seconds, fast, link=None):
     forwarded = route.forwarded
     probes, ready = len(route.probes), route.successes
     requests, writes = [], []
-    with ThreadPoolExecutor(8) as clients, ThreadPoolExecutor(1) as writer, route.monitoring():
+    with executors(generator) as clients, ThreadPoolExecutor(1) as writer, route.monitoring():
         start = monotonic()
         for offset, phase, cycle, op in schedule(seconds):
             due = start + offset
@@ -164,15 +173,19 @@ def window(pair, edge, route, seconds, fast, link=None):
                 writes.append(writer.submit(measure, write_pair, pair.db) if link is not None
                               else writer.submit(write_pair, pair.db))
             home = homes[cycle % len(homes)]
-            future = clients.submit(request, due, op, cycle, home, edge, pair.http, phase)
-            requests.append((phase, cycle, op, offset, future))
+            timing = Attempt(due) if generator else None
+            future = clients[op].submit(request, due, op, cycle, home, edge, pair.http, phase, timing)
+            requests.append((phase, cycle, op, offset, future, timing))
         sleep(max(0, start + seconds * len(PHASES) - monotonic()))
         durations = [write.result() for write in writes]
         if link is not None:
             link["writes"] = percentiles([ms for _, ms in durations])
         results, added = defaultdict(list), defaultdict(list)
-        for phase, cycle, op, offset, future in requests:
+        samples = defaultdict(list)
+        for phase, cycle, op, offset, future, timing in requests:
             result = future.result()
+            if timing is not None:
+                samples[phase, op].append((result[0], timing.sample(result[0])))
             results[phase, op].append((*result, (offset % seconds) * 1000))
             if op == "add" and result[0] == "ok":
                 added[cycle % len(homes)].append(f"Producto {cycle}")
@@ -191,6 +204,8 @@ def window(pair, edge, route, seconds, fast, link=None):
         for op in TARGETS:
             row = summarize(phase, op, results[phase, op])
             row["reasons"] = dict(stats.by_phase.get((phase, op), {}))
+            if generator:
+                row["client"] = timings(samples[phase, op])
             rows[phase][op] = row
     require(not route.lost_reply and diagnostics["ready"], "lost HTTP response or missing periodic probe")
     require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
@@ -214,15 +229,18 @@ def compare(pair, registry, fair, *, focused=None):
     variants = [os.environ.get("SL_FAST_REARM") == "1"] if seconds > 1 else [False, True]
     if registry == "receipts":
         variants.reverse()
+    generator = os.environ.get("SL_GENERATOR")
     delay = os.environ.get("SL_LINK_MS")
     with (delayed_link(pair, registry, int(delay)) if delay is not None else nullcontext()) as link:
         for fast in variants:
             for mode in ORDER[registry]:
                 policy = fair if mode == "fair" else SelectiveRoute
                 with router(pair.http, policy(pair.http.path)) as (edge, route):
-                    phases, diagnostics, timing = window(pair, edge, route, seconds, fast, link)
+                    phases, diagnostics, timing = window(pair, edge, route, seconds, fast, link, generator)
                     report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases,
                                   diagnostics=diagnostics, rearm=timing)
+                    if generator:
+                        report["generator"] = generator
                     if link is not None:
                         report["latency"] = link
                     if leg:

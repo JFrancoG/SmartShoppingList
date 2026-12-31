@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 
+from load_generator import GENERATORS
 from mixed_reports import CASES, mixed_reports
 from service_objectives import CONTROL_PREFIX, CROSS_ORDER, PROFILES, prepared_controls, reports as service_reports
 
@@ -751,7 +752,8 @@ def inflight_failure(output, drill="inflight-coverage"):
         print("Failure trace:", " -> ".join(locations[-32:]), file=sys.stderr)
 
 
-def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None, prepared_cancel=False):
+def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None, prepared_cancel=False,
+        generator=None):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -818,6 +820,10 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
                 or (sustained and leg is None)):
             raise ValueError("use a short comparison or a numbered leg with 0 or 10 ms")
         env["SL_LINK_MS"] = str(link_ms)
+    if generator is not None:
+        if generator not in GENERATORS or leg is None or link_ms is None:
+            raise ValueError("use --generator with both --leg and --link-ms")
+        env["SL_GENERATOR"] = generator
     if prepared_cancel:
         if link_ms is None or sustained:
             raise ValueError("use --prepared-cancel only with a short --link-ms comparison")
@@ -841,7 +847,8 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
         if drill == "selective-admission":
             reports.extend(mixed_reports(result.stdout, fair=True))
             for schedule in ([fast] if sustained else [False, True]):
-                reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg, link_ms=link_ms))
+                reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg, link_ms=link_ms,
+                                               generator=generator))
         if prepared_cancel:
             reports.extend(CONTROL_PREFIX + json.dumps(row, sort_keys=True)
                            for row in prepared_controls(result.stdout, link_ms))
@@ -888,6 +895,8 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
+            command.add_argument("--generator", choices=GENERATORS,
+                                 help="measure queue and HTTP times on one numbered link run")
             command.add_argument("--prepared-cancel", action="store_true",
                                  help="also cancel prepared jobs under controlled contention with --link-ms")
             command.add_argument("--link-ms", type=int, choices=PROFILES,
@@ -905,4 +914,4 @@ if __name__ == "__main__":
     else:
         run(root, args.command, getattr(args, "image", None), sustained=getattr(args, "sustained", False),
             fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None), link_ms=getattr(args, "link_ms", None),
-            prepared_cancel=getattr(args, "prepared_cancel", False))
+            prepared_cancel=getattr(args, "prepared_cancel", False), generator=getattr(args, "generator", None))
