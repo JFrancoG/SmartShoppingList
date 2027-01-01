@@ -4,12 +4,23 @@ from collections import defaultdict
 PROFILES = ("clustered", "spread")
 GROUPS = 5
 READS = 14
+# Moving one more ordinal to the writer leaves other groups within one
+# offered read of each other. The first two restore the original spread.
+WRITER_ORDER = (5, 10, 2, 11, 4, 8, 3, 12, 6, 9, 1, 14, 7, 13)
+OFFSETS = (1, 2, 3, 4, 3, 1, 2, 3, 4, 2, 1, 2, 3, 4)
+CONCENTRATIONS = {f"writer-{n}": n for n in range(READS + 1)}
+WRITER_COUNTS = {"clustered": READS, "spread": READS // GROUPS, **CONCENTRATIONS}
+ALL_PROFILES = tuple(WRITER_COUNTS)
 
 
 def destination(profile, cycle, ordinal):
     """Ordinal starts at one. Writes and idempotent retries stay on cycle % 5."""
-    if profile not in PROFILES or not 1 <= ordinal <= READS:
+    if profile not in ALL_PROFILES or not 1 <= ordinal <= READS:
         raise ValueError("invalid group assignment")
+    if profile in CONCENTRATIONS:
+        if ordinal in WRITER_ORDER[:CONCENTRATIONS[profile]]:
+            return cycle % GROUPS
+        return (cycle + OFFSETS[ordinal - 1]) % GROUPS
     return (cycle + (ordinal if profile == "spread" else 0)) % GROUPS
 
 
@@ -32,7 +43,7 @@ def summarize(profile, attempts):
 
 
 def validate(data, profile, row):
-    if (profile not in PROFILES or not isinstance(data, dict)
+    if (profile not in ALL_PROFILES or not isinstance(data, dict)
             or set(data) != {"profile", "cycles", "offered", "ok", "same", "same_ok"}
             or data["profile"] != profile):
         raise RuntimeError("unexpected shopping group profile")
@@ -45,7 +56,7 @@ def validate(data, profile, row):
             or cycles <= 0 or cycles % GROUPS or cycles * READS != row["offered"]
             or data["offered"] != [row["offered"] // GROUPS] * GROUPS
             or sum(data["ok"]) != row["ok"] or max(data["ok"]) > row["offered"] // GROUPS
-            or same != cycles * (READS if profile == "clustered" else READS // GROUPS)
+            or same != cycles * WRITER_COUNTS[profile]
             or not 0 <= same_ok <= same):
         raise RuntimeError("inconsistent shopping group counts")
     # Each group is the writer equally often. Even if all its reads expire,

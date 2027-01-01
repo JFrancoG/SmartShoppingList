@@ -171,7 +171,7 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
     profile = os.environ.get("SL_GROUP_PROFILE")
     if profile is not None:
         require(trace and pool_size in (2, 4) and len(homes) == group_load.GROUPS
-                and profile in group_load.PROFILES and os.environ.get("SL_LINK_MS") == "10",
+                and profile in group_load.ALL_PROFILES and os.environ.get("SL_LINK_MS") == "10",
                 "invalid shopping group experiment")
     ordinals = defaultdict(int)
     assigned = defaultdict(list)

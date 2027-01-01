@@ -22,7 +22,8 @@ OPTIONS = dict(leg=1, link_ms=10, generator="reserved", read_wait=True, pool_siz
 
 
 def group_log(entry):
-    leg, size, profile = entry.split("-")
+    leg, size, profile = entry.split("-", 2)
+    writer_reads = int(profile[7:]) if profile.startswith("writer-") else (14 if profile == "clustered" else 2)
     lines = pool_log(f"{leg}-10-{size}").splitlines()
     for i in range(4, 8):
         prefix, payload = lines[i].split(" ", 1)
@@ -30,7 +31,7 @@ def group_log(entry):
         for phase, ops in data["phases"].items():
             info = ops["read"]["read_wait"]
             n = 20 * PHASES[phase]
-            same = n * (14 if profile == "clustered" else 2)
+            same = n * writer_reads
             per_group = [14 * n // 5] * 5
             info["groups"] = dict(profile=profile, cycles=n, offered=per_group, ok=per_group, same=same, same_ok=same)
             info["locks"] = dict(lock_transactionid=123, lock_tuple=27, lock_other=0)
