@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 
-from group_load import PROFILES as GROUP_PROFILES
+from group_load import ALL_PROFILES as GROUP_PROFILES
 from load_generator import GENERATORS
 from read_control import controls as read_controls
 from mixed_reports import CASES, mixed_reports
@@ -917,7 +917,7 @@ if __name__ == "__main__":
         command = commands.add_parser(name)
         if name == "selective-admission":
             command.add_argument("--group-profile", choices=GROUP_PROFILES,
-                                 help="assign reads to one or five groups per cycle at 10 ms with --pool-size")
+                                 help="select a group pattern or writer-N of 14 reads per cycle at 10 ms with --pool-size")
             command.add_argument("--pool-size", type=int, choices=(2, 4),
                                  help="verify and measure the promoted pool limit in a numbered --read-wait run")
             command.add_argument("--read-control", action="store_true",

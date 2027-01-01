@@ -4,6 +4,7 @@ import json
 
 from cancel_pressure import read_run
 from group_load import PROFILES as GROUP_PROFILES
+import read_concentration
 from read_wait import METRICS
 from rearm_comparison import check_calibrations, summary
 from service_objectives import CROSS_ORDER, PHASES, reports
@@ -85,13 +86,21 @@ def phase_row(window, phase):
     return result
 
 
-def export(source, destination, *, compare_pools=False, compare_groups=False):
-    if compare_pools and compare_groups:
+def export(source, destination, *, compare_pools=False, compare_groups=False, concentration=None):
+    if concentration not in (None, "phases", "summary"):
+        raise ValueError("unknown concentration output")
+    if sum((compare_pools, compare_groups, concentration is not None)) > 1:
         raise ValueError("choose one paired experiment")
     stream = iter(source)
     rows = []
-    for leg in range(1, len(CROSS_ORDER) + 1):
-        runs = group_profiles(leg) if compare_groups else [(ms, n, None) for ms, n in profiles(leg, compare_pools)]
+    legs = read_concentration.LEGS if concentration else range(1, len(CROSS_ORDER) + 1)
+    for leg in legs:
+        if concentration:
+            runs = read_concentration.profiles(leg)
+        elif compare_groups:
+            runs = group_profiles(leg)
+        else:
+            runs = [(ms, n, None) for ms, n in profiles(leg, compare_pools)]
         for position, (delay, size, profile) in enumerate(runs, 1):
             output = read_run(stream, prepared=False, pool_size=size)
             windows = []
@@ -113,6 +122,8 @@ def export(source, destination, *, compare_pools=False, compare_groups=False):
             check_calibrations(windows)
     if any(line.strip() for line in stream):
         raise RuntimeError("unexpected evidence after last read profile")
+    if concentration == "summary":
+        rows = read_concentration.summarize(rows)
     writer = csv.DictWriter(destination, fieldnames=rows[0], lineterminator="\n")
     writer.writeheader()
     for row in rows:
@@ -125,6 +136,8 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
+    options.add_argument("--concentration", choices=("phases", "summary"),
+                         help="validate all 40 concentration runs and report phase or threshold data")
     options.add_argument("--compare-groups", action="store_true", help="require the 16 paired group runs at 10 ms")
     options.add_argument("--compare-pools", action="store_true", help="require the 16 paired pool-size runs")
     export(sys.stdin, sys.stdout, **vars(parser.parse_args()))

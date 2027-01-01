@@ -187,6 +187,8 @@
 
 ### Tests
 
+- 2027-01-01 | ✅ test(recovery): measure recovery by read concentration
+
 - 2027-01-01 | ✅ test(recovery): compare clustered and spread shopping reads
 
 - 2027-01-01 | ✅ test(recovery): compare two and four PostgreSQL connections

@@ -230,7 +230,7 @@ def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, gene
     seconds = 15 if sustained else 1
     fields = {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
     controls = {}
-    if group_profile is not None and (group_profile not in group_load.PROFILES or pool_size is None or link_ms != 10):
+    if group_profile is not None and (group_profile not in group_load.ALL_PROFILES or pool_size is None or link_ms != 10):
         raise RuntimeError("group comparison requires a delayed pool run")
     if pool_size is not None:
         if not read_wait or type(pool_size) is not int or pool_size not in (2, 4):
