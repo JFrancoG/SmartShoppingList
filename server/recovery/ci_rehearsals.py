@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 
+from group_load import PROFILES as GROUP_PROFILES
 from load_generator import GENERATORS
 from read_control import controls as read_controls
 from mixed_reports import CASES, mixed_reports
@@ -754,7 +755,7 @@ def inflight_failure(output, drill="inflight-coverage"):
 
 
 def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None, prepared_cancel=False,
-        generator=None, read_wait=False, read_control=False, pool_size=None):
+        generator=None, read_wait=False, read_control=False, pool_size=None, group_profile=None):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -837,6 +838,10 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
         if not read_wait or type(pool_size) is not int or pool_size not in (2, 4):
             raise ValueError("use --pool-size 2 or 4 only with --read-wait")
         env["SL_READ_POOL_SIZE"] = str(pool_size)
+    if group_profile is not None:
+        if group_profile not in GROUP_PROFILES or pool_size is None or link_ms != 10:
+            raise ValueError("group profiles require --pool-size and --link-ms 10")
+        env["SL_GROUP_PROFILE"] = group_profile
     if prepared_cancel:
         if link_ms is None or sustained:
             raise ValueError("use --prepared-cancel only with a short --link-ms comparison")
@@ -861,7 +866,8 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
             reports.extend(mixed_reports(result.stdout, fair=True, pool_size=pool_size))
             for schedule in ([fast] if sustained else [False, True]):
                 reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg, link_ms=link_ms,
-                                               generator=generator, read_wait=read_wait, pool_size=pool_size))
+                                               generator=generator, read_wait=read_wait, pool_size=pool_size,
+                                               group_profile=group_profile))
         if read_control:
             reports.extend(read_controls(result.stdout))
         if prepared_cancel:
@@ -910,6 +916,8 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
+            command.add_argument("--group-profile", choices=GROUP_PROFILES,
+                                 help="assign reads to one or five groups per cycle at 10 ms with --pool-size")
             command.add_argument("--pool-size", type=int, choices=(2, 4),
                                  help="verify and measure the promoted pool limit in a numbered --read-wait run")
             command.add_argument("--read-control", action="store_true",
@@ -937,4 +945,4 @@ if __name__ == "__main__":
             fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None), link_ms=getattr(args, "link_ms", None),
             prepared_cancel=getattr(args, "prepared_cancel", False), generator=getattr(args, "generator", None),
             read_wait=getattr(args, "read_wait", False), read_control=getattr(args, "read_control", False),
-            pool_size=getattr(args, "pool_size", None))
+            pool_size=getattr(args, "pool_size", None), group_profile=getattr(args, "group_profile", None))

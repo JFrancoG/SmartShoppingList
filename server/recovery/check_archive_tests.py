@@ -77,6 +77,7 @@ if __name__ == "__main__":
         ("test_load_generator", 18),
         ("test_read_wait", 20),
         ("test_pool_size", 17),
+        ("test_group_load", 13),
     ):
         if counts[module] < minimum:
             raise SystemExit(f"Expected at least {minimum} tests in {module}")
