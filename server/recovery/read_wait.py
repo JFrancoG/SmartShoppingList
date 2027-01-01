@@ -4,11 +4,13 @@ from contextlib import closing, contextmanager
 from math import isclose
 from time import monotonic, sleep
 
+import group_load
 from load_generator import Attempt, check_distribution, distribution
 
 PARTS = ("before", "auth", "page", "after")
 METRICS = (*PARTS, "server", "outside")
 STATES = ("idle", "transaction", "sync", "lock", "other")
+LOCKS = ("lock_transactionid", "lock_tuple", "lock_other")
 PG_PERIOD = 0.019
 POOL_PERIOD = 0.237
 
@@ -17,7 +19,10 @@ ACTIVITY = """
     SELECT CASE WHEN state = 'idle' THEN 'idle'
                 WHEN state = 'idle in transaction' THEN 'transaction'
                 WHEN state = 'active' AND wait_event = 'SyncRep' THEN 'sync'
-                WHEN state = 'active' AND wait_event_type = 'Lock' THEN 'lock'
+                WHEN state = 'active' AND wait_event_type = 'Lock' THEN
+                     CASE wait_event WHEN 'transactionid' THEN 'lock_transactionid'
+                                     WHEN 'tuple' THEN 'lock_tuple'
+                                     ELSE 'lock_other' END
                 WHEN state = 'active' THEN 'other' END
     FROM pg_stat_activity
     WHERE datname = current_database() AND backend_type = 'client backend'
@@ -58,9 +63,12 @@ def checkout(path, sent=None):
             return duration(response.getheader("X-Lab-Checkout-Ns"))
 
 
-def activity(db, size=2):
+def activity(db, size=2, *, detail=False):
     pair = [state for state, in db.execute(ACTIVITY)]
-    if len(pair) != size or not all(state in STATES for state in pair):
+    if not detail:
+        pair = ["lock" if state in LOCKS else state for state in pair]
+    allowed = (*STATES, *LOCKS) if detail else STATES
+    if len(pair) != size or not all(state in allowed for state in pair):
         raise RuntimeError("unexpected number or state of promoted application sessions")
     return pair
 
@@ -84,7 +92,7 @@ def observe(start, phases, seconds, period, probe):
 
 
 @contextmanager
-def observers(pair, phases, seconds, enabled, size=2):
+def observers(pair, phases, seconds, enabled, size=2, *, detail=False):
     if not enabled:
         yield None
         return
@@ -94,17 +102,18 @@ def observers(pair, phases, seconds, enabled, size=2):
     with promoted(pair.root) as db, ThreadPoolExecutor(2) as workers:
         db.execute("SET default_transaction_read_only = on")
         db.execute("SET statement_timeout = '2s'")
-        activity(db, size)
+        activity(db, size, detail=detail)
         checkout(pair.http.path)
 
         def launch(start):
-            return (workers.submit(observe, start, phases, seconds, PG_PERIOD, lambda: activity(db, size)),
+            return (workers.submit(observe, start, phases, seconds, PG_PERIOD,
+                                   lambda: activity(db, size, detail=detail)),
                     workers.submit(observe, start, phases, seconds, POOL_PERIOD, lambda: checkout(pair.http.path)))
 
         yield launch
 
 
-def aggregate(samples, states, probes, pool_size=None):
+def aggregate(samples, states, probes, pool_size=None, *, groups=None):
     if not samples or not states or not probes:
         raise RuntimeError("incomplete read window")
     counts = {name: sum(pair.count(name) for pair in states) for name in STATES}
@@ -112,13 +121,21 @@ def aggregate(samples, states, probes, pool_size=None):
     counts["n"] = len(states)
     counts[prefix + "_busy"] = sum("idle" not in group for group in states)
     counts[prefix + "_sync"] = states.count(["sync"] * (pool_size or 2))
-    return dict(times={name: distribution([row[name] for row in samples]) for name in METRICS},
-                activity=counts, checkout=distribution(probes))
+    result = dict(times={name: distribution([row[name] for row in samples]) for name in METRICS},
+                  activity=counts, checkout=distribution(probes))
+    if groups is not None:
+        result["groups"] = groups
+        result["locks"] = {name: sum(pair.count(name) for pair in states) for name in LOCKS}
+        counts["lock"] += sum(result["locks"].values())
+    return result
 
 
-def validate(row, seconds, pool_size=None):
+def validate(row, seconds, pool_size=None, group_profile=None):
     info = row["read_wait"]
-    if not isinstance(info, dict) or set(info) != {"times", "activity", "checkout"}:
+    fields = {"times", "activity", "checkout"}
+    if group_profile is not None:
+        fields.update(("groups", "locks"))
+    if not isinstance(info, dict) or set(info) != fields:
         raise RuntimeError("invalid read diagnostics")
     data, pool, pg = info["times"], info["checkout"], info["activity"]
     if not row["ok"] or not isinstance(data, dict) or set(data) != set(METRICS):
@@ -138,6 +155,12 @@ def validate(row, seconds, pool_size=None):
     if (not isinstance(pg, dict) or set(pg) != {*STATES, "n", prefix + "_busy", prefix + "_sync"}
             or not all(type(v) is int and v >= 0 for v in pg.values())):
         raise RuntimeError("invalid connection sample")
+    if group_profile is not None:
+        group_load.validate(info["groups"], group_profile, row)
+        locks = info["locks"]
+        if (not isinstance(locks, dict) or set(locks) != set(LOCKS)
+                or any(type(n) is not int or n < 0 for n in locks.values()) or sum(locks.values()) != pg["lock"]):
+            raise RuntimeError("unreconciled lock samples")
     for sample, period in ((pool, POOL_PERIOD), (pg, PG_PERIOD)):
         if (not isinstance(sample, dict) or type(sample.get("n")) is not int
                 or not 0.7 * seconds / period <= sample["n"] <= seconds / period + 1):

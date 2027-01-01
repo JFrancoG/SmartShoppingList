@@ -3,6 +3,8 @@ from collections import Counter
 import json
 import math
 
+import group_load
+
 from admission_diagnostics import CLOSURES, PROBES
 from host_latency import check_samples
 from load_generator import GENERATORS, check_timings
@@ -61,7 +63,7 @@ def summarize(phase, op, results):
     return row
 
 
-def valid_row(phase, op, row, expected, *, timed=False, read_wait=False, pool_size=None):
+def valid_row(phase, op, row, expected, *, timed=False, read_wait=False, pool_size=None, group_profile=None):
     counts = {"offered", "ok", "refused", "missed"}
     fields = counts | {"p50", "p95", "p99", "first_ms", "target", "reasons"}
     if timed:
@@ -85,7 +87,7 @@ def valid_row(phase, op, row, expected, *, timed=False, read_wait=False, pool_si
     if timed:
         check_timings(row)
     if read_wait:
-        validate_reads(row, CROSS_SECONDS, pool_size)
+        validate_reads(row, CROSS_SECONDS, pool_size, group_profile)
     return row["target"] == assessment(phase, op, row)
 
 
@@ -224,10 +226,12 @@ def check_latency(latency, link_ms, seconds):
 
 
 def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, generator=None,
-            read_wait=False, pool_size=None):
+            read_wait=False, pool_size=None, group_profile=None):
     seconds = 15 if sustained else 1
     fields = {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
     controls = {}
+    if group_profile is not None and (group_profile not in group_load.PROFILES or pool_size is None or link_ms != 10):
+        raise RuntimeError("group comparison requires a delayed pool run")
     if pool_size is not None:
         if not read_wait or type(pool_size) is not int or pool_size not in (2, 4):
             raise RuntimeError("pool comparison requires instrumented reads and two or four connections")
@@ -272,7 +276,7 @@ def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, gene
             if (not isinstance(rows, dict) or set(rows) != set(TARGETS)
                     or not all(valid_row(phase, op, rows[op], seconds * rate * MIX.count(op),
                                          timed=generator is not None, read_wait=read_wait and op == "read",
-                                         pool_size=pool_size)
+                                         pool_size=pool_size, group_profile=group_profile)
                                for op in TARGETS)):
                 raise RuntimeError(f"invalid service measurements for {registry} {mode} {phase}")
         if link_ms is not None:

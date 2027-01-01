@@ -72,6 +72,7 @@ on:
       - codex/issue-54bo-sustained-latency
       - codex/issue-54bp-load-generator
       - codex/issue-54bq-read-wait
+      - codex/issue-54br-pool-size
   push:
     branches: [main]
   workflow_dispatch:

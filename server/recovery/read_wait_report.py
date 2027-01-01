@@ -3,6 +3,7 @@ import csv
 import json
 
 from cancel_pressure import read_run
+from group_load import PROFILES as GROUP_PROFILES
 from read_wait import METRICS
 from rearm_comparison import check_calibrations, summary
 from service_objectives import CROSS_ORDER, PHASES, reports
@@ -21,6 +22,16 @@ def profiles(leg, compare_pools):
     for ms in delays:
         sizes = (4, 2) if (ms == 10) == (leg <= 2) else (2, 4)
         result.extend((ms, size) for size in sizes)
+    return result
+
+
+def group_profiles(leg):
+    # Compare adjacent patterns at a fixed delay. Reverse each pair and pool
+    # order on the second pass of each rearm schedule.
+    result = []
+    for size in ((4, 2) if leg % 2 else (2, 4)):
+        order = GROUP_PROFILES if (size == 4) == (leg <= 2) else GROUP_PROFILES[::-1]
+        result.extend((10, size, profile) for profile in order)
     return result
 
 
@@ -53,6 +64,13 @@ def phase_row(window, phase):
         result.update(account_metrics(ops))
         result["all_offered"] = sum(row["offered"] for row in ops.values())
         result["all_ok"] = sum(row["ok"] for row in ops.values())
+    if "groups" in observed:
+        groups = observed["groups"]
+        result.update(group_profile=groups["profile"], cycles=groups["cycles"],
+                      offered_per_group=groups["offered"][0], min_group_ok=min(groups["ok"]),
+                      max_group_ok=max(groups["ok"]), writer_group_offered=groups["same"],
+                      writer_group_ok=groups["same_ok"])
+        result.update({"pg_" + key: value for key, value in sorted(observed["locks"].items())})
     for name in ("wait", "http", *METRICS, "checkout"):
         if name == "checkout":
             metric = observed[name]
@@ -67,15 +85,18 @@ def phase_row(window, phase):
     return result
 
 
-def export(source, destination, *, compare_pools=False):
+def export(source, destination, *, compare_pools=False, compare_groups=False):
+    if compare_pools and compare_groups:
+        raise ValueError("choose one paired experiment")
     stream = iter(source)
     rows = []
     for leg in range(1, len(CROSS_ORDER) + 1):
-        for position, (delay, size) in enumerate(profiles(leg, compare_pools), 1):
+        runs = group_profiles(leg) if compare_groups else [(ms, n, None) for ms, n in profiles(leg, compare_pools)]
+        for position, (delay, size, profile) in enumerate(runs, 1):
             output = read_run(stream, prepared=False, pool_size=size)
             windows = []
             for line in reports(output, sustained=True, fast=CROSS_ORDER[leg - 1], leg=leg, link_ms=delay,
-                                generator="reserved", read_wait=True, pool_size=size):
+                                generator="reserved", read_wait=True, pool_size=size, group_profile=profile):
                 window = json.loads(line.split(" ", 1)[1])
                 info = summary(window)
                 windows.append(info)
@@ -83,7 +104,7 @@ def export(source, destination, *, compare_pools=False):
                 for name in ("registry", "mode", "schedule", "rtt_ms", "seconds_per_phase", "link_p95_ms",
                              "writes_n", "writes_p95_ms", "checks", "closed_end", "recovery_all_ms"):
                     keys[name] = info[name]
-                if compare_pools:
+                if size is not None:
                     keys.update({"pool_" + k: window["pool"][k] for k in
                                  ("size", "spare_ms", "full_ms", "page_min_ms", "released_ms")})
                     first = [row["first_ms"] for row in window["phases"]["recovery"].values()]
@@ -103,5 +124,7 @@ if __name__ == "__main__":
     import sys
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compare-pools", action="store_true", help="require the 16 paired pool-size runs")
-    export(sys.stdin, sys.stdout, compare_pools=parser.parse_args().compare_pools)
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--compare-groups", action="store_true", help="require the 16 paired group runs at 10 ms")
+    options.add_argument("--compare-pools", action="store_true", help="require the 16 paired pool-size runs")
+    export(sys.stdin, sys.stdout, **vars(parser.parse_args()))

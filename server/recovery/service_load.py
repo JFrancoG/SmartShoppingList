@@ -13,6 +13,7 @@ from archive import require
 from availability import LocalHTTP
 from coordinated_retention import live
 from fast_rearm import Rearm
+import group_load
 from host_latency import measure, percentiles
 from http_deletions import check_response, check_signal, check_status, read_response
 import joint_handoff as handoff
@@ -167,9 +168,17 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
     probes, ready = len(route.probes), route.successes
     requests, writes = [], []
     trace = generator == "reserved" and os.environ.get("SL_READ_WAIT") == "1"
+    profile = os.environ.get("SL_GROUP_PROFILE")
+    if profile is not None:
+        require(trace and pool_size in (2, 4) and len(homes) == group_load.GROUPS
+                and profile in group_load.PROFILES and os.environ.get("SL_LINK_MS") == "10",
+                "invalid shopping group experiment")
+    ordinals = defaultdict(int)
+    assigned = defaultdict(list)
     reads = defaultdict(list)
     with (executors(generator) as clients, ThreadPoolExecutor(1) as writer,
-          read_wait.observers(pair, tuple(PHASES), seconds, trace, pool_size or 2) as launch, route.monitoring()):
+          read_wait.observers(pair, tuple(PHASES), seconds, trace, pool_size or 2,
+                              detail=profile is not None) as launch, route.monitoring()):
         start = monotonic()
         if launch:
             activity, checkout = launch(start)
@@ -179,26 +188,32 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
             if op == "add":
                 writes.append(writer.submit(measure, write_pair, pair.db) if link is not None
                               else writer.submit(write_pair, pair.db))
-            home = homes[cycle % len(homes)]
+            index = cycle % len(homes)
+            if profile and op == "read":
+                ordinals[cycle] += 1
+                index = group_load.destination(profile, cycle, ordinals[cycle])
+            home = homes[index]
             attempt = read_wait.ReadAttempt if trace and op == "read" else Attempt
             timing = attempt(due) if generator else None
             future = clients[op].submit(request, due, op, cycle, home, edge, pair.http, phase, timing)
-            requests.append((phase, cycle, op, offset, future, timing))
+            requests.append((phase, cycle, op, offset, future, timing, index))
         sleep(max(0, start + seconds * len(PHASES) - monotonic()))
         durations = [write.result() for write in writes]
         if link is not None:
             link["writes"] = percentiles([ms for _, ms in durations])
         results, added = defaultdict(list), defaultdict(list)
         samples = defaultdict(list)
-        for phase, cycle, op, offset, future, timing in requests:
+        for phase, cycle, op, offset, future, timing, index in requests:
             result = future.result()
             if timing is not None:
                 samples[phase, op].append((result[0], timing.sample(result[0])))
+            if profile and op == "read":
+                assigned[phase].append((cycle, index, result[0]))
             if trace and op == "read" and result[0] == "ok":
                 reads[phase].append(timing.read)
             results[phase, op].append((*result, (offset % seconds) * 1000))
             if op == "add" and result[0] == "ok":
-                added[cycle % len(homes)].append(f"Producto {cycle}")
+                added[index].append(f"Producto {cycle}")
     # All clients and the supervisor have drained. Exclude both the warm-up and the final rearm.
     stats = route.diagnostics
     timing = route.rearm.report(stats, route.probes[probes:])
@@ -218,7 +233,8 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
                 row["client"] = timings(samples[phase, op])
             if trace and op == "read":
                 row["read_wait"] = read_wait.aggregate(
-                    reads[phase], activity.result()[phase], checkout.result()[phase], pool_size)
+                    reads[phase], activity.result()[phase], checkout.result()[phase], pool_size,
+                    groups=group_load.summarize(profile, assigned[phase]) if profile else None)
             rows[phase][op] = row
     require(not route.lost_reply and diagnostics["ready"], "lost HTTP response or missing periodic probe")
     require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
