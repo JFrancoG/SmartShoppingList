@@ -3,6 +3,7 @@ from collections import Counter
 import json
 import math
 
+import burst_order
 import group_load
 
 from admission_diagnostics import CLOSURES, PROBES
@@ -226,10 +227,13 @@ def check_latency(latency, link_ms, seconds):
 
 
 def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, generator=None,
-            read_wait=False, pool_size=None, group_profile=None):
+            read_wait=False, pool_size=None, group_profile=None, burst=None):
     seconds = 15 if sustained else 1
     fields = {"registry", "mode", "seconds", "phases", "diagnostics", "rearm"}
     controls = {}
+    if burst is not None:
+        burst_order.check_options(burst, group_profile, pool_size, leg)
+        fields.add("arrivals")
     if group_profile is not None and (group_profile not in group_load.ALL_PROFILES or pool_size is None or link_ms != 10):
         raise RuntimeError("group comparison requires a delayed pool run")
     if pool_size is not None:
@@ -281,6 +285,8 @@ def reports(output, sustained=False, *, fast=False, leg=None, link_ms=None, gene
                 raise RuntimeError(f"invalid service measurements for {registry} {mode} {phase}")
         if link_ms is not None:
             check_latency(data["latency"], link_ms, seconds)
+        if burst is not None:
+            burst_order.validate(data["arrivals"], group_profile, burst, data["phases"]["stress"])
         check_diagnostics(data)
         check_rearm(data, fast, leg)
         if any(not sum(rows[op]["ok"] for rows in data["phases"].values()) for op in TARGETS):

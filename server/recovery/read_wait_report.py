@@ -2,6 +2,7 @@
 import csv
 import json
 
+import burst_report
 from cancel_pressure import read_run
 from group_load import PROFILES as GROUP_PROFILES
 import read_concentration
@@ -86,26 +87,30 @@ def phase_row(window, phase):
     return result
 
 
-def export(source, destination, *, compare_pools=False, compare_groups=False, concentration=None):
+def export(source, destination, *, compare_pools=False, compare_groups=False, concentration=None, bursts=None):
     if concentration not in (None, "phases", "summary"):
         raise ValueError("unknown concentration output")
-    if sum((compare_pools, compare_groups, concentration is not None)) > 1:
+    if bursts not in (None, "phases", "arrivals", "summary"):
+        raise ValueError("unknown burst output")
+    if sum((compare_pools, compare_groups, concentration is not None, bursts is not None)) > 1:
         raise ValueError("choose one paired experiment")
     stream = iter(source)
     rows = []
-    legs = read_concentration.LEGS if concentration else range(1, len(CROSS_ORDER) + 1)
+    legs = read_concentration.LEGS if concentration or bursts else range(1, len(CROSS_ORDER) + 1)
     for leg in legs:
-        if concentration:
-            runs = read_concentration.profiles(leg)
+        if bursts:
+            cases = burst_report.profiles(leg)
+        elif concentration:
+            cases = [(*run, None) for run in read_concentration.profiles(leg)]
         elif compare_groups:
-            runs = group_profiles(leg)
+            cases = [(*run, None) for run in group_profiles(leg)]
         else:
-            runs = [(ms, n, None) for ms, n in profiles(leg, compare_pools)]
-        for position, (delay, size, profile) in enumerate(runs, 1):
+            cases = [(ms, n, None, None) for ms, n in profiles(leg, compare_pools)]
+        for position, (delay, size, profile, order) in enumerate(cases, 1):
             output = read_run(stream, prepared=False, pool_size=size)
             windows = []
             for line in reports(output, sustained=True, fast=CROSS_ORDER[leg - 1], leg=leg, link_ms=delay,
-                                generator="reserved", read_wait=True, pool_size=size, group_profile=profile):
+                                generator="reserved", read_wait=True, pool_size=size, group_profile=profile, burst=order):
                 window = json.loads(line.split(" ", 1)[1])
                 info = summary(window)
                 windows.append(info)
@@ -118,12 +123,19 @@ def export(source, destination, *, compare_pools=False, compare_groups=False, co
                                  ("size", "spare_ms", "full_ms", "page_min_ms", "released_ms")})
                     first = [row["first_ms"] for row in window["phases"]["recovery"].values()]
                     keys["recovered_2s"] = int(all(ms is not None and ms <= 2000 for ms in first))
-                rows.extend(keys | phase_row(window, phase) for phase in PHASES)
+                if bursts:
+                    keys["burst_order"] = order
+                if bursts == "arrivals":
+                    rows.extend(keys | r for r in burst_report.arrival_rows(window))
+                else:
+                    rows.extend(keys | phase_row(window, phase) for phase in PHASES)
             check_calibrations(windows)
     if any(line.strip() for line in stream):
         raise RuntimeError("unexpected evidence after last read profile")
     if concentration == "summary":
         rows = read_concentration.summarize(rows)
+    if bursts == "summary":
+        rows = burst_report.summarize(rows)
     writer = csv.DictWriter(destination, fieldnames=rows[0], lineterminator="\n")
     writer.writeheader()
     for row in rows:
@@ -136,6 +148,8 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
+    options.add_argument("--bursts", choices=("phases", "arrivals", "summary"),
+                         help="validate 36 ordered burst runs and report phase, arrival or recovery data")
     options.add_argument("--concentration", choices=("phases", "summary"),
                          help="validate all 40 concentration runs and report phase or threshold data")
     options.add_argument("--compare-groups", action="store_true", help="require the 16 paired group runs at 10 ms")

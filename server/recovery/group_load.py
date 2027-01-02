@@ -24,7 +24,7 @@ def destination(profile, cycle, ordinal):
     return (cycle + (ordinal if profile == "spread" else 0)) % GROUPS
 
 
-def summarize(profile, attempts):
+def summarize(profile, attempts, *, ordinals=None):
     # Reconstruct the offered pattern from the homes actually assigned to the futures.
     offered, ok = [0] * GROUPS, [0] * GROUPS
     same = same_ok = 0
@@ -36,8 +36,10 @@ def summarize(profile, attempts):
         if index == cycle % GROUPS:
             same += 1
             same_ok += result == "ok"
+    if ordinals is None:
+        ordinals = range(1, READS + 1)
     for cycle, indices in cycles.items():
-        if indices != [destination(profile, cycle, n) for n in range(1, READS + 1)]:
+        if indices != [destination(profile, cycle, n) for n in ordinals]:
             raise RuntimeError("incomplete or misrouted shopping cycle")
     return dict(profile=profile, cycles=len(cycles), offered=offered, ok=ok, same=same, same_ok=same_ok)
 

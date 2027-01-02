@@ -13,6 +13,7 @@ private struct DeletionAdmission: AsyncMiddleware {
     private var bounded: Bool { !source && Environment.get("SL_BOUNDED_ADMISSION") == "1" }
 
     let measureReads = Environment.get("SL_READ_WAIT") == "1"
+    let measureBursts = Environment.get("SL_BURST_ORDER") != nil
 
     // A diagnostic is never a capacity grant. Only the admission gate can issue the busy epoch.
     enum Refusal: String, Error {
@@ -75,6 +76,7 @@ private struct DeletionAdmission: AsyncMiddleware {
     }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        let arrival = measureBursts ? ReadWait.now : 0
         let timed = measureReads && bounded && request.method == .GET && request.url.path.hasSuffix("/stores")
         let start = timed ? ReadWait.now : 0
         // Reject before authentication, challenge allocation or a FOR UPDATE status query.
@@ -112,6 +114,10 @@ private struct DeletionAdmission: AsyncMiddleware {
         }
         guard let after = try await coverage() else { return try retryLater(.coverage) }
         guard after == initial else { return try retryLater(.changed) }
+        if measureBursts && measureReads && bounded,
+           timed || (request.method == .POST && path.hasSuffix("/item-batches")) {
+            response.headers.replaceOrAdd(name: "X-Lab-Arrival-Ns", value: String(arrival))
+        }
         if timed {
             try ReadWait.finish(
                 response,
