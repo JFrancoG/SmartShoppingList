@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 
+import burst_order
 from group_load import ALL_PROFILES as GROUP_PROFILES
 from load_generator import GENERATORS
 from read_control import controls as read_controls
@@ -755,7 +756,7 @@ def inflight_failure(output, drill="inflight-coverage"):
 
 
 def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, link_ms=None, prepared_cancel=False,
-        generator=None, read_wait=False, read_control=False, pool_size=None, group_profile=None):
+        generator=None, read_wait=False, read_control=False, pool_size=None, group_profile=None, burst=None):
     command = {
         "selective-admission": ["bash", "recovery/rehearse.sh", "--selective-admission"],
         "mixed-load": ["bash", "recovery/rehearse.sh", "--mixed-load"],
@@ -842,6 +843,9 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
         if group_profile not in GROUP_PROFILES or pool_size is None or link_ms != 10:
             raise ValueError("group profiles require --pool-size and --link-ms 10")
         env["SL_GROUP_PROFILE"] = group_profile
+    if burst is not None:
+        burst_order.check_options(burst, group_profile, pool_size, leg)
+        env["SL_BURST_ORDER"] = burst
     if prepared_cancel:
         if link_ms is None or sustained:
             raise ValueError("use --prepared-cancel only with a short --link-ms comparison")
@@ -867,7 +871,7 @@ def run(server, drill, image=None, *, sustained=False, fast=False, leg=None, lin
             for schedule in ([fast] if sustained else [False, True]):
                 reports.extend(service_reports(result.stdout, sustained, fast=schedule, leg=leg, link_ms=link_ms,
                                                generator=generator, read_wait=read_wait, pool_size=pool_size,
-                                               group_profile=group_profile))
+                                               group_profile=group_profile, burst=burst))
         if read_control:
             reports.extend(read_controls(result.stdout))
         if prepared_cancel:
@@ -916,6 +920,8 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
+            command.add_argument("--burst-order", choices=burst_order.ORDERS,
+                                 help="vary stress read order for writer-11 to writer-13 on four connections")
             command.add_argument("--group-profile", choices=GROUP_PROFILES,
                                  help="select a group pattern or writer-N of 14 reads per cycle at 10 ms with --pool-size")
             command.add_argument("--pool-size", type=int, choices=(2, 4),
@@ -945,4 +951,5 @@ if __name__ == "__main__":
             fast=getattr(args, "fast_rearm", False), leg=getattr(args, "leg", None), link_ms=getattr(args, "link_ms", None),
             prepared_cancel=getattr(args, "prepared_cancel", False), generator=getattr(args, "generator", None),
             read_wait=getattr(args, "read_wait", False), read_control=getattr(args, "read_control", False),
-            pool_size=getattr(args, "pool_size", None), group_profile=getattr(args, "group_profile", None))
+            pool_size=getattr(args, "pool_size", None), group_profile=getattr(args, "group_profile", None),
+            burst=getattr(args, "burst_order", None))

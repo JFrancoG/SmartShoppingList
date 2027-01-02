@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from archive import require
 from availability import LocalHTTP
+import burst_order
 from coordinated_retention import live
 from fast_rearm import Rearm
 import group_load
@@ -173,6 +174,12 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
         require(trace and pool_size in (2, 4) and len(homes) == group_load.GROUPS
                 and profile in group_load.ALL_PROFILES and os.environ.get("SL_LINK_MS") == "10",
                 "invalid shopping group experiment")
+    order = os.environ.get("SL_BURST_ORDER")
+    mapping = None
+    if order is not None:
+        burst_order.check_options(order, profile, pool_size, int(os.environ["SL_CROSS_LEG"]))
+        mapping = burst_order.permutation(profile, order)
+    arrivals = []
     ordinals = defaultdict(int)
     assigned = defaultdict(list)
     reads = defaultdict(list)
@@ -191,9 +198,17 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
             index = cycle % len(homes)
             if profile and op == "read":
                 ordinals[cycle] += 1
-                index = group_load.destination(profile, cycle, ordinals[cycle])
+                ordinal = ordinals[cycle]
+                if mapping and phase == "stress":
+                    ordinal = mapping[ordinal - 1]
+                index = group_load.destination(profile, cycle, ordinal)
             home = homes[index]
             attempt = read_wait.ReadAttempt if trace and op == "read" else Attempt
+            if mapping and phase == "stress":
+                if op == "read":
+                    attempt = burst_order.TimedRead
+                elif op in ("add", "replay"):
+                    attempt = burst_order.TimedWrite
             timing = attempt(due) if generator else None
             future = clients[op].submit(request, due, op, cycle, home, edge, pair.http, phase, timing)
             requests.append((phase, cycle, op, offset, future, timing, index))
@@ -207,6 +222,8 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
             result = future.result()
             if timing is not None:
                 samples[phase, op].append((result[0], timing.sample(result[0])))
+            if mapping and phase == "stress" and op in ("read", "add", "replay"):
+                arrivals.append((cycle, op, index, result[0], getattr(timing, "arrival", None)))
             if profile and op == "read":
                 assigned[phase].append((cycle, index, result[0]))
             if trace and op == "read" and result[0] == "ok":
@@ -232,9 +249,11 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
             if generator:
                 row["client"] = timings(samples[phase, op])
             if trace and op == "read":
+                groups = group_load.summarize(profile, assigned[phase],
+                                              ordinals=mapping if phase == "stress" else None) if profile else None
                 row["read_wait"] = read_wait.aggregate(
                     reads[phase], activity.result()[phase], checkout.result()[phase], pool_size,
-                    groups=group_load.summarize(profile, assigned[phase]) if profile else None)
+                    groups=groups)
             rows[phase][op] = row
     require(not route.lost_reply and diagnostics["ready"], "lost HTTP response or missing periodic probe")
     require(progress(pair.sub) > before[0] and progress(pair.store, handoff.RECEIPTS) > before[1],
@@ -246,7 +265,7 @@ def window(pair, edge, route, seconds, fast, link=None, generator=None, pool_siz
         home.retire(pair.db, 1 + len(added[i]))
     route.withdraw()
     reopen(edge, route, pair.http)
-    return rows, diagnostics, timing
+    return rows, diagnostics, timing, burst_order.summarize(order, arrivals) if mapping else None
 
 
 def compare(pair, registry, fair, *, focused=None):
@@ -270,9 +289,12 @@ def compare(pair, registry, fair, *, focused=None):
             for mode in ORDER[registry]:
                 policy = fair if mode == "fair" else SelectiveRoute
                 with router(pair.http, policy(pair.http.path)) as (edge, route):
-                    phases, diagnostics, timing = window(pair, edge, route, seconds, fast, link, generator, pool_size)
+                    phases, diagnostics, timing, arrivals = window(
+                        pair, edge, route, seconds, fast, link, generator, pool_size)
                     report = dict(registry=registry, mode=mode, seconds=seconds, phases=phases,
                                   diagnostics=diagnostics, rearm=timing)
+                    if arrivals is not None:
+                        report["arrivals"] = arrivals
                     if pool_size is not None:
                         report["pool"] = control
                     if generator:
