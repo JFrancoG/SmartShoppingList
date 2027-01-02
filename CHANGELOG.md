@@ -187,6 +187,8 @@
 
 ### Tests
 
+- 2027-01-02 | ✅ test(recovery): measure onset under adverse read orders
+
 - 2027-01-02 | ✅ test(recovery): compare read arrival order in bursts
 
 - 2027-01-01 | ✅ test(recovery): measure recovery by read concentration

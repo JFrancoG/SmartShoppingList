@@ -9,25 +9,41 @@ from read_wait import ReadAttempt
 BURSTS = ((1, 2, 3), (4, 5, 6, 7), (8, 9, 10), (11, 12, 13, 14))
 ORDERS = ("original", "reverse", "first", "second", "third", "fourth")
 LEVELS = (11, 12, 13)
+EDGE_ORDERS = ("reference", "early", "late")
+EDGE_LEVELS = range(1, 12)
+
+
+def supported(profile, order):
+    n = CONCENTRATIONS.get(profile)
+    if order in EDGE_ORDERS:
+        # Without writer reads both placements are identical to the reference.
+        return n in EDGE_LEVELS or (n == 0 and order == "reference")
+    return order in ORDERS and n in LEVELS
 
 
 def check_options(order, profile, pool_size, leg):
-    if (order not in ORDERS or CONCENTRATIONS.get(profile) not in LEVELS
+    if (not supported(profile, order)
             or pool_size != 4 or leg not in (1, 2)):
-        raise ValueError("burst order requires writer-11, writer-12 or writer-13, four connections and leg 1 or 2")
+        raise ValueError("burst order requires a compatible writer profile, four connections and leg 1 or 2")
 
 
 def permutation(profile, order):
     """Map each scheduled read to a previous ordinal. Never permute the writes."""
-    if order not in ORDERS or CONCENTRATIONS.get(profile) not in LEVELS:
+    if not supported(profile, order):
         raise ValueError("unsupported burst profile")
     if order == "reverse":
         return tuple(i for burst in BURSTS for i in reversed(burst))
     original = tuple(range(1, READS + 1))
-    if order == "original":
+    if order in ("original", "reference"):
         return original
     others = [i for i in original if destination(profile, 0, i)]
-    writer = iter(i for i in original if i not in others)
+    writer = [i for i in original if i not in others]
+    # Stable partition across burst boundaries. Writes keep their scheduled slots.
+    if order == "early":
+        return tuple(others + writer)
+    if order == "late":
+        return tuple(writer + others)
+    writer = iter(writer)
     target = BURSTS[ORDERS.index(order) - 2]
     # Use the last positions in burst 4 so writer-13 differs from the original.
     slots = target[-len(others):] if order == "fourth" else target[:len(others)]
