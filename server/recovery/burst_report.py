@@ -29,28 +29,28 @@ def arrival_rows(window):
                    other_ordinals="|".join(map(str, outside)), **counts)
 
 
+def order_stats(rows, n, mode, order):
+    group = [r for r in rows if r["burst_order"] == order and CONCENTRATIONS[r["group_profile"]] == n
+             and (mode == "all" or r["mode"] == mode)]
+    stats = level(group, 4, mode, n)
+    stress = [r for r in group if r["phase"] == "stress"]
+
+    def total(key):
+        return sum(r[key] for r in stress)
+
+    if stats["windows"] != (8 if mode == "all" else 4) or len(stress) != stats["windows"]:
+        raise RuntimeError("unbalanced burst comparison")
+    stats.update(burst_order=order, stress_wait_mean_ms=total("wait_sum_ms") / total("ok"),
+                 stress_http_mean_ms=total("http_sum_ms") / total("ok"),
+                 stress_lock_pct=100 * total("pg_lock") / (4 * total("pg_n")),
+                 stress_writer_offered=total("writer_group_offered"),
+                 stress_writer_ok=total("writer_group_ok"))
+    return stats
+
+
 def summarize(rows):
-    result = []
-    for n in LEVELS:
-        for mode in ("all", "selective", "fair"):
-            for order in ORDERS:
-                group = [r for r in rows if r["burst_order"] == order and CONCENTRATIONS[r["group_profile"]] == n
-                         and (mode == "all" or r["mode"] == mode)]
-                stats = level(group, 4, mode, n)
-                stress = [r for r in group if r["phase"] == "stress"]
-
-                def total(key):
-                    return sum(r[key] for r in stress)
-
-                if stats["windows"] != (8 if mode == "all" else 4) or len(stress) != stats["windows"]:
-                    raise RuntimeError("unbalanced burst comparison")
-                stats.update(burst_order=order, stress_wait_mean_ms=total("wait_sum_ms") / total("ok"),
-                             stress_http_mean_ms=total("http_sum_ms") / total("ok"),
-                             stress_lock_pct=100 * total("pg_lock") / (4 * total("pg_n")),
-                             stress_writer_offered=total("writer_group_offered"),
-                             stress_writer_ok=total("writer_group_ok"))
-                result.append(stats)
-    return result
+    return [order_stats(rows, n, mode, order)
+            for n in LEVELS for mode in ("all", "selective", "fair") for order in ORDERS]
 
 
 if __name__ == "__main__":

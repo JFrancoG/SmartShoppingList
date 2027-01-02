@@ -75,6 +75,7 @@ on:
       - codex/issue-54br-pool-size
       - codex/issue-54bs-group-contention
       - codex/issue-54bt-read-concentration
+      - codex/issue-54bu-burst-order
   push:
     branches: [main]
   workflow_dispatch:

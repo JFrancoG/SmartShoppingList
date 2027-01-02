@@ -920,8 +920,9 @@ if __name__ == "__main__":
     for name in EVIDENCE:
         command = commands.add_parser(name)
         if name == "selective-admission":
-            command.add_argument("--burst-order", choices=burst_order.ORDERS,
-                                 help="vary stress read order for writer-11 to writer-13 on four connections")
+            command.add_argument("--burst-order", choices=burst_order.ORDERS + burst_order.EDGE_ORDERS,
+                                 help="four connections, reference for writer-0..11, early/late for 1..11, "
+                                      "other orders for 11..13")
             command.add_argument("--group-profile", choices=GROUP_PROFILES,
                                  help="select a group pattern or writer-N of 14 reads per cycle at 10 ms with --pool-size")
             command.add_argument("--pool-size", type=int, choices=(2, 4),

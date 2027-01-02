@@ -2,6 +2,7 @@
 import csv
 import json
 
+import adverse_report
 import burst_report
 from cancel_pressure import read_run
 from group_load import PROFILES as GROUP_PROFILES
@@ -87,19 +88,21 @@ def phase_row(window, phase):
     return result
 
 
-def export(source, destination, *, compare_pools=False, compare_groups=False, concentration=None, bursts=None):
+def export(source, destination, *, compare_pools=False, compare_groups=False, concentration=None, bursts=None, adverse=None):
     if concentration not in (None, "phases", "summary"):
         raise ValueError("unknown concentration output")
-    if bursts not in (None, "phases", "arrivals", "summary"):
+    if any(kind not in (None, "phases", "arrivals", "summary") for kind in (bursts, adverse)):
         raise ValueError("unknown burst output")
-    if sum((compare_pools, compare_groups, concentration is not None, bursts is not None)) > 1:
+    if sum(map(bool, (compare_pools, compare_groups, concentration, bursts, adverse))) > 1:
         raise ValueError("choose one paired experiment")
+    experiment = adverse_report if adverse else burst_report
+    burst_output = adverse or bursts
     stream = iter(source)
     rows = []
-    legs = read_concentration.LEGS if concentration or bursts else range(1, len(CROSS_ORDER) + 1)
+    legs = read_concentration.LEGS if concentration or burst_output else range(1, len(CROSS_ORDER) + 1)
     for leg in legs:
-        if bursts:
-            cases = burst_report.profiles(leg)
+        if burst_output:
+            cases = experiment.profiles(leg)
         elif concentration:
             cases = [(*run, None) for run in read_concentration.profiles(leg)]
         elif compare_groups:
@@ -123,9 +126,9 @@ def export(source, destination, *, compare_pools=False, compare_groups=False, co
                                  ("size", "spare_ms", "full_ms", "page_min_ms", "released_ms")})
                     first = [row["first_ms"] for row in window["phases"]["recovery"].values()]
                     keys["recovered_2s"] = int(all(ms is not None and ms <= 2000 for ms in first))
-                if bursts:
+                if burst_output:
                     keys["burst_order"] = order
-                if bursts == "arrivals":
+                if burst_output == "arrivals":
                     rows.extend(keys | r for r in burst_report.arrival_rows(window))
                 else:
                     rows.extend(keys | phase_row(window, phase) for phase in PHASES)
@@ -134,8 +137,8 @@ def export(source, destination, *, compare_pools=False, compare_groups=False, co
         raise RuntimeError("unexpected evidence after last read profile")
     if concentration == "summary":
         rows = read_concentration.summarize(rows)
-    if bursts == "summary":
-        rows = burst_report.summarize(rows)
+    if burst_output == "summary":
+        rows = experiment.summarize(rows)
     writer = csv.DictWriter(destination, fieldnames=rows[0], lineterminator="\n")
     writer.writeheader()
     for row in rows:
@@ -148,6 +151,8 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
+    options.add_argument("--adverse", choices=("phases", "arrivals", "summary"),
+                         help="validate 68 edge-placement runs and report phase, arrival or onset data")
     options.add_argument("--bursts", choices=("phases", "arrivals", "summary"),
                          help="validate 36 ordered burst runs and report phase, arrival or recovery data")
     options.add_argument("--concentration", choices=("phases", "summary"),
